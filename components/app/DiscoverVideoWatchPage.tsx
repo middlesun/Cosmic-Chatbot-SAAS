@@ -23,10 +23,23 @@ import {
   FRIENDLY_VIDEO_FETCH_ERROR,
   buildAskCouncilVideoPrompt,
   formatVideoDuration,
+  resolveDiscoverSubjectMatch,
   safeFetchJson,
   type DiscoverBrowseSavedState,
+  type DiscoverSubjectMatchResult,
   type KnowledgeSeekerWatchResponse,
 } from './discover/discoverTypes';
+import {
+  WhatItMeansBlock,
+  getObservatoryActionButtonClass,
+  getObservatoryActionIconClass,
+  useSubjectInterpretationsBatch,
+} from './WhatItMeansBlock';
+import {
+  formatWhatItMeansCostLabel,
+  makeSubjectLookupKey,
+  type SubjectLookupKeyInput,
+} from '../../lib/subjectInterpretationKey';
 import { buildPreviewDiscoverWatch } from './previewFixtures';
 
 const DiscoverVideoWatchPage: React.FC = () => {
@@ -278,6 +291,86 @@ const DiscoverVideoWatchPage: React.FC = () => {
       ? 'your'
       : `${data.profile.shortName || data.profile.name}'s`
     : 'your';
+
+  const activeProfileIdForInterpretations =
+    data?.profile?.id || profileId || undefined;
+
+  const watchSubjectMatch = useMemo<DiscoverSubjectMatchResult>(() => {
+    if (!data?.profile) {
+      return { matched: false, reason: 'No active birth profile loaded.' };
+    }
+    const facts = [...(data.chartApplicationFacts || [])].sort(
+      (a, b) => (a.tier ?? 9) - (b.tier ?? 9)
+    );
+    for (const fact of facts) {
+      const m = resolveDiscoverSubjectMatch({
+        topic: {
+          slug: fact.librarySlug,
+          title: fact.libraryTitle,
+          chartFactLabel: fact.detail,
+        },
+        activeProfile: data.profile,
+        planetProfiles: data.planetProfiles || null,
+      });
+      if (m.matched) return m;
+    }
+    for (const lib of data.relatedLibraries || []) {
+      if (!lib.chartFactLabel) continue;
+      const m = resolveDiscoverSubjectMatch({
+        topic: {
+          slug: lib.slug,
+          title: lib.title,
+          subtitle: lib.subtitle,
+          category: lib.category,
+          chartFactLabel: lib.chartFactLabel,
+        },
+        activeProfile: data.profile,
+        planetProfiles: data.planetProfiles || null,
+      });
+      if (m.matched) return m;
+    }
+    return { matched: false, reason: 'No chart-verified natal subject matched this video.' };
+  }, [data?.chartApplicationFacts, data?.planetProfiles, data?.profile, data?.relatedLibraries]);
+
+  const watchInterpretationKeys = useMemo<SubjectLookupKeyInput[]>(() => {
+    if (!watchSubjectMatch.matched) return [];
+    return [
+      {
+        canonicalSubjectKey: watchSubjectMatch.canonicalSubjectKey,
+        scope: 'natal',
+        temporalIntervalKey: 'natal',
+      },
+    ];
+  }, [watchSubjectMatch]);
+
+  const interpretationsBatch = useSubjectInterpretationsBatch({
+    profileId: activeProfileIdForInterpretations,
+    keys: watchInterpretationKeys,
+    enabled: Boolean(
+      watchSubjectMatch.matched && (activeProfileIdForInterpretations || isPreviewMode)
+    ),
+  });
+
+  const showWhatItMeans = Boolean(
+    interpretationsBatch.isVisible && watchSubjectMatch.matched
+  );
+
+  const watchLookupKey = watchSubjectMatch.matched
+    ? makeSubjectLookupKey({
+        canonicalSubjectKey: watchSubjectMatch.canonicalSubjectKey,
+        scope: 'natal',
+        temporalIntervalKey: 'natal',
+      })
+    : null;
+
+  const watchCostLabel = useMemo(
+    () =>
+      formatWhatItMeansCostLabel({
+        policy: interpretationsBatch.policy,
+        isPreviewMode,
+      }),
+    [interpretationsBatch.policy, isPreviewMode]
+  );
 
   const handleBackToBrowse = () => {
     try {
@@ -559,15 +652,66 @@ const DiscoverVideoWatchPage: React.FC = () => {
                 </p>
               )}
 
-              <AppButton
-                variant="primary"
-                size="md"
-                fullWidth
-                onClick={handleAskCouncil}
-                leadingIcon={<MessageSquare className="h-4 w-4" />}
-              >
-                Ask your Council about this
-              </AppButton>
+              {showWhatItMeans && watchSubjectMatch.matched ? (
+                <WhatItMeansBlock
+                  profileId={activeProfileIdForInterpretations}
+                  chartVersion={interpretationsBatch.chartVersion}
+                  conventionsHash={interpretationsBatch.conventionsHash}
+                  canonicalSubjectKey={watchSubjectMatch.canonicalSubjectKey}
+                  scope="natal"
+                  temporalIntervalKey="natal"
+                  subjectLabel={watchSubjectMatch.subjectLabel}
+                  subjectSummary={watchSubjectMatch.subjectSummary}
+                  themeVariant="learning"
+                  creditCostLabel={watchCostLabel}
+                  creditCost={interpretationsBatch.policy?.creditCost ?? null}
+                  isAdminTestRun={Boolean(interpretationsBatch.policy?.isAdminTestRun)}
+                  isPreviewMode={isPreviewMode}
+                  initialStatus={
+                    watchLookupKey
+                      ? interpretationsBatch.itemsByKey[watchLookupKey] || null
+                      : null
+                  }
+                  onStatusChange={interpretationsBatch.onStatusChange}
+                  trailingAction={
+                    <button
+                      type="button"
+                      onClick={handleAskCouncil}
+                      className={getObservatoryActionButtonClass({
+                        role: 'council',
+                        theme: 'learning',
+                      })}
+                    >
+                      <MessageSquare
+                        className={getObservatoryActionIconClass({
+                          role: 'council',
+                          theme: 'learning',
+                        })}
+                        aria-hidden="true"
+                      />
+                      <span>Ask Council</span>
+                    </button>
+                  }
+                />
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleAskCouncil}
+                  className={`${getObservatoryActionButtonClass({
+                    role: 'council',
+                    theme: 'learning',
+                  })} w-full justify-center`}
+                >
+                  <MessageSquare
+                    className={getObservatoryActionIconClass({
+                      role: 'council',
+                      theme: 'learning',
+                    })}
+                    aria-hidden="true"
+                  />
+                  <span>Ask your Council about this</span>
+                </button>
+              )}
             </SurfaceCard>
 
             {/* Explore Related Topic Libraries */}

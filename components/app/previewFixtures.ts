@@ -5118,6 +5118,7 @@ export function buildPreviewDiscoverLibraryDetail(
 
   return {
     profile: previewProfileSummary(),
+    planetProfiles: !isNeutralCosmic && !isTransitLib ? buildPreviewDiscoverPlanetProfiles() : null,
     publicationMode: 'broad',
     library: {
       libraryId: libFx.library.id,
@@ -5220,6 +5221,7 @@ export function buildPreviewDiscoverWatch(
 
   return {
     profile: previewProfileSummary(),
+    planetProfiles: !isTransit && linkedPlacementLibs.length > 0 ? buildPreviewDiscoverPlanetProfiles() : null,
     publicationMode: 'broad',
     preferredVideoLanguage,
     video: {

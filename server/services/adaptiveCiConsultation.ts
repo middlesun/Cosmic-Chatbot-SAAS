@@ -739,7 +739,7 @@ export function buildAdaptiveCiSystemPrompt(
       m.editorialDeliveryInstructions.trim()
         ? `### Feature Editorial Delivery Instructions\n${m.editorialDeliveryInstructions.trim()}`
         : '',
-      'OVERRIDE ANY CONVERSATIONAL HABITS ABOVE: Do NOT greet the user, do NOT invite further questions, do NOT end with a follow-up question, and do NOT emit `<<<SIMPLE_READING>>>`, `<<<TECH_BREAKDOWN>>>`, or `<<<SUGGESTIONS_JSON>>>` blocks.',
+      'OVERRIDE ANY CONVERSATIONAL HABITS ABOVE: Do NOT greet the user, do NOT repeat or begin with the subject title/label as a heading or opening line (the interface already displays it directly above your reading), do NOT invite further questions, do NOT end with a follow-up question, and do NOT emit `<<<SIMPLE_READING>>>`, `<<<TECH_BREAKDOWN>>>`, or `<<<SUGGESTIONS_JSON>>>` blocks.',
     ]
       .filter(Boolean)
       .join('\n\n');

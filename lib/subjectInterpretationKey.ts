@@ -928,6 +928,16 @@ export interface SubjectInterpretationTruncatedField {
   reason: string;
 }
 
+export interface SubjectInterpretationStageTimingsMs {
+  parallelLoadMs?: number;
+  promptBuildMs?: number;
+  preCallTraceWriteMs?: number;
+  modelAttempt1Ms?: number;
+  modelAttempt2Ms?: number;
+  verificationMs?: number;
+  totalServerMs?: number;
+}
+
 export interface SubjectInterpretationInspectorTrace {
   schemaVersion: 'wim_trace_v1';
   traceCompleteness: 'complete' | 'partial' | 'minimal';
@@ -1034,6 +1044,7 @@ export interface SubjectInterpretationInspectorTrace {
     stage: string;
     at: string;
   } | null;
+  stageTimingsMs?: SubjectInterpretationStageTimingsMs;
   truncatedFields: SubjectInterpretationTruncatedField[];
   updatedAt: string;
 }
@@ -1074,4 +1085,52 @@ export interface AdminSubjectInterpretationRunSummary {
   finish_reason: string | null;
   retry_triggered: boolean;
   attempt_summary_count: number;
+}
+
+function normalizeHeadingCompare(text: string): string {
+  return String(text || '')
+    .replace(/^\s*#{1,6}\s+/, '')
+    .replace(/[*_`~]+/g, '')
+    .replace(/[\u00b7•|:\u2013\u2014-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+/**
+ * Removes a redundant leading subject title line/heading when it duplicates the
+ * panel header label (handles plain lines, bold titles, and Markdown headings).
+ * Pure client/server-safe helper (zero node:* imports).
+ */
+export function stripLeadingDuplicateSubjectHeading(
+  markdown: string,
+  subjectLabel?: string | null
+): string {
+  const raw = String(markdown || '');
+  const labelNorm = normalizeHeadingCompare(subjectLabel || '');
+  if (!raw.trim() || !labelNorm) return raw;
+
+  const lines = raw.split(/\r?\n/);
+  let firstIdx = 0;
+  while (firstIdx < lines.length && lines[firstIdx].trim() === '') {
+    firstIdx += 1;
+  }
+  if (firstIdx >= lines.length) return raw;
+
+  const firstLine = lines[firstIdx].trim();
+  const isTitleLike =
+    /^#{1,6}\s+/.test(firstLine) ||
+    /^\*\*[^*]+\*\*$/.test(firstLine) ||
+    firstLine.length <= Math.max(120, labelNorm.length + 24);
+  if (!isTitleLike) return raw;
+
+  const firstNorm = normalizeHeadingCompare(firstLine);
+  if (firstNorm !== labelNorm) return raw;
+
+  let nextIdx = firstIdx + 1;
+  while (nextIdx < lines.length && lines[nextIdx].trim() === '') {
+    nextIdx += 1;
+  }
+  if (nextIdx >= lines.length) return raw;
+  return lines.slice(nextIdx).join('\n');
 }

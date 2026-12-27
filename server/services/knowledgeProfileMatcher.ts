@@ -1820,6 +1820,7 @@ export function buildProfileSummary(
     isDefault: Boolean(profile.is_default),
     isActivated: Boolean(profile.is_activated),
     ascendantSign: facts?.ascendantSign ?? null,
+    d9AscendantSign: facts?.d9AscendantSign ?? null,
     moonSign: facts?.moonSign ?? null,
     currentDashaLabel: facts?.currentDashaLabel ?? null,
   };

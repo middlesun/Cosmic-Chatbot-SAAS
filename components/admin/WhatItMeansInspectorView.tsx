@@ -278,7 +278,7 @@ export const WhatItMeansInspectorView: React.FC<WhatItMeansInspectorViewProps> =
       };
       if (!res.ok) throw new Error(data.error || 'Failed to generate privacy-safe export.');
       triggerClientDownload(
-        `wim-inspector-privacy-safe-${interpretationId.slice(0, 8)}.json`,
+        `wim-inspector-compact-safe-${interpretationId.slice(0, 8)}.json`,
         JSON.stringify(data, null, 2),
         'application/json'
       );
@@ -480,6 +480,46 @@ export const WhatItMeansInspectorView: React.FC<WhatItMeansInspectorViewProps> =
                   </p>
                 </div>
               </div>
+
+              {trace?.stageTimingsMs && (
+                <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4 space-y-2">
+                  <h4 className="text-xs font-semibold uppercase tracking-[0.08em] text-[#5C5449]">
+                    Server Stage Latency Breakdown
+                  </h4>
+                  <div className="flex flex-wrap gap-x-5 gap-y-1.5 font-mono tabular-nums text-xs text-[#3D3830]">
+                    <span>
+                      load+CI:{' '}
+                      <strong>{formatDuration(trace.stageTimingsMs.parallelLoadMs)}</strong>
+                    </span>
+                    <span>
+                      prompt build:{' '}
+                      <strong>{formatDuration(trace.stageTimingsMs.promptBuildMs)}</strong>
+                    </span>
+                    <span>
+                      pre-call trace write:{' '}
+                      <strong>{formatDuration(trace.stageTimingsMs.preCallTraceWriteMs)}</strong>
+                    </span>
+                    <span>
+                      model attempt 1:{' '}
+                      <strong>{formatDuration(trace.stageTimingsMs.modelAttempt1Ms)}</strong>
+                    </span>
+                    {trace.stageTimingsMs.modelAttempt2Ms !== undefined && (
+                      <span>
+                        model attempt 2:{' '}
+                        <strong>{formatDuration(trace.stageTimingsMs.modelAttempt2Ms)}</strong>
+                      </span>
+                    )}
+                    <span>
+                      verify:{' '}
+                      <strong>{formatDuration(trace.stageTimingsMs.verificationMs)}</strong>
+                    </span>
+                    <span>
+                      total server:{' '}
+                      <strong>{formatDuration(trace.stageTimingsMs.totalServerMs)}</strong>
+                    </span>
+                  </div>
+                </div>
+              )}
 
               {trace?.retryPolicy && (
                 <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4 space-y-1.5">
@@ -994,8 +1034,11 @@ export const WhatItMeansInspectorView: React.FC<WhatItMeansInspectorViewProps> =
                 </h4>
                 <p className="text-xs text-[#5C5449] leading-relaxed">
                   Operational secrets (API keys, Bearer tokens, JWTs) are stripped server-side from
-                  both exports. Privacy-Safe export additionally scrubs PII and identifiers using
-                  the shared Instant Clarity sanitizer.
+                  both exports. <strong>Privacy-Safe JSON</strong> is compact (&lt; 30 KB) and
+                  matches Chatbot export conventions: keeps prompt/Modifier names, versions,
+                  timings, tokens, costs, verification results, and final interpretation while
+                  omitting full prompts, raw CI/TI payloads, and private identifiers.{' '}
+                  <strong>Admin Full JSON</strong> retains the complete trace for deep review.
                 </p>
               </div>
               <div className="flex flex-wrap gap-3">
@@ -1015,7 +1058,7 @@ export const WhatItMeansInspectorView: React.FC<WhatItMeansInspectorViewProps> =
                 >
                   <ShieldCheck className="h-3.5 w-3.5 text-[#35674C]" />
                   <span>
-                    {exportingSafe ? 'Preparing…' : 'Download Privacy-Safe JSON'}
+                    {exportingSafe ? 'Preparing…' : 'Download Privacy-Safe JSON (< 30 KB)'}
                   </span>
                 </button>
               </div>

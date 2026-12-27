@@ -38,6 +38,8 @@ import {
 } from './previewFixtures';
 import {
   WhatItMeansBlock,
+  getObservatoryActionButtonClass,
+  getObservatoryActionIconClass,
   useSubjectInterpretationsBatch,
   type WhatItMeansContextValue,
 } from './WhatItMeansBlock';
@@ -1523,7 +1525,7 @@ const DiscoverVideosPage: React.FC = () => {
     effectivePresentationMode === 'feed' &&
     feedVideos.length > 1;
 
-  // Cache planetProfiles strictly under the matching server-confirmed `baseFeedData.profile.id`
+  // Cache planetProfiles strictly under the matching server-confirmed `profile.id`
   useEffect(() => {
     const ownerId = baseFeedData?.profile?.id;
     const list = baseFeedData?.planetProfiles;
@@ -1533,6 +1535,15 @@ const DiscoverVideosPage: React.FC = () => {
     );
   }, [baseFeedData?.profile?.id, baseFeedData?.planetProfiles]);
 
+  useEffect(() => {
+    const ownerId = focusedLibraryDetail?.profile?.id;
+    const list = focusedLibraryDetail?.planetProfiles;
+    if (!ownerId || !Array.isArray(list) || list.length === 0) return;
+    setPlanetProfilesByProfile((prev) =>
+      prev[ownerId] === list ? prev : { ...prev, [ownerId]: list }
+    );
+  }, [focusedLibraryDetail?.profile?.id, focusedLibraryDetail?.planetProfiles]);
+
   const activeProfileIdForInterpretations =
     (routeLibrarySlug ? focusedLibraryDetail?.profile?.id : null) ||
     derivedFeed?.profile?.id ||
@@ -1540,6 +1551,15 @@ const DiscoverVideosPage: React.FC = () => {
     undefined;
 
   const activePlanetProfilesForMatch = useMemo<KnowledgeDiscoverPlanetProfile[] | null>(() => {
+    if (
+      routeLibrarySlug &&
+      activeProfileIdForInterpretations &&
+      focusedLibraryDetail?.profile?.id === activeProfileIdForInterpretations &&
+      Array.isArray(focusedLibraryDetail.planetProfiles) &&
+      focusedLibraryDetail.planetProfiles.length > 0
+    ) {
+      return focusedLibraryDetail.planetProfiles;
+    }
     if (
       activeProfileIdForInterpretations &&
       baseFeedData?.profile?.id === activeProfileIdForInterpretations &&
@@ -1556,7 +1576,10 @@ const DiscoverVideosPage: React.FC = () => {
     activeProfileIdForInterpretations,
     baseFeedData?.profile?.id,
     baseFeedData?.planetProfiles,
+    focusedLibraryDetail?.planetProfiles,
+    focusedLibraryDetail?.profile?.id,
     planetProfilesByProfile,
+    routeLibrarySlug,
   ]);
 
   // Compute deduplicated canonical keys for visible Discover surfaces (zero N+1, zero auto-generation)
@@ -2186,6 +2209,9 @@ const DiscoverVideosPage: React.FC = () => {
               <TopicLibraryFooterBlock
                 section={focusedLibraryDetail.library}
                 profileId={profileId}
+                profile={activeProfileSummary}
+                planetProfiles={activePlanetProfilesForMatch}
+                interpretationContext={interpretationContext}
                 isAdmin={isAdminUser}
                 isPreviewMode={isPreviewMode}
                 onOpenVideo={openVideoWatchPage}
@@ -2194,7 +2220,6 @@ const DiscoverVideosPage: React.FC = () => {
                 onAskCouncil={handleAskCouncil}
                 onShare={handleShareVideo}
                 onInspectVideo={handleInspectVideo}
-                onCopied={() => showToast('Search phrase copied')}
               />
             </div>
           ) : navStyle === 'grid' ? (
@@ -2360,6 +2385,9 @@ const DiscoverVideosPage: React.FC = () => {
                   <TopicLibraryFooterBlock
                     section={focusedFeedOrLibrarySection}
                     profileId={profileId}
+                    profile={activeProfileSummary}
+                    planetProfiles={activePlanetProfilesForMatch}
+                    interpretationContext={interpretationContext}
                     isAdmin={isAdminUser}
                     isPreviewMode={isPreviewMode}
                     onOpenVideo={openVideoWatchPage}
@@ -2368,7 +2396,6 @@ const DiscoverVideosPage: React.FC = () => {
                     onAskCouncil={handleAskCouncil}
                     onShare={handleShareVideo}
                     onInspectVideo={handleInspectVideo}
-                    onCopied={() => showToast('Search phrase copied')}
                   />
                 )}
               </div>
@@ -2587,6 +2614,8 @@ const DiscoverVideosPage: React.FC = () => {
                           themeVariant="learning"
                           compact
                           creditCostLabel={sectionCostLabel}
+                          creditCost={interpretationContext.policy?.creditCost ?? null}
+                          isAdminTestRun={Boolean(interpretationContext.policy?.isAdminTestRun)}
                           isPreviewMode={interpretationContext.isPreviewMode}
                           initialStatus={
                             sectionLookupKey
@@ -2594,6 +2623,33 @@ const DiscoverVideosPage: React.FC = () => {
                               : null
                           }
                           onStatusChange={interpretationContext.onStatusChange}
+                          trailingAction={
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleAskCouncil(
+                                  section.chartFactLabel
+                                    ? `Explain what "${section.title}" (${section.chartFactLabel}) means in my Vedic birth chart, how it interacts with the rest of my chart, and key practical takeaways.`
+                                    : `Explain what "${section.title}" means in my Vedic birth chart and how it interacts with the rest of my chart.`
+                                )
+                              }
+                              className={getObservatoryActionButtonClass({
+                                role: 'council',
+                                theme: 'learning',
+                                compact: true,
+                              })}
+                            >
+                              <MessageSquare
+                                className={getObservatoryActionIconClass({
+                                  role: 'council',
+                                  theme: 'learning',
+                                  compact: true,
+                                })}
+                                aria-hidden="true"
+                              />
+                              <span>Ask Council</span>
+                            </button>
+                          }
                         />
                       )}
                     </div>
@@ -2631,6 +2687,9 @@ const DiscoverVideosPage: React.FC = () => {
                 <TopicLibraryFooterBlock
                   section={focusedFeedOrLibrarySection}
                   profileId={profileId}
+                  profile={activeProfileSummary}
+                  planetProfiles={activePlanetProfilesForMatch}
+                  interpretationContext={interpretationContext}
                   isAdmin={isAdminUser}
                   isPreviewMode={isPreviewMode}
                   onOpenVideo={openVideoWatchPage}
@@ -2639,7 +2698,6 @@ const DiscoverVideosPage: React.FC = () => {
                   onAskCouncil={handleAskCouncil}
                   onShare={handleShareVideo}
                   onInspectVideo={handleInspectVideo}
-                  onCopied={() => showToast('Search phrase copied')}
                 />
               )}
             </div>
@@ -3172,7 +3230,13 @@ const ExploreFurtherActionButtons: React.FC<ExploreFurtherActionButtonsProps> = 
 
 interface PersonalisedTopicGalleryBannerProps {
   section: KnowledgeSeekerLibrarySection;
-  profile: { name: string; shortName: string | null; isDefault: boolean; ascendantSign: string | null } | null;
+  profile: {
+    name: string;
+    shortName: string | null;
+    isDefault: boolean;
+    ascendantSign: string | null;
+    d9AscendantSign?: string | null;
+  } | null;
   planetProfiles?: KnowledgeDiscoverPlanetProfile[] | null;
   interpretationContext?: WhatItMeansContextValue;
   onAskCouncil: (prompt: string) => void;
@@ -3236,9 +3300,12 @@ const PersonalisedTopicGalleryBanner: React.FC<PersonalisedTopicGalleryBannerPro
     <button
       type="button"
       onClick={handleAskTopicCouncil}
-      className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-[#7A634C] bg-[#7A634C] hover:bg-[#65513E] px-3.5 py-1.5 text-xs font-semibold text-[#FAF7F2] whitespace-nowrap shrink-0 transition-colors shadow-2xs cursor-pointer"
+      className={getObservatoryActionButtonClass({ role: 'council', theme: 'learning' })}
     >
-      <MessageSquare className="h-3.5 w-3.5" />
+      <MessageSquare
+        className={getObservatoryActionIconClass({ role: 'council', theme: 'learning' })}
+        aria-hidden="true"
+      />
       <span>Ask Council</span>
     </button>
   );
@@ -3293,6 +3360,8 @@ const PersonalisedTopicGalleryBanner: React.FC<PersonalisedTopicGalleryBannerPro
             subjectSummary={subjectMatch.subjectSummary}
             themeVariant="learning"
             creditCostLabel={costLabel}
+            creditCost={interpretationContext.policy?.creditCost ?? null}
+            isAdminTestRun={Boolean(interpretationContext.policy?.isAdminTestRun)}
             isPreviewMode={interpretationContext.isPreviewMode}
             initialStatus={
               lookupKey ? interpretationContext.itemsByKey[lookupKey] || null : null
@@ -3309,6 +3378,15 @@ const PersonalisedTopicGalleryBanner: React.FC<PersonalisedTopicGalleryBannerPro
 interface TopicLibraryFooterBlockProps {
   section: KnowledgeSeekerLibrarySection;
   profileId: string | null;
+  profile: {
+    name: string;
+    shortName: string | null;
+    isDefault: boolean;
+    ascendantSign: string | null;
+    d9AscendantSign?: string | null;
+  } | null;
+  planetProfiles?: KnowledgeDiscoverPlanetProfile[] | null;
+  interpretationContext?: WhatItMeansContextValue;
   isAdmin: boolean;
   isPreviewMode: boolean;
   onOpenVideo: (video: KnowledgeSeekerVideoCard) => void;
@@ -3321,12 +3399,14 @@ interface TopicLibraryFooterBlockProps {
   onAskCouncil: (prompt: string) => void;
   onShare: (video: KnowledgeSeekerVideoCard) => void;
   onInspectVideo: (video: KnowledgeSeekerVideoCard) => void;
-  onCopied: () => void;
 }
 
 const TopicLibraryFooterBlock: React.FC<TopicLibraryFooterBlockProps> = ({
   section,
   profileId,
+  profile,
+  planetProfiles,
+  interpretationContext,
   isAdmin,
   isPreviewMode,
   onOpenVideo,
@@ -3335,16 +3415,56 @@ const TopicLibraryFooterBlock: React.FC<TopicLibraryFooterBlockProps> = ({
   onAskCouncil,
   onShare,
   onInspectVideo,
-  onCopied,
 }) => {
   const foundationalVideos = section.foundationalVideos || [];
-  const exploreQuery = useMemo(
+  const isAstrologyCollection = section.collectionScope === 'astrology';
+
+  const subjectMatch = useMemo(
     () =>
-      buildExploreFurtherLinks({
-        title: section.title,
-        searchKeywords: section.searchKeywords,
-      }).query,
-    [section.title, section.searchKeywords]
+      resolveDiscoverSubjectMatch({
+        topic: section,
+        activeProfile: profile,
+        planetProfiles,
+      }),
+    [section, profile, planetProfiles]
+  );
+
+  const showWhatItMeans = Boolean(interpretationContext?.isVisible && subjectMatch.matched);
+  const lookupKey = subjectMatch.matched
+    ? makeSubjectLookupKey({
+        canonicalSubjectKey: subjectMatch.canonicalSubjectKey,
+        scope: 'natal',
+        temporalIntervalKey: 'natal',
+      })
+    : null;
+  const costLabel = interpretationContext
+    ? formatWhatItMeansCostLabel({
+        policy: interpretationContext.policy,
+        isPreviewMode: interpretationContext.isPreviewMode,
+      })
+    : null;
+
+  const handleAskTopicCouncil = () => {
+    const prompt = isAstrologyCollection
+      ? `Explain "${section.title}" (${section.subtitle || 'Vedic astrology'}) and how it applies specifically in my Vedic birth chart.`
+      : section.chartFactLabel
+      ? `Explain what "${section.title}" (${section.chartFactLabel}) means in my Vedic birth chart, how it interacts with the rest of my chart, and key practical takeaways.`
+      : `Explain what "${section.title}" means in my Vedic birth chart and how it interacts with the rest of my chart.`;
+    onAskCouncil(prompt);
+  };
+
+  const askCouncilBtn = (
+    <button
+      type="button"
+      onClick={handleAskTopicCouncil}
+      className={getObservatoryActionButtonClass({ role: 'council', theme: 'learning' })}
+    >
+      <MessageSquare
+        className={getObservatoryActionIconClass({ role: 'council', theme: 'learning' })}
+        aria-hidden="true"
+      />
+      <span>Ask Council</span>
+    </button>
   );
 
   return (
@@ -3387,23 +3507,47 @@ const TopicLibraryFooterBlock: React.FC<TopicLibraryFooterBlockProps> = ({
         </section>
       )}
 
-      {/* Explore Further: deterministic Google | YouTube | Copy external links */}
-      <section className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] px-4 py-3.5 sm:px-5 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-[#3D3830]">
-            Explore Further
-          </h3>
-          <p className="mt-0.5 text-xs text-[#5C5449] truncate">
-            Search topic: <span className="font-medium text-[#3D3830]">{exploreQuery}</span>
-          </p>
+      {/* Explore Further: tactile 3D What it means | Ask Council */}
+      <section className="rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] px-4 py-3.5 sm:px-5 sm:py-4 space-y-3 min-w-0">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 min-w-0">
+          <div className="min-w-0">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[#3D3830]">
+              Explore Further
+            </h3>
+            <p className="mt-0.5 text-xs text-[#5C5449] truncate">
+              {showWhatItMeans
+                ? `Read what ${section.title} means in your chart or explore it with your Council`
+                : `Explore ${section.title} directly with your Council`}
+            </p>
+          </div>
+
+          {!showWhatItMeans && <div className="shrink-0">{askCouncilBtn}</div>}
         </div>
 
-        <ExploreFurtherActionButtons
-          slug={section.slug}
-          title={section.title}
-          searchKeywords={section.searchKeywords}
-          onCopied={onCopied}
-        />
+        {showWhatItMeans && subjectMatch.matched && interpretationContext && (
+          <div className="pt-1 border-t border-[#3D3830]/8">
+            <WhatItMeansBlock
+              profileId={interpretationContext.profileId}
+              chartVersion={interpretationContext.chartVersion}
+              conventionsHash={interpretationContext.conventionsHash}
+              canonicalSubjectKey={subjectMatch.canonicalSubjectKey}
+              scope="natal"
+              temporalIntervalKey="natal"
+              subjectLabel={subjectMatch.subjectLabel}
+              subjectSummary={subjectMatch.subjectSummary}
+              themeVariant="learning"
+              creditCostLabel={costLabel}
+              creditCost={interpretationContext.policy?.creditCost ?? null}
+              isAdminTestRun={Boolean(interpretationContext.policy?.isAdminTestRun)}
+              isPreviewMode={interpretationContext.isPreviewMode}
+              initialStatus={
+                lookupKey ? interpretationContext.itemsByKey[lookupKey] || null : null
+              }
+              onStatusChange={interpretationContext.onStatusChange}
+              trailingAction={askCouncilBtn}
+            />
+          </div>
+        )}
       </section>
     </div>
   );

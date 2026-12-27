@@ -23,10 +23,12 @@ import {
   evaluateReasoningExhaustionRetry,
   normalizeSubjectInterpretationReasoning,
   resolveInterpretationLanguage,
+  stripLeadingDuplicateSubjectHeading,
   validateCanonicalSubjectIdentity,
   validateSubjectInterpretationCommercialGuard,
 } from '../lib/subjectInterpretationKey';
 import {
+  buildCompactPrivacySafeInspectorExport,
   computeConventionsHash,
   computeLifeContextHash,
   validateRequiredPromptLayers,
@@ -580,6 +582,216 @@ check('9. fail-closed gate, reasoning mapping, bounded retry, full-depth Inspect
       `${rel} must wire useSubjectInterpretationsBatch`
     );
   }
+});
+
+// 10. UI & Performance Refinements (unified tactile 3D buttons, no button pricing, latency, compact <30KB export, duplicate heading removal)
+check('10. unified tactile buttons, zero button pricing, compact <30KB export, latency & heading dedup', () => {
+  // Unified tactile 3D button helper exported & consumed across all integrated surfaces
+  assert.ok(blockSrc.includes('export function getObservatoryActionButtonClass'));
+  for (const rel of [
+    'components/app/insights/InsightsOverviewPanel.tsx',
+    'components/app/insights/InsightsComparisonTable.tsx',
+    'components/app/discover/PlanetSnapshotCard.tsx',
+    'components/app/DiscoverVideosPage.tsx',
+    'components/app/dasha/CompactDashaPreviewDrawers.tsx',
+    'components/app/dasha/VimshottariDashaExplorer.tsx',
+  ]) {
+    const src = fs.readFileSync(path.resolve(rel), 'utf8');
+    assert.ok(
+      src.includes('getObservatoryActionButtonClass'),
+      `${rel} must use shared getObservatoryActionButtonClass`
+    );
+  }
+
+  // Trigger button must NOT render creditCostLabel/test-mode badge directly on button label
+  const triggerStart = blockSrc.indexOf('const triggerButton = (');
+  const triggerEnd = blockSrc.indexOf('const displayContent = useMemo', triggerStart);
+  assert.ok(triggerStart > 0 && triggerEnd > triggerStart);
+  const triggerSnippet = blockSrc.slice(triggerStart, triggerEnd);
+  assert.equal(triggerSnippet.includes('creditCostLabel'), false);
+  assert.equal(/test mode|credits?/i.test(triggerSnippet), false);
+  // Pre-paid disclosure preserved inline when paid generation is clicked
+  assert.ok(blockSrc.includes('confirmingPaid && paidDisclosureText'));
+
+  // Duplicate subject heading stripper removes plain, bold, and Markdown duplicate headings cleanly
+  assert.equal(
+    stripLeadingDuplicateSubjectHeading(
+      'Scorpio Ascendant · Lagnesh Mars\n\n### The Foundation\nMars rules Scorpio Lagna from Libra.',
+      'Scorpio Ascendant · Lagnesh Mars'
+    ),
+    '### The Foundation\nMars rules Scorpio Lagna from Libra.'
+  );
+  assert.equal(
+    stripLeadingDuplicateSubjectHeading(
+      '## Scorpio Ascendant — Lagnesh Mars\nBody copy starts here.',
+      'Scorpio Ascendant · Lagnesh Mars'
+    ),
+    'Body copy starts here.'
+  );
+  assert.equal(
+    stripLeadingDuplicateSubjectHeading(
+      '### The Foundation\nDistinct heading stays untouched.',
+      'Scorpio Ascendant · Lagnesh Mars'
+    ),
+    '### The Foundation\nDistinct heading stays untouched.'
+  );
+  // Prompt layer also instructs not to repeat subject title
+  const aciSrc = fs.readFileSync(
+    path.resolve('server/services/adaptiveCiConsultation.ts'),
+    'utf8'
+  );
+  assert.ok(aciSrc.includes('do NOT repeat or begin with the subject title/label'));
+
+  // Latency optimizations: parallel load + stage timings + adaptive polling
+  assert.ok(serviceSrc.includes('stageTimings.parallelLoadMs ='));
+  assert.ok(serviceSrc.includes('stageTimings.preCallTraceWriteMs ='));
+  assert.ok(serviceSrc.includes('if (retryDecision.shouldRetry && retryDecision.retryMaxTokens)'));
+  assert.ok(blockSrc.includes('getAdaptivePollDelayMs'));
+
+  // Compact privacy-safe export keeps a realistic ~280 KB full trace well under 30 KB
+  const bigPrompt = 'P'.repeat(95_000);
+  const bigNatalMd = 'N'.repeat(75_000);
+  const bigTemporalMd = 'T'.repeat(40_000);
+  const bigLayer = 'L'.repeat(18_000);
+  const sampleOutput = 'Scorpio rises at 15 degrees in Anuradha pada 4. '.repeat(60).trim();
+  const sampleTrace = {
+    schemaVersion: 'wim_trace_v1' as const,
+    traceCompleteness: 'complete' as const,
+    stageReached: 'completed' as const,
+    retentionDays: 90,
+    retentionExpiresAt: '2027-03-27T00:00:00.000Z',
+    subject: {
+      canonicalSubjectKey: 'fact:ascendant',
+      scope: 'natal' as const,
+      temporalIntervalKey: 'natal',
+      subjectLabel: 'Scorpio Ascendant · Lagnesh Mars',
+      subjectSummary: 'Lagna Scorpio 15°',
+      targetDateIso: '2026-12-27',
+      originalLanguage: 'English',
+      outputFormat: 'narrative' as const,
+      dashaYearDays: null,
+      temporalWindow: null,
+    },
+    prompts: {
+      masterPrompt: { role: 'master_prompt' as const, label: 'Master Prompt', slug: 'aci_master', status: 'found' as const, version: '4', contentHash: 'h1', source: 'db', charCount: bigLayer.length, approxTokens: 4500, errorMessage: null, bodyText: bigLayer },
+      generalCartridge: { role: 'general_cartridge' as const, label: 'General Modifier', slug: 'aci_general', status: 'found' as const, version: '2', contentHash: 'h2', source: 'db', charCount: bigLayer.length, approxTokens: 4500, errorMessage: null, bodyText: bigLayer },
+      natalModifier: { role: 'natal_modifier' as const, label: 'Birth Chart Modifier', slug: 'birth_chart_intelligence', status: 'found' as const, version: '3', contentHash: 'h3', source: 'db', charCount: bigLayer.length, approxTokens: 4500, errorMessage: null, bodyText: bigLayer },
+      temporalModifier: { role: 'temporal_modifier' as const, label: 'Temporal Modifier', slug: null, status: 'not_applicable' as const, version: null, contentHash: null, source: 'not_applicable', charCount: 0, approxTokens: 0, errorMessage: null, bodyText: null },
+    },
+    evidence: {
+      natalStatus: 'loaded' as const,
+      natalBundleVersion: '2026-12-12',
+      natalBundleHash: 'nbh1',
+      natalChars: bigNatalMd.length,
+      natalApproxTokens: 18750,
+      natalMarkdown: bigNatalMd,
+      temporalStatus: 'not_applicable' as const,
+      temporalTargetDate: null,
+      temporalChars: bigTemporalMd.length,
+      temporalApproxTokens: 10000,
+      temporalMarkdown: bigTemporalMd,
+    },
+    assembledPrompt: {
+      systemPrompt: bigPrompt,
+      userPrompt: 'Interpret Scorpio Ascendant',
+      editorialInstructions: 'Editorial block',
+      targetLengthGuidance: '2-4 paragraphs',
+      totalChars: bigPrompt.length,
+      totalApproxTokens: 23750,
+      promptBudgetWarning: false,
+      components: [
+        { order: 1, source: 'db', key: 'master', label: 'Master Prompt', slug: 'aci_master', versionOrHash: '4', role: 'master_prompt', charCount: 18000, approxTokens: 4500, truncated: false },
+      ],
+      inspectorSections: [],
+      duplicateWarnings: [],
+      compatibilityWarnings: [],
+      disabledOrBypassedModules: [],
+    },
+    attempts: [
+      {
+        attemptNumber: 1,
+        triggerReason: 'Initial',
+        model: 'anthropic/claude-sonnet-4',
+        requestedReasoningEffort: 'low',
+        disableReasoningSent: false,
+        reasoningEffortSent: 'low',
+        reasoningMappingNote: null,
+        reasoningPayloadRequested: { effort: 'low' },
+        reasoningFallbackApplied: false,
+        reasoningFallbackReason: null,
+        temperatureSent: 0.4,
+        maxTokensSent: 1400,
+        finishReason: 'stop',
+        nativeFinishReason: 'end_turn',
+        promptTokens: 23750,
+        completionTokens: 680,
+        totalTokens: 24430,
+        cachedTokens: 0,
+        reasoningTokens: 120,
+        reasoningChars: 420,
+        visibleOutputChars: sampleOutput.length,
+        rawOutputText: sampleOutput,
+        actualCostUsd: 0.0123,
+        latencyMs: 3800,
+        upstreamRequestId: 'gen-123',
+        httpStatus: 200,
+        errorCode: null,
+        errorMessage: null,
+        startedAt: '2026-12-27T07:00:00.000Z',
+        completedAt: '2026-12-27T07:00:03.800Z',
+      },
+    ],
+    retryPolicy: { triggered: false, reason: null, initialMaxTokens: 1400, retryMaxTokens: null, tokenCeiling: 4096 },
+    verification: { mode: 'deterministic', status: 'passed' as const, notes: [], cleanedOutputChars: sampleOutput.length, cleanedOutputMarkdown: sampleOutput },
+    failure: null,
+    stageTimingsMs: { parallelLoadMs: 140, promptBuildMs: 12, preCallTraceWriteMs: 190, modelAttempt1Ms: 3800, verificationMs: 3, totalServerMs: 4145 },
+    truncatedFields: [],
+    updatedAt: '2026-12-27T07:00:04.000Z',
+  };
+  const compact = buildCompactPrivacySafeInspectorExport({
+    run: {
+      id: '11111111-1111-1111-1111-111111111111',
+      user_id: '22222222-2222-2222-2222-222222222222',
+      profile_id: '33333333-3333-3333-3333-333333333333',
+      canonical_subject_key: 'fact:ascendant',
+      scope: 'natal',
+      temporal_interval_key: 'natal',
+      subject_label: 'Scorpio Ascendant · Lagnesh Mars',
+      status: 'ready',
+      revision: 1,
+      attempt_count: 1,
+      credits_charged: 0,
+      is_admin_test_run: true,
+      original_language: 'English',
+      output_format: 'narrative',
+      model_used: 'anthropic/claude-sonnet-4',
+      reasoning_effort: 'low',
+      prompt_tokens: 23750,
+      completion_tokens: 680,
+      total_tokens: 24430,
+      cached_tokens: 0,
+      reasoning_tokens: 120,
+      actual_cost_usd: 0.0123,
+      latency_ms: 4145,
+      verification_status: 'passed',
+      verification_notes_json: [],
+      content_markdown: sampleOutput,
+    },
+    trace: sampleTrace,
+    retention: { days: 90, expiresAt: '2027-03-27T00:00:00.000Z' },
+    translations: [],
+  });
+  const compactJson = JSON.stringify(compact, null, 2);
+  const fullBytes = Buffer.byteLength(JSON.stringify({ trace: sampleTrace }, null, 2), 'utf8');
+  const compactBytes = Buffer.byteLength(compactJson, 'utf8');
+  assert.ok(compactBytes < 30_000, `Compact export (${compactBytes} bytes) must be < 30000 bytes`);
+  assert.equal(compactJson.includes(bigPrompt.slice(0, 100)), false);
+  assert.equal(compactJson.includes(bigNatalMd.slice(0, 100)), false);
+  assert.equal(compactJson.includes(bigLayer.slice(0, 100)), false);
+  assert.equal(compactJson.includes('11111111-1111-1111-1111-111111111111'), false);
+  assert.ok(compactJson.includes('birth_chart_intelligence'));
+  assert.ok(compactJson.includes('Scorpio rises at 15 degrees'));
+  console.log(`      (compact export size check: ${fullBytes} B full -> ${compactBytes} B compact)`);
 });
 
 console.log(`\n[verifyWhatItMeansReadiness] ALL ${passed} CHECKS PASSED (VERIFIED_OFFLINE).`);

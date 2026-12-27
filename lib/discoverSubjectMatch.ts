@@ -19,11 +19,15 @@ import type { KnowledgeDiscoverPlanetProfile } from './knowledgeTypes';
 
 export type DiscoverSubjectMatchKind =
   | 'ascendant'
+  | 'd9_ascendant'
   | 'planet'
   | 'planet_d1_d9'
   | 'house'
   | 'house_lord'
-  | 'karaka';
+  | 'karaka'
+  | 'yoga'
+  | 'dosha'
+  | 'formation';
 
 export type DiscoverSubjectMatchResult =
   | {
@@ -53,6 +57,7 @@ export interface DiscoverTopicMatchInput {
 export interface DiscoverActiveProfileMatchInput {
   id?: string | null;
   ascendantSign?: string | null;
+  d9AscendantSign?: string | null;
   moonSign?: string | null;
 }
 
@@ -292,41 +297,323 @@ export function resolveDiscoverSubjectMatch(params: {
       reason: 'Dasha timing interpretations require a dated temporal interval.',
     };
   }
-  if (slug.startsWith('vedic-condition-') || slug.startsWith('vedic-role-')) {
-    return {
-      matched: false,
-      reason:
-        'Specialized condition or functional-role topic is kept separate from base natal planet readings.',
-    };
-  }
-  if (
-    slug.startsWith('vedic-divisional-') ||
-    slug.startsWith('vedic-d10-') ||
-    slug.startsWith('vedic-d9-ascendant-') ||
-    slug.startsWith('vedic-d9-conjunction-')
-  ) {
-    return {
-      matched: false,
-      reason: 'Divisional topic does not have a matching Chart Breakdown canonical key.',
-    };
-  }
-  if (
-    slug.startsWith('vedic-conjunction-') ||
-    slug.startsWith('vedic-aspect-') ||
-    slug.startsWith('vedic-yoga-') ||
-    slug.startsWith('vedic-dosha-') ||
-    slug === 'vedic-parivartana-yoga' ||
-    slug === 'vedic-jaimini-karakas' ||
-    slug.startsWith('vedic-jaimini-karakamsha-')
-  ) {
-    return {
-      matched: false,
-      reason: 'Formation topic does not share a 1:1 deterministic canonical key with Chart Breakdown.',
-    };
+  if (slug === 'vedic-jaimini-karakas') {
+    return { matched: false, reason: 'General overview topic has no direct chart-specific key.' };
   }
 
   if (!params.activeProfile) {
     return { matched: false, reason: 'No active birth profile selected.' };
+  }
+
+  const factLabelNorm = normalizeLooseText(topic.chartFactLabel);
+  const cleanKeyFragment = (raw: string) =>
+    raw
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 80);
+
+  // Helper: detect if a label/token matches any entry inside an array of chart labels
+  const listMentionsToken = (list: ReadonlyArray<string> | undefined, tokenRaw: string): boolean => {
+    if (!Array.isArray(list) || list.length === 0) return false;
+    const tok = normalizeLooseText(tokenRaw);
+    if (!tok) return false;
+    return list.some((entry) => {
+      const n = normalizeLooseText(entry);
+      return n === tok || n.includes(tok);
+    });
+  };
+
+  // 0a. D9 Navamsa Ascendant: vedic-d9-ascendant-<sign> -> formation:d9_ascendant_<sign>
+  const d9AscMatch = slug.match(/^vedic-d9-ascendant-([a-z]+)$/);
+  if (d9AscMatch && SIGN_SET.has(d9AscMatch[1])) {
+    const requestedSign = d9AscMatch[1];
+    const profileD9Sign = extractSignFromProfileText(params.activeProfile.d9AscendantSign);
+    const factD9Sign =
+      !profileD9Sign && /d9|navamsa/.test(factLabelNorm) && /ascendant|lagna|rising/.test(factLabelNorm)
+        ? extractSignFromProfileText(topic.chartFactLabel)
+        : null;
+    const actualSignSlug = profileD9Sign || factD9Sign;
+    if (!actualSignSlug) {
+      return { matched: false, reason: 'Active profile D9 Navamsa Ascendant sign is unavailable.' };
+    }
+    if (actualSignSlug !== requestedSign) {
+      const actualLabel = toTitleCase(actualSignSlug);
+      return {
+        matched: false,
+        reason: `D9 Ascendant mismatch: requested ${toTitleCase(requestedSign)}, chart is ${actualLabel}.`,
+        truthLine: `Your D9 Navamsa Ascendant is ${actualLabel}`,
+      };
+    }
+    const label = `D9 ${toTitleCase(actualSignSlug)} Ascendant`;
+    return buildMatchedResult({
+      canonicalSubjectKey: `formation:d9_ascendant_${actualSignSlug}`,
+      subjectLabel: topic.title?.trim() || label,
+      subjectSummary: topic.chartFactLabel || `D9 Navamsa Ascendant is ${toTitleCase(actualSignSlug)}`,
+      matchKind: 'd9_ascendant',
+    });
+  }
+
+  // 0b. D9 Ascendant Lord in House: vedic-d9-ascendant-lord-in-<ord>-house
+  const d9AscLordMatch = slug.match(/^vedic-d9-ascendant-lord-in-(1[0-2]|[1-9])(?:st|nd|rd|th)?-house$/);
+  if (d9AscLordMatch) {
+    const targetHouse = Number(d9AscLordMatch[1]);
+    const confirmed =
+      Boolean(factLabelNorm) &&
+      (/d9|navamsa/.test(factLabelNorm) && /lord/.test(factLabelNorm));
+    if (!confirmed) {
+      return {
+        matched: false,
+        reason: 'D9 Ascendant lord placement must be verified from the active chart.',
+      };
+    }
+    return buildMatchedResult({
+      canonicalSubjectKey: `formation:d9_ascendant_lord_in_${targetHouse}`,
+      subjectLabel: topic.title?.trim() || `D9 Ascendant Lord in ${HOUSE_ORDINALS[targetHouse - 1]} House`,
+      subjectSummary: topic.chartFactLabel || null,
+      matchKind: 'formation',
+    });
+  }
+
+  // 0c. Planetary Conjunction (D1): vedic-conjunction-<p1>-<p2>
+  const conjMatch = slug.match(/^vedic-conjunction-([a-z]+)-([a-z]+)$/);
+  if (conjMatch && PLANET_SET.has(conjMatch[1]) && PLANET_SET.has(conjMatch[2])) {
+    const p1 = conjMatch[1] as CanonicalPlanetSlug;
+    const p2 = conjMatch[2] as CanonicalPlanetSlug;
+    if (p1 !== p2) {
+      const pair = [p1, p2].sort();
+      const pp1 = findPlanetProfile(params.planetProfiles, p1);
+      const pp2 = findPlanetProfile(params.planetProfiles, p2);
+      const verifiedInProfiles =
+        (pp1 && listMentionsToken(pp1.conjunctions, p2)) ||
+        (pp2 && listMentionsToken(pp2.conjunctions, p1));
+      const verifiedInFact =
+        Boolean(factLabelNorm) &&
+        factLabelNorm.includes(p1) &&
+        factLabelNorm.includes(p2) &&
+        /conjunct|yuti|together|same house/.test(factLabelNorm);
+      if (!verifiedInProfiles && !verifiedInFact) {
+        return {
+          matched: false,
+          reason: `${toTitleCase(p1)}–${toTitleCase(p2)} conjunction is not verified in the active chart.`,
+        };
+      }
+      return buildMatchedResult({
+        canonicalSubjectKey: `formation:conjunction_${pair[0]}_${pair[1]}`,
+        subjectLabel: topic.title?.trim() || `${toTitleCase(pair[0])}–${toTitleCase(pair[1])} Conjunction`,
+        subjectSummary: topic.chartFactLabel || `${toTitleCase(pair[0])} conjunct ${toTitleCase(pair[1])}`,
+        matchKind: 'formation',
+      });
+    }
+  }
+
+  // 0d. D9 Conjunction: vedic-d9-conjunction-<p1>-<p2>
+  const d9ConjMatch = slug.match(/^vedic-d9-conjunction-([a-z]+)-([a-z]+)$/);
+  if (d9ConjMatch && PLANET_SET.has(d9ConjMatch[1]) && PLANET_SET.has(d9ConjMatch[2])) {
+    const p1 = d9ConjMatch[1];
+    const p2 = d9ConjMatch[2];
+    const verifiedInFact =
+      Boolean(factLabelNorm) && /d9|navamsa/.test(factLabelNorm) && factLabelNorm.includes(p1) && factLabelNorm.includes(p2);
+    if (!verifiedInFact) {
+      return {
+        matched: false,
+        reason: `D9 ${toTitleCase(p1)}–${toTitleCase(p2)} conjunction is not verified in the active chart.`,
+      };
+    }
+    const pair = [p1, p2].sort();
+    return buildMatchedResult({
+      canonicalSubjectKey: `formation:d9_conjunction_${pair[0]}_${pair[1]}`,
+      subjectLabel: topic.title?.trim() || `D9 ${toTitleCase(pair[0])}–${toTitleCase(pair[1])} Conjunction`,
+      subjectSummary: topic.chartFactLabel || null,
+      matchKind: 'formation',
+    });
+  }
+
+  // 0e. Classical Yogas: vedic-yoga-<key> & vedic-parivartana-yoga
+  if (slug === 'vedic-parivartana-yoga') {
+    const verified =
+      (params.planetProfiles || []).some((p) => listMentionsToken(p.classicalYogas, 'parivartana')) ||
+      /parivartana|exchange/.test(factLabelNorm);
+    if (!verified) {
+      return { matched: false, reason: 'Parivartana Yoga is not verified in the active chart.' };
+    }
+    return buildMatchedResult({
+      canonicalSubjectKey: 'yoga:parivartana',
+      subjectLabel: topic.title?.trim() || 'Parivartana Yoga',
+      subjectSummary: topic.chartFactLabel || null,
+      matchKind: 'yoga',
+    });
+  }
+
+  const yogaMatch = slug.match(/^vedic-yoga-([a-z0-9-]+)$/);
+  if (yogaMatch) {
+    const rawKey = yogaMatch[1];
+    const keyPhrase = rawKey.replace(/-/g, ' ');
+    const verifiedInProfiles = (params.planetProfiles || []).some((p) =>
+      listMentionsToken(p.classicalYogas, keyPhrase)
+    );
+    const verifiedInFact =
+      Boolean(factLabelNorm) &&
+      (factLabelNorm.includes(keyPhrase) || /present|active|formed|found|cancelled|detected/.test(factLabelNorm));
+    if (!verifiedInProfiles && !verifiedInFact) {
+      return { matched: false, reason: `Yoga "${toTitleCase(rawKey)}" is not verified in the active chart.` };
+    }
+    return buildMatchedResult({
+      canonicalSubjectKey: `yoga:${cleanKeyFragment(rawKey)}`,
+      subjectLabel: topic.title?.trim() || `${toTitleCase(rawKey)} Yoga`,
+      subjectSummary: topic.chartFactLabel || null,
+      matchKind: 'yoga',
+    });
+  }
+
+  // 0f. Doshas: vedic-dosha-<key>
+  const doshaMatch = slug.match(/^vedic-dosha-([a-z0-9-]+)$/);
+  if (doshaMatch) {
+    const rawKey = doshaMatch[1];
+    const keyPhrase = rawKey.replace(/-/g, ' ');
+    const verifiedInProfiles = (params.planetProfiles || []).some((p) =>
+      listMentionsToken(p.doshas, keyPhrase)
+    );
+    const verifiedInFact =
+      Boolean(factLabelNorm) &&
+      (factLabelNorm.includes(keyPhrase) || /present|active|formed|found|cancelled|detected/.test(factLabelNorm));
+    if (!verifiedInProfiles && !verifiedInFact) {
+      return { matched: false, reason: `Dosha "${toTitleCase(rawKey)}" is not verified in the active chart.` };
+    }
+    return buildMatchedResult({
+      canonicalSubjectKey: `dosha:${cleanKeyFragment(rawKey)}`,
+      subjectLabel: topic.title?.trim() || `${toTitleCase(rawKey)} Dosha`,
+      subjectSummary: topic.chartFactLabel || null,
+      matchKind: 'dosha',
+    });
+  }
+
+  // 0g. Special Conditions (Combust, Retrograde, Exalted, Vargottama, etc.)
+  const condMatch = slug.match(/^vedic-condition-([a-z0-9-]+)$/);
+  if (condMatch) {
+    const rawCond = condMatch[1];
+    const parts = rawCond.split('-');
+    const tailPlanet = parts[parts.length - 1];
+    if (!PLANET_SET.has(tailPlanet)) {
+      return {
+        matched: false,
+        reason: 'General planetary condition overview has no chart-specific placement key.',
+      };
+    }
+    const pSlug = tailPlanet as CanonicalPlanetSlug;
+    const condPhrase = parts.slice(0, -1).join(' ');
+    const pp = findPlanetProfile(params.planetProfiles, pSlug);
+    const verifiedInProfile =
+      pp &&
+      (listMentionsToken(pp.specialConditions, condPhrase) ||
+        listMentionsToken([pp.dignity], condPhrase));
+    const verifiedInFact =
+      Boolean(factLabelNorm) &&
+      factLabelNorm.includes(pSlug) &&
+      factLabelNorm.includes(condPhrase);
+    if (!verifiedInProfile && !verifiedInFact) {
+      return {
+        matched: false,
+        reason: `Condition "${toTitleCase(rawCond)}" is not verified in the active chart.`,
+      };
+    }
+    return buildMatchedResult({
+      canonicalSubjectKey: `formation:condition_${cleanKeyFragment(rawCond)}`,
+      subjectLabel: topic.title?.trim() || `${toTitleCase(pSlug)} — ${toTitleCase(condPhrase)}`,
+      subjectSummary: topic.chartFactLabel || (pp ? `${pp.sign} · ${pp.house}` : null),
+      matchKind: 'formation',
+    });
+  }
+
+  // 0h. Functional Roles (Yogakaraka, Maraka, Badhaka)
+  const roleMatch = slug.match(/^vedic-role-([a-z0-9-]+)$/);
+  if (roleMatch) {
+    const rawRole = roleMatch[1];
+    const parts = rawRole.split('-');
+    const tailPlanet = parts[parts.length - 1];
+    if (!PLANET_SET.has(tailPlanet)) {
+      return {
+        matched: false,
+        reason: 'General functional-role overview has no chart-specific placement key.',
+      };
+    }
+    const pSlug = tailPlanet as CanonicalPlanetSlug;
+    const rolePhrase = parts.slice(0, -1).join(' ');
+    const pp = findPlanetProfile(params.planetProfiles, pSlug);
+    const verifiedInProfile = pp && listMentionsToken(pp.functionalLordship, rolePhrase);
+    const verifiedInFact =
+      Boolean(factLabelNorm) &&
+      factLabelNorm.includes(pSlug) &&
+      factLabelNorm.includes(rolePhrase);
+    if (!verifiedInProfile && !verifiedInFact) {
+      return {
+        matched: false,
+        reason: `Functional role "${toTitleCase(rawRole)}" is not verified in the active chart.`,
+      };
+    }
+    return buildMatchedResult({
+      canonicalSubjectKey: `formation:role_${cleanKeyFragment(rawRole)}`,
+      subjectLabel: topic.title?.trim() || `${toTitleCase(pSlug)} — ${toTitleCase(rolePhrase)}`,
+      subjectSummary: topic.chartFactLabel || (pp ? `${pp.sign} · ${pp.house}` : null),
+      matchKind: 'formation',
+    });
+  }
+
+  // 0i. Planetary Aspects: vedic-aspect-<aspector>-on-<target>
+  const aspectMatch = slug.match(/^vedic-aspect-([a-z]+)-on-([a-z0-9-]+)$/);
+  if (aspectMatch && PLANET_SET.has(aspectMatch[1])) {
+    const aspector = aspectMatch[1] as CanonicalPlanetSlug;
+    const targetRaw = aspectMatch[2];
+    const pp = findPlanetProfile(params.planetProfiles, aspector);
+    const verifiedInProfile =
+      pp &&
+      (listMentionsToken(pp.aspects?.planetsAspected, targetRaw.replace(/-/g, ' ')) ||
+        listMentionsToken(pp.aspects?.housesAspected, targetRaw.replace(/-/g, ' ')));
+    const verifiedInFact =
+      Boolean(factLabelNorm) &&
+      factLabelNorm.includes(aspector) &&
+      /aspect/.test(factLabelNorm);
+    if (!verifiedInProfile && !verifiedInFact) {
+      return {
+        matched: false,
+        reason: `Aspect "${toTitleCase(aspector)} on ${toTitleCase(targetRaw)}" is not verified in the active chart.`,
+      };
+    }
+    return buildMatchedResult({
+      canonicalSubjectKey: `formation:aspect_${cleanKeyFragment(`${aspector}_on_${targetRaw}`)}`,
+      subjectLabel: topic.title?.trim() || `${toTitleCase(aspector)} aspecting ${toTitleCase(targetRaw)}`,
+      subjectSummary: topic.chartFactLabel || null,
+      matchKind: 'formation',
+    });
+  }
+
+  // 0j. D10 / Divisional & Karakamsha (verified via chartFactLabel or planetProfiles divisionalCharts)
+  if (
+    slug.startsWith('vedic-d10-') ||
+    slug.startsWith('vedic-divisional-') ||
+    slug.startsWith('vedic-jaimini-karakamsha-')
+  ) {
+    const verifiedInFact = Boolean(factLabelNorm);
+    const verifiedInDivisional =
+      slug.startsWith('vedic-d10-') &&
+      (params.planetProfiles || []).some((p) => {
+        const pSlug = p.planet.toLowerCase();
+        if (!slug.includes(pSlug)) return false;
+        return (p.divisionalCharts || []).some((d) => /d10|dashamsa|dasamsa/i.test(d));
+      });
+    if (!verifiedInFact && !verifiedInDivisional) {
+      return {
+        matched: false,
+        reason: 'Divisional/Karakamsha placement must be verified from the active chart.',
+      };
+    }
+    const trimmed = slug.replace(/^vedic-/, '');
+    return buildMatchedResult({
+      canonicalSubjectKey: `formation:${cleanKeyFragment(trimmed)}`,
+      subjectLabel: topic.title?.trim() || toTitleCase(trimmed),
+      subjectSummary: topic.chartFactLabel || null,
+      matchKind: 'formation',
+    });
   }
 
   // 1. Ascendant: vedic-ascendant-<sign> -> fact:ascendant

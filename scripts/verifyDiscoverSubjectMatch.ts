@@ -26,6 +26,7 @@ function check(name: string, fn: () => void): void {
 const PROFILE_A_SUMMARY = {
   id: 'profile-a-scorpio',
   ascendantSign: 'Scorpio',
+  d9AscendantSign: 'Capricorn',
   moonSign: 'Cancer',
 };
 
@@ -271,10 +272,75 @@ check('(b) strict rejection for non-matching Ascendants, placements, scopes, tra
     false
   );
 
+  // Chart-verified D9 Ascendant, conjunction, yoga, condition now match cleanly
+  const d9AscMatch = resolveDiscoverSubjectMatch({
+    topic: {
+      slug: 'vedic-d9-ascendant-capricorn',
+      title: 'D9 Capricorn Ascendant (Navamsa Lagna)',
+      chartFactLabel: 'D9 Navamsa Ascendant is Capricorn',
+    },
+    activeProfile: PROFILE_A_SUMMARY,
+    planetProfiles: PROFILE_A_PLANETS,
+  });
+  assert.equal(d9AscMatch.matched, true);
+  if (d9AscMatch.matched) {
+    assert.equal(d9AscMatch.canonicalSubjectKey, 'formation:d9_ascendant_capricorn');
+  }
+
+  const wrongD9Asc = resolveDiscoverSubjectMatch({
+    topic: { slug: 'vedic-d9-ascendant-taurus' },
+    activeProfile: PROFILE_A_SUMMARY,
+    planetProfiles: PROFILE_A_PLANETS,
+  });
+  assert.equal(wrongD9Asc.matched, false);
+  if (!wrongD9Asc.matched) {
+    assert.equal(wrongD9Asc.truthLine, 'Your D9 Navamsa Ascendant is Capricorn');
+  }
+
+  assert.equal(
+    resolveDiscoverSubjectMatch({
+      topic: { slug: 'vedic-conjunction-sun-mars', title: 'Sun–Mars Conjunction' },
+      activeProfile: PROFILE_A_SUMMARY,
+      planetProfiles: PROFILE_A_PLANETS,
+    }).matched,
+    true
+  );
+  assert.equal(
+    resolveDiscoverSubjectMatch({
+      topic: { slug: 'vedic-conjunction-sun-mars' },
+      activeProfile: PROFILE_B_SUMMARY,
+      planetProfiles: PROFILE_B_PLANETS,
+    }).matched,
+    false
+  );
+  assert.equal(
+    resolveDiscoverSubjectMatch({
+      topic: { slug: 'vedic-yoga-ruchaka', title: 'Ruchaka Yoga' },
+      activeProfile: PROFILE_A_SUMMARY,
+      planetProfiles: PROFILE_A_PLANETS,
+    }).matched,
+    true
+  );
+  assert.equal(
+    resolveDiscoverSubjectMatch({
+      topic: { slug: 'vedic-condition-combust-mars', title: 'Combust Mars' },
+      activeProfile: PROFILE_A_SUMMARY,
+      planetProfiles: PROFILE_A_PLANETS,
+    }).matched,
+    true
+  );
+  assert.equal(
+    resolveDiscoverSubjectMatch({
+      topic: { slug: 'vedic-d10-mars-in-1st-house', title: 'Mars in 1st House (D10)' },
+      activeProfile: PROFILE_A_SUMMARY,
+      planetProfiles: PROFILE_A_PLANETS,
+    }).matched,
+    true
+  );
+
+  // Unverified / isolated / general / dated-interval topics remain strictly rejected
   for (const t of [
     { slug: 'vedic-role-yogakaraka-mars' },
-    { slug: 'vedic-condition-combust-mars' },
-    { slug: 'vedic-d10-mars-in-1st-house' },
     { slug: 'vedic-d9-ascendant-taurus' },
     { slug: 'vedic-mahadasha-mars' },
     { slug: 'vedic-dasha-mars-md-jupiter-ad' },
@@ -282,7 +348,6 @@ check('(b) strict rejection for non-matching Ascendants, placements, scopes, tra
     { slug: 'vedic-ascendant-foundations' },
     { slug: 'vedic-sign-scorpio' },
     { slug: 'vedic-nakshatra-magha' },
-    { slug: 'vedic-conjunction-sun-mars' },
     { slug: 'vedic-yoga-gajakesari' },
     { slug: 'vedic-jaimini-karakas' },
     { slug: 'western-sun-leo' },
@@ -388,6 +453,45 @@ check('(d) zero-cost retrieval & cached translation reuse contract', () => {
   assert.equal(snapSrc.includes('themeVariant="learning"'), true);
   assert.equal(discoverSrc.includes('useSubjectInterpretationsBatch'), true);
   assert.equal(discoverSrc.includes('Ask Council'), true);
+});
+
+check('(e) Discover watch page and direct Topic detail pages wire What it means + Ask Council', () => {
+  const watchSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'components/app/DiscoverVideoWatchPage.tsx'),
+    'utf8'
+  );
+  const discoverSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'components/app/DiscoverVideosPage.tsx'),
+    'utf8'
+  );
+  const catalogSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'server/services/knowledgeCatalogService.ts'),
+    'utf8'
+  );
+
+  // Dedicated single video watch page
+  assert.equal(watchSrc.includes('WhatItMeansBlock'), true);
+  assert.equal(watchSrc.includes('useSubjectInterpretationsBatch'), true);
+  assert.equal(watchSrc.includes('resolveDiscoverSubjectMatch'), true);
+  assert.equal(watchSrc.includes('getObservatoryActionButtonClass'), true);
+  assert.equal(watchSrc.includes('Ask Council'), true);
+  assert.equal(watchSrc.includes('creditCost={interpretationsBatch.policy?.creditCost ?? null}'), true);
+  assert.equal(watchSrc.includes('isAdminTestRun={Boolean(interpretationsBatch.policy?.isAdminTestRun)}'), true);
+  assert.equal(watchSrc.includes('/api/interpretations/generate'), false);
+
+  // Direct Topic detail route (/app/videos/library/:slug) & non-My-Chart navigation
+  assert.equal(discoverSrc.includes('focusedLibraryDetail?.planetProfiles'), true);
+  assert.equal(discoverSrc.includes('trailingAction={'), true);
+  assert.equal(catalogSrc.includes('buildDiscoverPlanetProfiles'), true);
+
+  // Lower TopicLibraryFooterBlock replaces Google|YouTube|Copy with What it means | Ask Council
+  const footerStart = discoverSrc.indexOf('const TopicLibraryFooterBlock');
+  const footerEnd = discoverSrc.indexOf('interface VideoCardItemProps');
+  assert.equal(footerStart > 0 && footerEnd > footerStart, true);
+  const footerSrc = discoverSrc.slice(footerStart, footerEnd);
+  assert.equal(footerSrc.includes('<ExploreFurtherActionButtons'), false);
+  assert.equal(footerSrc.includes('<WhatItMeansBlock'), true);
+  assert.equal(footerSrc.includes('Ask Council'), true);
 });
 
 console.log(`[verifyDiscoverSubjectMatch] ALL ${passed} CHECKS PASSED.`);

@@ -969,6 +969,7 @@ export interface KnowledgeSeekerProfileSummary {
   isDefault: boolean;
   isActivated: boolean;
   ascendantSign: string | null;
+  d9AscendantSign?: string | null;
   moonSign: string | null;
   currentDashaLabel: string | null;
 }
@@ -1152,6 +1153,7 @@ export interface KnowledgeSeekerFeedResponse {
 
 export interface KnowledgeSeekerLibraryDetailResponse {
   profile: KnowledgeSeekerProfileSummary | null;
+  planetProfiles?: KnowledgeDiscoverPlanetProfile[] | null;
   publicationMode: KnowledgePublicationMode;
   library: KnowledgeSeekerLibrarySection;
 }
@@ -1199,6 +1201,7 @@ export interface KnowledgeAdminVideoInspection {
 
 export interface KnowledgeSeekerWatchResponse {
   profile: KnowledgeSeekerProfileSummary | null;
+  planetProfiles?: KnowledgeDiscoverPlanetProfile[] | null;
   publicationMode: KnowledgePublicationMode;
   preferredVideoLanguage: string;
   video: {

@@ -5,6 +5,7 @@ import { buildMasterAstrologicalTaxonomy } from './knowledgeTaxonomy';
 import {
   allowedPublicationStatusesForMode,
   assembleDiscoveryView,
+  buildDiscoverPlanetProfiles,
   computeTargetLibrarySlugsFromFacts,
   doesVideoSatisfyChart,
   explainVideoSatisfyChart,
@@ -1494,8 +1495,14 @@ export async function buildLibraryDetailResponse(params: {
     ...(fallbackFoundational.length > 0 ? { foundationalVideos: fallbackFoundational } : {}),
   };
 
+  const planetProfiles =
+    !isNeutralCosmic && !isTransitLib && params.facts.planets.length > 0
+      ? buildDiscoverPlanetProfiles(params.facts)
+      : null;
+
   return {
     profile: params.profileSummary,
+    planetProfiles,
     publicationMode: params.publicationMode,
     library: section,
   };
@@ -1693,8 +1700,14 @@ export async function buildWatchDetailResponse(params: {
     typedLinks.find((l) => Array.isArray(l.timestamps_json) && l.timestamps_json.length > 0)
       ?.timestamps_json || [];
 
+  const planetProfiles =
+    params.facts.planets.length > 0 && chartApplicationFacts.length > 0
+      ? buildDiscoverPlanetProfiles(params.facts)
+      : null;
+
   const payload: KnowledgeSeekerWatchResponse = {
     profile: params.profileSummary,
+    planetProfiles,
     publicationMode: params.publicationMode,
     preferredVideoLanguage: params.preferredVideoLanguage,
     video: {

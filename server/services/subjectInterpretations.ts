@@ -23,6 +23,7 @@ import {
   normalizeSubjectInterpretationReasoning,
   parseDashaPeriodIdentity,
   resolveInterpretationLanguage,
+  stripLeadingDuplicateSubjectHeading,
   validateCanonicalSubjectIdentity,
   type AdminSubjectInterpretationRunSummary,
   type DashaPeriodSubjectIdentity,
@@ -33,6 +34,7 @@ import {
   type SubjectInterpretationPromptLayerTrace,
   type SubjectInterpretationPromptLoadStatus,
   type SubjectInterpretationScope,
+  type SubjectInterpretationStageTimingsMs,
   type SubjectInterpretationStatus,
   type SubjectInterpretationTruncatedField,
 } from '../../lib/subjectInterpretationKey';
@@ -989,13 +991,15 @@ export function verifySubjectInterpretationContent(params: {
 }
 
 /**
- * Strips any accidental trailing conversational opener/fence cleanly without altering analytical prose.
+ * Strips any accidental code fence and leading duplicate subject title line cleanly
+ * without altering substantive analytical prose.
  */
-function cleanEditorialOutput(raw: string): string {
-  return String(raw || '')
+function cleanEditorialOutput(raw: string, subjectLabel?: string | null): string {
+  const unfenced = String(raw || '')
     .replace(/^```(?:markdown|md)?\s*\n/i, '')
     .replace(/\n```\s*$/, '')
     .trim();
+  return stripLeadingDuplicateSubjectHeading(unfenced, subjectLabel).trim();
 }
 
 function emptyPromptRecord(slug: string, reason: string): ResolvedMasterPromptRecord {
@@ -1509,30 +1513,19 @@ async function runInterpretationGenerationJob(params: {
   };
 
   let activeErrorCode = 'GENERATION_ERROR';
+  const stageTimings: SubjectInterpretationStageTimingsMs = {};
+  trace.stageTimingsMs = stageTimings;
 
   try {
-    const chatbotCfg = await getChatbotConfig();
-    const adaptiveConfig = sanitizeAdaptiveCiConfig(chatbotCfg.adaptive_ci_config);
-    const masterSlug = (adaptiveConfig.master_prompt_slug || 'aci_master').trim();
-    const generalSlug = (adaptiveConfig.general_cartridge_slug || 'aci_general').trim();
-    const natalModSlug = (params.config.natal_modifier_slug || '').trim();
-    const temporalModSlug = (
-      params.config.temporal_modifier_slug ||
-      adaptiveConfig.temporal_modifier_slug ||
-      'aci_temporal'
-    ).trim();
+    const parallelLoadStartMs = Date.now();
+    const configuredModel = params.config.model.trim();
+    const configuredNatalModSlug = (params.config.natal_modifier_slug || '').trim();
 
-    // Load Master Prompt + General + explicitly pinned Birth Chart Modifier + conditional Temporal Modifier in parallel
-    const [masterPrompt, generalCartridge, natalModifier, temporalModifier, natalMdRes, temporalSnap] =
+    // Parallelize independent config, CI/TI, pinned natal modifier, and fallback model fetches
+    // so CI/TI snapshot retrieval never waits sequentially behind getChatbotConfig().
+    const [chatbotCfg, natalMdRes, temporalSnap, pinnedNatalMod, fallbackModel] =
       await Promise.all([
-        resolveMasterPromptFromDb(masterSlug),
-        resolveMasterPromptFromDb(generalSlug),
-        natalModSlug
-          ? resolveMasterPromptFromDb(natalModSlug)
-          : Promise.resolve(null as ResolvedMasterPromptRecord | null),
-        shouldLoadTemporal && temporalModSlug
-          ? resolveMasterPromptFromDb(temporalModSlug)
-          : Promise.resolve(null as ResolvedMasterPromptRecord | null),
+        getChatbotConfig(),
         loadNatalMarkdownSelectively(
           params.profile.id,
           params.userId,
@@ -1550,7 +1543,34 @@ async function runInterpretationGenerationJob(params: {
               columns: 'temporal_md',
             }).catch(() => null)
           : Promise.resolve(null),
+        configuredNatalModSlug
+          ? resolveMasterPromptFromDb(configuredNatalModSlug)
+          : Promise.resolve(null as ResolvedMasterPromptRecord | null),
+        configuredModel
+          ? Promise.resolve(configuredModel)
+          : getConsultationModelAsync(),
       ]);
+
+    const adaptiveConfig = sanitizeAdaptiveCiConfig(chatbotCfg.adaptive_ci_config);
+    const masterSlug = (adaptiveConfig.master_prompt_slug || 'aci_master').trim();
+    const generalSlug = (adaptiveConfig.general_cartridge_slug || 'aci_general').trim();
+    const natalModSlug = configuredNatalModSlug;
+    const temporalModSlug = (
+      params.config.temporal_modifier_slug ||
+      adaptiveConfig.temporal_modifier_slug ||
+      'aci_temporal'
+    ).trim();
+
+    // Resolve chatbot-dependent prompt slugs in parallel (TTL-cached in directCiConsultation)
+    const [masterPrompt, generalCartridge, temporalModifier] = await Promise.all([
+      resolveMasterPromptFromDb(masterSlug),
+      resolveMasterPromptFromDb(generalSlug),
+      shouldLoadTemporal && temporalModSlug
+        ? resolveMasterPromptFromDb(temporalModSlug)
+        : Promise.resolve(null as ResolvedMasterPromptRecord | null),
+    ]);
+    const natalModifier = pinnedNatalMod;
+    stageTimings.parallelLoadMs = Math.max(0, Date.now() - parallelLoadStartMs);
 
     const natalMarkdown = natalMdRes?.markdown?.trim() || '';
     const temporalMarkdown =
@@ -1683,19 +1703,22 @@ async function runInterpretationGenerationJob(params: {
       hasTemporalMarkdown: hasTemporalSnapshot,
     });
 
-    await persistInspectorTraceProgressively({
-      interpretationId: params.interpretationId,
-      leaseToken: params.leaseToken,
-      outputFormat: params.outputFormat,
-      config: params.config,
-      trace,
-      extraColumns: commonProvenanceCols,
-    });
-
+    // Only write at ci_loaded when failing closed so valid runs avoid a redundant
+    // ~250 KB JSONB write right before prompt_assembled (which persists all CI/TI + prompt).
     if (!layerCheck.ok) {
+      await persistInspectorTraceProgressively({
+        interpretationId: params.interpretationId,
+        leaseToken: params.leaseToken,
+        outputFormat: params.outputFormat,
+        config: params.config,
+        trace,
+        extraColumns: commonProvenanceCols,
+      });
       activeErrorCode = layerCheck.errorCode || 'MISSING_REQUIRED_PIPELINE_INPUT';
       throw new Error(layerCheck.errorMessage || 'Required analytical pipeline input is unavailable.');
     }
+
+    const promptBuildStartMs = Date.now();
 
     const structuredSubjectText =
       params.scope === 'dasha' && params.dashaIdentity
@@ -1756,8 +1779,7 @@ async function runInterpretationGenerationJob(params: {
       },
     });
 
-    const selectedModel =
-      params.config.model.trim() || (await getConsultationModelAsync());
+    const selectedModel = fallbackModel;
     const userPrompt = [
       `Interpret "${params.subjectLabel || params.canonicalSubjectKey}" for this birth chart.`,
       params.subjectSummary ? `Subject details: ${params.subjectSummary}` : '',
@@ -1809,9 +1831,11 @@ async function runInterpretationGenerationJob(params: {
       compatibilityWarnings: built.compatibilityWarnings,
       disabledOrBypassedModules: built.disabledOrBypassedModules,
     };
+    stageTimings.promptBuildMs = Math.max(0, Date.now() - promptBuildStartMs);
     trace.stageReached = 'prompt_assembled';
 
     // Persist exact assembled prompt + CI/TI evidence BEFORE invoking OpenRouter
+    const preCallWriteStartMs = Date.now();
     await persistInspectorTraceProgressively({
       interpretationId: params.interpretationId,
       leaseToken: params.leaseToken,
@@ -1823,6 +1847,7 @@ async function runInterpretationGenerationJob(params: {
         model_used: selectedModel,
       },
     });
+    stageTimings.preCallTraceWriteMs = Math.max(0, Date.now() - preCallWriteStartMs);
 
     const reasoningCfg = normalizeSubjectInterpretationReasoning(params.config.reasoning_effort);
 
@@ -1980,7 +2005,8 @@ async function runInterpretationGenerationJob(params: {
       params.config.max_tokens,
       'Initial generation using Admin-configured model & token budget.'
     );
-    let cleanedContent = cleanEditorialOutput(activeAttempt.completion.text);
+    stageTimings.modelAttempt1Ms = activeAttempt.attemptTrace.latencyMs;
+    let cleanedContent = cleanEditorialOutput(activeAttempt.completion.text, params.subjectLabel);
 
     const retryDecision = evaluateReasoningExhaustionRetry({
       attemptNumber: 1,
@@ -2000,37 +2026,39 @@ async function runInterpretationGenerationJob(params: {
       tokenCeiling: retryDecision.tokenCeiling,
     };
 
-    // Persist Attempt 1 telemetry progressively before deciding/starting retry
-    await persistInspectorTraceProgressively({
-      interpretationId: params.interpretationId,
-      leaseToken: params.leaseToken,
-      outputFormat: params.outputFormat,
-      config: params.config,
-      trace,
-      extraColumns: {
-        ...commonProvenanceCols,
-        model_used: selectedModel,
-        prompt_tokens: totalPromptTokens,
-        completion_tokens: totalCompletionTokens,
-        total_tokens: totalTokensAll,
-        cached_tokens: totalCachedTokens,
-        reasoning_tokens: totalReasoningTokens,
-        actual_cost_usd: sawActualCost ? Number(totalCostUsd.toFixed(6)) : null,
-        latency_ms: Date.now() - startedMs,
-      },
-    });
-
-    // Exactly ONE bounded retry on confirmed reasoning-budget exhaustion (0 extra customer charge)
+    // Checkpoint Attempt 1 durably ONLY when starting Attempt 2 retry; normal runs
+    // write once at final ready/pre-refund update, removing a redundant ~250 KB DB round-trip.
     if (retryDecision.shouldRetry && retryDecision.retryMaxTokens) {
+      await persistInspectorTraceProgressively({
+        interpretationId: params.interpretationId,
+        leaseToken: params.leaseToken,
+        outputFormat: params.outputFormat,
+        config: params.config,
+        trace,
+        extraColumns: {
+          ...commonProvenanceCols,
+          model_used: selectedModel,
+          prompt_tokens: totalPromptTokens,
+          completion_tokens: totalCompletionTokens,
+          total_tokens: totalTokensAll,
+          cached_tokens: totalCachedTokens,
+          reasoning_tokens: totalReasoningTokens,
+          actual_cost_usd: sawActualCost ? Number(totalCostUsd.toFixed(6)) : null,
+          latency_ms: Date.now() - startedMs,
+        },
+      });
+
+      // Exactly ONE bounded retry on confirmed reasoning-budget exhaustion (0 extra customer charge)
       activeAttempt = await executeAttempt(
         2,
         retryDecision.retryMaxTokens,
         retryDecision.reason
       );
-      cleanedContent = cleanEditorialOutput(activeAttempt.completion.text);
+      stageTimings.modelAttempt2Ms = activeAttempt.attemptTrace.latencyMs;
+      cleanedContent = cleanEditorialOutput(activeAttempt.completion.text, params.subjectLabel);
     }
 
-    const latencyMs = Date.now() - startedMs;
+    const verifyStartMs = Date.now();
     trace.stageReached = 'verification';
 
     const shortOutputDiag = classifyShortOutputFailure({
@@ -2048,6 +2076,10 @@ async function runInterpretationGenerationJob(params: {
             canonicalSubjectKey: params.canonicalSubjectKey,
             chartFacts: params.chartFacts ?? null,
           });
+
+    stageTimings.verificationMs = Math.max(0, Date.now() - verifyStartMs);
+    const latencyMs = Date.now() - startedMs;
+    stageTimings.totalServerMs = latencyMs;
 
     const aggregateTelemetryCols: Record<string, unknown> = {
       ...commonProvenanceCols,
@@ -3024,10 +3056,207 @@ export async function listSubjectInterpretationRunsForAdmin(params?: {
   return { runs, limit, offset };
 }
 
+const COMPACT_EXPORT_MAX_OUTPUT_CHARS = 16_000;
+
+function toCompactLayerMeta(layer: SubjectInterpretationPromptLayerTrace | null | undefined) {
+  if (!layer) return null;
+  return {
+    role: layer.role,
+    label: layer.label,
+    slug: layer.slug,
+    status: layer.status,
+    version: layer.version,
+    contentHash: layer.contentHash,
+    source: layer.source,
+    charCount: layer.charCount,
+    approxTokens: layer.approxTokens,
+    errorMessage: layer.errorMessage,
+  };
+}
+
+/**
+ * Builds a compact (< 30 KB target) privacy-safe diagnostic export following
+ * Chatbot Inspector export conventions: preserves prompt/Modifier metadata,
+ * versions, hashes, execution timings, token usage, costs, verification results,
+ * and generated interpretation while omitting full prompt bodies, raw CI/TI
+ * payloads, duplicate raw model output, and private identifiers/tx references.
+ */
+export function buildCompactPrivacySafeInspectorExport(params: {
+  run: Record<string, unknown>;
+  trace: SubjectInterpretationInspectorTrace | null;
+  retention: { days: number; expiresAt: string | null };
+  translations: Array<Record<string, unknown>>;
+}): Record<string, unknown> {
+  const { run, trace, retention, translations } = params;
+  const rawOutput =
+    typeof run.content_markdown === 'string' && run.content_markdown.trim()
+      ? run.content_markdown
+      : trace?.verification?.cleanedOutputMarkdown || null;
+  const outputTruncated =
+    typeof rawOutput === 'string' && rawOutput.length > COMPACT_EXPORT_MAX_OUTPUT_CHARS;
+  const compactOutput =
+    typeof rawOutput === 'string'
+      ? outputTruncated
+        ? `${rawOutput.slice(0, COMPACT_EXPORT_MAX_OUTPUT_CHARS)}\n\n[TRUNCATED_FOR_COMPACT_EXPORT]`
+        : rawOutput
+      : null;
+
+  const compactPayload = {
+    exportMeta: {
+      schemaVersion: 'wim_compact_export_v1',
+      exportMode: 'privacy_safe_compact',
+      exportedAt: new Date().toISOString(),
+      targetMaxBytes: 30_000,
+      redactedCategories: [
+        'operational_secrets',
+        'account_and_record_ids',
+        'transaction_references',
+        'full_system_and_user_prompts',
+        'prompt_layer_bodies',
+        'raw_ci_ti_payloads',
+        'duplicate_raw_model_output',
+      ],
+      notes: [
+        'Full prompts, raw CI/TI payloads, and raw attempt outputs remain available inside the Admin Inspector and Admin Full JSON export.',
+        'Analytical metadata (prompt/Modifier slugs, versions, hashes, token counts, timings, costs, verification notes, and final output) is preserved for diagnostics.',
+      ],
+    },
+    run: {
+      id: '[REDACTED_ID]',
+      user_id: '[REDACTED_USER_ID]',
+      profile_id: '[REDACTED_PROFILE_ID]',
+      canonical_subject_key: run.canonical_subject_key ?? null,
+      scope: run.scope ?? null,
+      temporal_interval_key: run.temporal_interval_key ?? null,
+      subject_label: run.subject_label ?? null,
+      status: run.status ?? null,
+      revision: run.revision ?? null,
+      attempt_count: run.attempt_count ?? null,
+      credits_charged: run.credits_charged ?? 0,
+      is_admin_test_run: Boolean(run.is_admin_test_run),
+      original_language: run.original_language ?? null,
+      output_format: run.output_format ?? null,
+      model_used: run.model_used ?? null,
+      reasoning_effort: run.reasoning_effort ?? null,
+      chart_version: run.chart_version ?? null,
+      conventions_hash: run.conventions_hash ?? null,
+      error_code: run.error_code ?? null,
+      error_message_safe: run.error_message_safe ?? null,
+      refunded_at: run.refunded_at ?? null,
+      created_at: run.created_at ?? null,
+      updated_at: run.updated_at ?? null,
+      completed_at: run.completed_at ?? null,
+    },
+    prompts: trace
+      ? {
+          masterPrompt: toCompactLayerMeta(trace.prompts.masterPrompt),
+          generalCartridge: toCompactLayerMeta(trace.prompts.generalCartridge),
+          natalModifier: toCompactLayerMeta(trace.prompts.natalModifier),
+          temporalModifier: toCompactLayerMeta(trace.prompts.temporalModifier),
+        }
+      : {
+          masterPromptSlug: run.master_prompt_slug ?? null,
+          masterPromptVersion: run.master_prompt_version ?? null,
+          masterPromptHash: run.master_prompt_hash ?? null,
+          modifiers: run.modifier_versions_json ?? [],
+        },
+    assembledPromptMeta: trace
+      ? {
+          totalChars: trace.assembledPrompt.totalChars,
+          totalApproxTokens: trace.assembledPrompt.totalApproxTokens,
+          promptBudgetWarning: trace.assembledPrompt.promptBudgetWarning,
+          componentCount: trace.assembledPrompt.components.length,
+          components: trace.assembledPrompt.components,
+          duplicateWarnings: trace.assembledPrompt.duplicateWarnings,
+          compatibilityWarnings: trace.assembledPrompt.compatibilityWarnings,
+          disabledOrBypassedModules: trace.assembledPrompt.disabledOrBypassedModules,
+        }
+      : null,
+    evidenceMeta: trace
+      ? {
+          natalStatus: trace.evidence.natalStatus,
+          natalBundleVersion: trace.evidence.natalBundleVersion,
+          natalBundleHash: trace.evidence.natalBundleHash,
+          natalChars: trace.evidence.natalChars,
+          natalApproxTokens: trace.evidence.natalApproxTokens,
+          temporalStatus: trace.evidence.temporalStatus,
+          temporalTargetDate: trace.evidence.temporalTargetDate,
+          temporalChars: trace.evidence.temporalChars,
+          temporalApproxTokens: trace.evidence.temporalApproxTokens,
+        }
+      : null,
+    execution: trace
+      ? {
+          stageReached: trace.stageReached,
+          traceCompleteness: trace.traceCompleteness,
+          stageTimingsMs: trace.stageTimingsMs ?? null,
+          retryPolicy: trace.retryPolicy,
+          failure: trace.failure,
+          attempts: trace.attempts.map((a) => ({
+            attemptNumber: a.attemptNumber,
+            triggerReason: a.triggerReason,
+            model: a.model,
+            requestedReasoningEffort: a.requestedReasoningEffort,
+            disableReasoningSent: a.disableReasoningSent,
+            reasoningEffortSent: a.reasoningEffortSent,
+            reasoningMappingNote: a.reasoningMappingNote,
+            reasoningFallbackApplied: a.reasoningFallbackApplied,
+            reasoningFallbackReason: a.reasoningFallbackReason,
+            temperatureSent: a.temperatureSent,
+            maxTokensSent: a.maxTokensSent,
+            finishReason: a.finishReason,
+            nativeFinishReason: a.nativeFinishReason,
+            promptTokens: a.promptTokens,
+            completionTokens: a.completionTokens,
+            totalTokens: a.totalTokens,
+            cachedTokens: a.cachedTokens,
+            reasoningTokens: a.reasoningTokens,
+            reasoningChars: a.reasoningChars,
+            visibleOutputChars: a.visibleOutputChars,
+            actualCostUsd: a.actualCostUsd,
+            latencyMs: a.latencyMs,
+            httpStatus: a.httpStatus,
+            errorCode: a.errorCode,
+            errorMessage: a.errorMessage,
+            startedAt: a.startedAt,
+            completedAt: a.completedAt,
+          })),
+        }
+      : null,
+    totals: {
+      promptTokens: Number(run.prompt_tokens || 0),
+      completionTokens: Number(run.completion_tokens || 0),
+      totalTokens: Number(run.total_tokens || 0),
+      cachedTokens: Number(run.cached_tokens || 0),
+      reasoningTokens: Number(run.reasoning_tokens || 0),
+      actualCostUsd:
+        run.actual_cost_usd !== null && run.actual_cost_usd !== undefined
+          ? Number(run.actual_cost_usd)
+          : null,
+      latencyMs:
+        run.latency_ms !== null && run.latency_ms !== undefined ? Number(run.latency_ms) : null,
+    },
+    verification: {
+      mode: trace?.verification.mode ?? null,
+      status: run.verification_status ?? trace?.verification.status ?? 'pending',
+      notes: run.verification_notes_json ?? trace?.verification.notes ?? [],
+      cleanedOutputChars:
+        trace?.verification.cleanedOutputChars ?? (typeof rawOutput === 'string' ? rawOutput.length : 0),
+    },
+    generatedInterpretation: compactOutput,
+    generatedInterpretationTruncated: outputTruncated,
+    retention,
+    translations: translations.slice(0, 20),
+    exportMode: 'privacy_safe',
+  };
+
+  return sanitizeReportOrderTracePrivacySafe(compactPayload, null) as Record<string, unknown>;
+}
+
 /**
  * Full-depth Admin Inspector loader for any "What it means" run (ready, failed,
- * refunded, or in-flight). Always strips operational secrets; supports privacy-safe
- * export scrubbing reusing Instant Clarity's sanitizer.
+ * refunded, or in-flight). Always strips operational secrets; supports compact
+ * (< 30 KB) privacy-safe export scrubbing reusing Instant Clarity's sanitizer.
  */
 export async function getSubjectInterpretationInspectorForAdmin(params: {
   interpretationId: string;
@@ -3109,7 +3338,12 @@ export async function getSubjectInterpretationInspectorForAdmin(params: {
   };
 
   if (params.privacySafe) {
-    return sanitizeReportOrderTracePrivacySafe(basePayload, null);
+    return buildCompactPrivacySafeInspectorExport({
+      run: rec,
+      trace: rawTrace,
+      retention: basePayload.retention,
+      translations: (trRows || []) as Array<Record<string, unknown>>,
+    });
   }
   return scrubReportOrderTraceSecrets(basePayload);
 }

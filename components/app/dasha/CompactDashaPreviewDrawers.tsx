@@ -36,6 +36,8 @@ import {
 } from '../../../lib/subjectInterpretationKey';
 import {
   WhatItMeansBlock,
+  getObservatoryActionButtonClass,
+  getObservatoryActionIconClass,
   useSubjectInterpretationsBatch,
 } from '../WhatItMeansBlock';
 import { useOptionalAuth } from '../AuthContext';
@@ -268,6 +270,8 @@ export const DashaPeriodInterpretationPanel: React.FC<
         subjectSummary={subjectSummary}
         themeVariant={themeVariant}
         creditCostLabel={costLabel}
+        creditCost={batch.policy?.creditCost ?? null}
+        isAdminTestRun={Boolean(batch.policy?.isAdminTestRun)}
         isPreviewMode={isPreviewMode}
         initialStatus={activeStatusItem}
         onStatusChange={batch.onStatusChange}
@@ -1020,9 +1024,20 @@ export const CompactActivePeriodDetailsDrawer: React.FC<
         leadingAction={
           <Link
             to={exploreVideosUrl}
-            className="min-h-[40px] inline-flex items-center justify-center gap-2 rounded-full border border-white/[0.14] bg-white/[0.07] px-4 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-white/[0.14] transition-colors whitespace-nowrap"
+            className={getObservatoryActionButtonClass({
+              role: 'videos',
+              theme: 'violet',
+              compact: true,
+            })}
           >
-            <PlayCircle className="h-3.5 w-3.5 text-[#E0BF7A]" />
+            <PlayCircle
+              className={getObservatoryActionIconClass({
+                role: 'videos',
+                theme: 'violet',
+                compact: true,
+              })}
+              aria-hidden="true"
+            />
             <span>Explore Videos</span>
           </Link>
         }
@@ -1041,9 +1056,20 @@ export const CompactActivePeriodDetailsDrawer: React.FC<
                 entityRef: `period:dasha:${identity.lordsDisplay.replace(/–/g, '-')}`,
                 chartVersion: chartVersion || chart?.meta?.ayanamsha || null,
               })}
-              className="min-h-[40px] inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#E0BF7A] to-[#BC954E] px-4 py-2 text-xs font-semibold text-[#171224] shadow-[inset_0_1px_0_rgba(255,250,235,0.65),0_6px_14px_-4px_rgba(12,9,5,0.45)] hover:brightness-105 transition-all whitespace-nowrap"
+              className={getObservatoryActionButtonClass({
+                role: 'council',
+                theme: 'violet',
+                compact: true,
+              })}
             >
-              <MessageSquare className="h-3.5 w-3.5" />
+              <MessageSquare
+                className={getObservatoryActionIconClass({
+                  role: 'council',
+                  theme: 'violet',
+                  compact: true,
+                })}
+                aria-hidden="true"
+              />
               <span>Ask Council</span>
             </Link>
           );

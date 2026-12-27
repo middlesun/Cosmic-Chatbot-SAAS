@@ -32,6 +32,8 @@ import InsightsComparisonTable, {
   type StatusTone,
 } from './InsightsComparisonTable';
 import WhatItMeansBlock, {
+  getObservatoryActionButtonClass,
+  getObservatoryActionIconClass,
   type WhatItMeansContextValue,
 } from '../WhatItMeansBlock';
 import {
@@ -860,9 +862,12 @@ export const InsightsOverviewPanel: React.FC<InsightsOverviewPanelProps> = ({
                   lens: 'my_chart',
                   category: 'ascendant',
                 })}
-                className="min-h-[44px] inline-flex items-center gap-1.5 rounded-full border border-[#92775B]/40 bg-[#FAF7F2] px-4 py-2 text-xs font-semibold text-[#7A634C] hover:bg-[#E9DDCA]/60 transition-colors whitespace-nowrap shrink-0"
+                className={getObservatoryActionButtonClass({ role: 'videos', theme: 'ivory' })}
               >
-                <PlayCircle className="h-4 w-4 text-[#92775B]" />
+                <PlayCircle
+                  className={getObservatoryActionIconClass({ role: 'videos', theme: 'ivory' })}
+                  aria-hidden="true"
+                />
                 <span>Explore Videos</span>
               </Link>
             );
@@ -873,9 +878,12 @@ export const InsightsOverviewPanel: React.FC<InsightsOverviewPanelProps> = ({
                   prompt: `Give me an executive overview of ${profileLabel}'s ${ascendantSummary.sign} Ascendant, Lagnesh ${ascendantSummary.lagnesh}, core strengths, and priorities.`,
                   entityRef: ascendantSummary.factRef || 'ascendant:lagnesh',
                 })}
-                className="min-h-[44px] inline-flex items-center gap-1.5 rounded-full bg-[#7A634C] px-4 py-2 text-xs font-semibold text-[#FAF7F2] hover:bg-[#65513E] transition-colors whitespace-nowrap shrink-0"
+                className={getObservatoryActionButtonClass({ role: 'council', theme: 'ivory' })}
               >
-                <MessageSquare className="h-4 w-4" />
+                <MessageSquare
+                  className={getObservatoryActionIconClass({ role: 'council', theme: 'ivory' })}
+                  aria-hidden="true"
+                />
                 <span>Ask Council</span>
               </Link>
             );
@@ -904,6 +912,8 @@ export const InsightsOverviewPanel: React.FC<InsightsOverviewPanelProps> = ({
                       policy: interpretationContext.policy,
                       isPreviewMode: interpretationContext.isPreviewMode,
                     })}
+                    creditCost={interpretationContext.policy?.creditCost ?? null}
+                    isAdminTestRun={Boolean(interpretationContext.policy?.isAdminTestRun)}
                     isPreviewMode={interpretationContext.isPreviewMode}
                     initialStatus={interpretationContext.itemsByKey[lookupKey] || null}
                     onStatusChange={interpretationContext.onStatusChange}

@@ -54,6 +54,10 @@ import {
   DashaPeriodInterpretationPanel,
   type CompactDashaPreviewLevel,
 } from './CompactDashaPreviewDrawers';
+import {
+  getObservatoryActionButtonClass,
+  getObservatoryActionIconClass,
+} from '../WhatItMeansBlock';
 
 type CompactPreviewLevel = CompactDashaPreviewLevel;
 
@@ -1607,9 +1611,12 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
                   category: 'dashas',
                   topic: videosTopicSlug,
                 })}
-                className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full border border-[#3D3830]/20 bg-[#FAF7F2] px-5 py-2.5 text-sm font-medium text-[#3D3830] hover:bg-[#F1ECE3] transition-colors whitespace-nowrap"
+                className={getObservatoryActionButtonClass({ role: 'videos', theme: 'ivory' })}
               >
-                <PlayCircle className="h-4 w-4 text-[#B8965A]" />
+                <PlayCircle
+                  className={getObservatoryActionIconClass({ role: 'videos', theme: 'ivory' })}
+                  aria-hidden="true"
+                />
                 <span>Explore Videos</span>
               </Link>
               <Link
@@ -1619,9 +1626,12 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
                   entityRef,
                   chartVersion,
                 })}
-                className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full bg-[#4A453D] px-5 py-2.5 text-sm font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors whitespace-nowrap"
+                className={getObservatoryActionButtonClass({ role: 'council', theme: 'ivory' })}
               >
-                <MessageSquare className="h-4 w-4" />
+                <MessageSquare
+                  className={getObservatoryActionIconClass({ role: 'council', theme: 'ivory' })}
+                  aria-hidden="true"
+                />
                 <span>Ask Council</span>
               </Link>
             </div>
@@ -1647,9 +1657,12 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
                   category: 'dashas',
                   topic: videosTopicSlug,
                 })}
-                className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full border border-white/[0.14] bg-white/[0.07] px-4 py-2 text-xs sm:text-sm font-medium text-[#FAF7F2] hover:bg-white/[0.14] transition-colors whitespace-nowrap"
+                className={getObservatoryActionButtonClass({ role: 'videos', theme: 'violet' })}
               >
-                <PlayCircle className="h-4 w-4 text-[#E0BF7A]" />
+                <PlayCircle
+                  className={getObservatoryActionIconClass({ role: 'videos', theme: 'violet' })}
+                  aria-hidden="true"
+                />
                 <span>Explore Videos</span>
               </Link>
             }
@@ -1670,9 +1683,12 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
                     entityRef: `period:dasha:${identity.lordsDisplay.replace(/–/g, '-')}`,
                     chartVersion,
                   })}
-                  className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#E0BF7A] to-[#BC954E] px-5 py-2 text-xs sm:text-sm font-semibold text-[#171224] shadow-[inset_0_1px_0_rgba(255,250,235,0.65),0_6px_14px_-4px_rgba(12,9,5,0.45)] hover:brightness-105 transition-all whitespace-nowrap"
+                  className={getObservatoryActionButtonClass({ role: 'council', theme: 'violet' })}
                 >
-                  <MessageSquare className="h-4 w-4" />
+                  <MessageSquare
+                    className={getObservatoryActionIconClass({ role: 'council', theme: 'violet' })}
+                    aria-hidden="true"
+                  />
                   <span>Ask Council</span>
                 </Link>
               );

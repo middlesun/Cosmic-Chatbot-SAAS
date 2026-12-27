@@ -12,6 +12,8 @@ import {
 } from './discoverTypes';
 import {
   WhatItMeansBlock,
+  getObservatoryActionButtonClass,
+  getObservatoryActionIconClass,
   type WhatItMeansContextValue,
 } from '../WhatItMeansBlock';
 import {
@@ -185,9 +187,12 @@ const PlanetSnapshotCard: React.FC<PlanetSnapshotCardProps> = ({
     <button
       type="button"
       onClick={() => onAskCouncil(buildAskCouncilPlanetPrompt(activeProfile))}
-      className="min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#7A634C] hover:bg-[#65513E] px-4 py-2 text-xs font-semibold text-[#FAF7F2] shadow-2xs transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+      className={getObservatoryActionButtonClass({ role: 'council', theme: 'learning' })}
     >
-      <MessageSquare className="h-3.5 w-3.5 shrink-0" />
+      <MessageSquare
+        className={getObservatoryActionIconClass({ role: 'council', theme: 'learning' })}
+        aria-hidden="true"
+      />
       <span>Ask Council about {activeProfile.planet}</span>
     </button>
   );
@@ -305,6 +310,8 @@ const PlanetSnapshotCard: React.FC<PlanetSnapshotCardProps> = ({
             subjectSummary={d1Match.subjectSummary}
             themeVariant="learning"
             creditCostLabel={costLabel}
+            creditCost={interpretationContext.policy?.creditCost ?? null}
+            isAdminTestRun={Boolean(interpretationContext.policy?.isAdminTestRun)}
             isPreviewMode={interpretationContext.isPreviewMode}
             initialStatus={
               d1LookupKey ? interpretationContext.itemsByKey[d1LookupKey] || null : null
@@ -720,6 +727,8 @@ const PlanetSnapshotCard: React.FC<PlanetSnapshotCardProps> = ({
                   themeVariant="learning"
                   compact
                   creditCostLabel={costLabel}
+                  creditCost={interpretationContext.policy?.creditCost ?? null}
+                  isAdminTestRun={Boolean(interpretationContext.policy?.isAdminTestRun)}
                   isPreviewMode={interpretationContext.isPreviewMode}
                   initialStatus={
                     d9LookupKey ? interpretationContext.itemsByKey[d9LookupKey] || null : null

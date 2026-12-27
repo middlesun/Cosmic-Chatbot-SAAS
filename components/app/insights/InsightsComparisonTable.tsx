@@ -9,6 +9,8 @@ import {
   Sparkles,
 } from 'lucide-react';
 import WhatItMeansBlock, {
+  getObservatoryActionButtonClass,
+  getObservatoryActionIconClass,
   type WhatItMeansContextValue,
   type WhatItMeansRowConfig,
 } from '../WhatItMeansBlock';
@@ -248,9 +250,12 @@ export const InsightsComparisonTable: React.FC<InsightsComparisonTableProps> = (
             const videosButton = row.exploreVideosUrl ? (
               <Link
                 to={row.exploreVideosUrl}
-                className="min-h-[44px] inline-flex items-center gap-1.5 rounded-full border border-[#92775B]/35 bg-[#FDFBF7] px-4 py-2 text-xs font-semibold text-[#7A634C] hover:bg-[#E9DDCA]/55 transition-colors whitespace-nowrap shrink-0"
+                className={getObservatoryActionButtonClass({ role: 'videos', theme: 'ivory' })}
               >
-                <PlayCircle className="h-3.5 w-3.5 text-[#92775B]" />
+                <PlayCircle
+                  className={getObservatoryActionIconClass({ role: 'videos', theme: 'ivory' })}
+                  aria-hidden="true"
+                />
                 <span>Explore Videos</span>
               </Link>
             ) : null;
@@ -258,9 +263,12 @@ export const InsightsComparisonTable: React.FC<InsightsComparisonTableProps> = (
             const askButton = row.askCouncilUrl ? (
               <Link
                 to={row.askCouncilUrl}
-                className="min-h-[44px] inline-flex items-center gap-1.5 rounded-full bg-[#7A634C] px-4 py-2 text-xs font-semibold text-[#FAF7F2] hover:bg-[#65513E] transition-colors whitespace-nowrap shrink-0"
+                className={getObservatoryActionButtonClass({ role: 'council', theme: 'ivory' })}
               >
-                <MessageSquare className="h-3.5 w-3.5" />
+                <MessageSquare
+                  className={getObservatoryActionIconClass({ role: 'council', theme: 'ivory' })}
+                  aria-hidden="true"
+                />
                 <span>Ask Council</span>
               </Link>
             ) : null;
@@ -291,6 +299,8 @@ export const InsightsComparisonTable: React.FC<InsightsComparisonTableProps> = (
                     subjectSummary={row.whatItMeans.subjectSummary}
                     themeVariant="ivory"
                     creditCostLabel={costLabel}
+                    creditCost={interpretationContext.policy?.creditCost ?? null}
+                    isAdminTestRun={Boolean(interpretationContext.policy?.isAdminTestRun)}
                     isPreviewMode={interpretationContext.isPreviewMode}
                     initialStatus={initialStatus}
                     onStatusChange={interpretationContext.onStatusChange}

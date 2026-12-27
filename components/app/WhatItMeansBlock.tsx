@@ -16,6 +16,7 @@ import {
   NATAL_TEMPORAL_INTERVAL_SENTINEL,
   makeSubjectLookupKey,
   resolveInterpretationLanguage,
+  stripLeadingDuplicateSubjectHeading,
   type SubjectInterpretationPolicyClient,
   type SubjectInterpretationScope,
   type SubjectInterpretationStatusItem,
@@ -59,6 +60,10 @@ export interface WhatItMeansBlockProps {
   subjectSummary?: string | null;
   themeVariant?: WhatItMeansThemeVariant;
   creditCostLabel?: string | null;
+  /** Numeric credit cost used strictly for pre-generation disclosure when > 0 (never rendered on the button). */
+  creditCost?: number | null;
+  /** Marks admin test runs (0 credits) so pre-paid confirmation is skipped. */
+  isAdminTestRun?: boolean;
   isPreviewMode?: boolean;
   disabledReason?: string | null;
   initialStatus?: SubjectInterpretationStatusItem | null;
@@ -70,6 +75,76 @@ export interface WhatItMeansBlockProps {
   /** Compact mode slightly tightens trigger height while maintaining accessible tap targets. */
   compact?: boolean;
   className?: string;
+}
+
+export type ObservatoryActionRole =
+  | 'videos'
+  | 'interpret'
+  | 'interpretActive'
+  | 'interpretSaved'
+  | 'council';
+
+/**
+ * Shared tactile 3D styling across Explore Videos, What it means, and Ask Council.
+ * Enforces identical height, padding, radius, typography, elevation bevel, and press response.
+ */
+export function getObservatoryActionButtonClass(params: {
+  role: ObservatoryActionRole;
+  theme?: WhatItMeansThemeVariant;
+  compact?: boolean;
+}): string {
+  const theme = params.theme || 'ivory';
+  const sizeClass = params.compact
+    ? 'min-h-[40px] px-3.5 py-2 text-xs'
+    : 'min-h-[44px] px-4 sm:px-5 py-2.5 text-[13px]';
+  const baseClass =
+    'max-w-full inline-flex items-center justify-center gap-2 rounded-full border font-bold tracking-[0.01em] leading-none whitespace-nowrap shrink-0 cursor-pointer select-none transition-all duration-150 ease-out hover:-translate-y-[1px] active:translate-y-[1px] motion-reduce:transform-none disabled:opacity-55 disabled:cursor-not-allowed disabled:hover:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-2';
+
+  if (theme === 'violet') {
+    const focusViolet = 'focus-visible:outline-[#E0BF7A]';
+    switch (params.role) {
+      case 'videos':
+        return `${baseClass} ${sizeClass} ${focusViolet} border-[#E0BF7A]/28 bg-gradient-to-b from-[#3A2F52]/95 to-[#271F3A]/95 text-[#FAF7F2] shadow-[inset_0_1px_0_rgba(255,244,225,0.18),0_2px_0_rgba(14,10,24,0.85),0_7px_16px_-6px_rgba(6,4,14,0.65)] hover:from-[#453861] hover:to-[#2F2546] hover:border-[#E0BF7A]/45 active:shadow-[inset_0_1px_2px_rgba(10,7,18,0.55),0_1px_0_rgba(14,10,24,0.75)]`;
+      case 'interpretSaved':
+        return `${baseClass} ${sizeClass} ${focusViolet} border-[#7EE0B0]/40 bg-gradient-to-b from-[#254B40] to-[#17322B] text-[#E4FDF0] shadow-[inset_0_1px_0_rgba(210,255,232,0.28),0_2px_0_rgba(11,28,23,0.9),0_7px_16px_-6px_rgba(6,4,14,0.65)] hover:from-[#2C594C] hover:to-[#1C3D34] active:shadow-[inset_0_1px_2px_rgba(8,20,16,0.55),0_1px_0_rgba(11,28,23,0.8)]`;
+      case 'interpretActive':
+      case 'interpret':
+        return `${baseClass} ${sizeClass} ${focusViolet} border-[#E0BF7A]/42 bg-gradient-to-b from-[#43335D] to-[#2B2040] text-[#FAF7F2] shadow-[inset_0_1px_0_rgba(255,244,225,0.22),0_2px_0_rgba(16,11,28,0.9),0_7px_16px_-6px_rgba(6,4,14,0.68)] hover:from-[#4E3C6C] hover:to-[#34274E] hover:border-[#E0BF7A]/60 active:shadow-[inset_0_1px_2px_rgba(10,7,18,0.55),0_1px_0_rgba(16,11,28,0.8)]`;
+      case 'council':
+        return `${baseClass} ${sizeClass} ${focusViolet} border-[#9E7835]/65 bg-gradient-to-b from-[#ECCB88] to-[#BE964E] text-[#1E182B] shadow-[inset_0_1px_0_rgba(255,250,235,0.72),0_2px_0_rgba(116,85,30,0.65),0_8px_18px_-6px_rgba(6,4,14,0.58)] hover:brightness-[1.04] active:shadow-[inset_0_1px_2px_rgba(116,85,30,0.45),0_1px_0_rgba(116,85,30,0.6)]`;
+    }
+  }
+
+  const focusWarm = 'focus-visible:outline-[#7A634C]';
+  switch (params.role) {
+    case 'videos':
+      return `${baseClass} ${sizeClass} ${focusWarm} border-[#92775B]/38 bg-gradient-to-b from-[#FFFDF9] to-[#EFE6D8] text-[#3D3830] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_2px_0_rgba(138,113,86,0.28),0_7px_16px_-7px_rgba(61,56,48,0.26)] hover:from-[#FFFFFF] hover:to-[#E8DCC8] hover:border-[#7A634C]/52 active:shadow-[inset_0_1px_2px_rgba(61,56,48,0.16),0_1px_0_rgba(138,113,86,0.26)]`;
+    case 'interpretSaved':
+      return `${baseClass} ${sizeClass} ${focusWarm} border-[#35674C]/40 bg-gradient-to-b from-[#F5FBF2] to-[#DCEAD4] text-[#224532] shadow-[inset_0_1px_0_rgba(255,255,255,0.88),0_2px_0_rgba(53,103,76,0.32),0_7px_16px_-7px_rgba(34,69,50,0.28)] hover:from-[#F9FDF7] hover:to-[#D2E4C9] hover:border-[#35674C]/55 active:shadow-[inset_0_1px_2px_rgba(34,69,50,0.18),0_1px_0_rgba(53,103,76,0.28)]`;
+    case 'interpretActive':
+      return `${baseClass} ${sizeClass} ${focusWarm} border-[#7A634C]/52 bg-gradient-to-b from-[#F3E9D8] to-[#E2D2B6] text-[#3D3830] shadow-[inset_0_1px_0_rgba(255,252,245,0.85),0_2px_0_rgba(122,99,76,0.32),0_6px_14px_-6px_rgba(61,56,48,0.28)] active:shadow-[inset_0_1px_2px_rgba(61,56,48,0.16),0_1px_0_rgba(122,99,76,0.28)]`;
+    case 'interpret':
+      return `${baseClass} ${sizeClass} ${focusWarm} border-[#8B704F]/42 bg-gradient-to-b from-[#FCF6EA] to-[#E7D8BE] text-[#3D3830] shadow-[inset_0_1px_0_rgba(255,252,245,0.92),0_2px_0_rgba(122,99,76,0.3),0_7px_16px_-7px_rgba(61,56,48,0.28)] hover:from-[#FFFBF2] hover:to-[#E0CFAF] hover:border-[#7A634C]/58 active:shadow-[inset_0_1px_2px_rgba(61,56,48,0.16),0_1px_0_rgba(122,99,76,0.28)]`;
+    case 'council':
+      return `${baseClass} ${sizeClass} ${focusWarm} border-[#544230]/60 bg-gradient-to-b from-[#8D7257] to-[#65503B] text-[#FAF7F2] shadow-[inset_0_1px_0_rgba(255,244,225,0.36),0_2px_0_rgba(66,50,35,0.52),0_8px_18px_-7px_rgba(61,56,48,0.38)] hover:from-[#967B5F] hover:to-[#6E5842] active:shadow-[inset_0_1px_2px_rgba(38,29,21,0.36),0_1px_0_rgba(66,50,35,0.48)]`;
+  }
+}
+
+export function getObservatoryActionIconClass(params: {
+  role: ObservatoryActionRole;
+  theme?: WhatItMeansThemeVariant;
+  compact?: boolean;
+}): string {
+  const size = params.compact ? 'h-3.5 w-3.5 shrink-0' : 'h-4 w-4 shrink-0';
+  if (params.theme === 'violet') {
+    if (params.role === 'interpretSaved') return `${size} text-[#7EE0B0]`;
+    if (params.role === 'council') return `${size} text-[#1E182B]`;
+    return `${size} text-[#E0BF7A]`;
+  }
+  if (params.role === 'interpretSaved') return `${size} text-[#2D6A4F]`;
+  if (params.role === 'council') return `${size} text-[#F5E6C8]`;
+  if (params.role === 'videos') return `${size} text-[#8B704F]`;
+  return `${size} text-[#7A634C]`;
 }
 
 interface ThemeTokens {
@@ -145,8 +220,14 @@ const THEME_TOKENS: Record<WhatItMeansThemeVariant, ThemeTokens> = {
   },
 };
 
-const POLL_INTERVAL_MS = 3500;
-const MAX_POLL_ATTEMPTS = 60;
+const POLL_INTERVAL_MS = 1200;
+const MAX_POLL_ATTEMPTS = 75;
+
+function getAdaptivePollDelayMs(attempt: number): number {
+  if (attempt < 10) return POLL_INTERVAL_MS;
+  if (attempt < 25) return 2000;
+  return 3500;
+}
 
 interface DetailFetchResponse {
   ok?: boolean;
@@ -359,6 +440,8 @@ export const WhatItMeansBlock: React.FC<WhatItMeansBlockProps> = ({
   subjectSummary,
   themeVariant = 'ivory',
   creditCostLabel,
+  creditCost,
+  isAdminTestRun,
   isPreviewMode: isPreviewProp,
   disabledReason,
   initialStatus = null,
@@ -386,6 +469,7 @@ export const WhatItMeansBlock: React.FC<WhatItMeansBlockProps> = ({
 
   const [record, setRecord] = useState<SubjectInterpretationStatusItem | null>(initialStatus);
   const [expanded, setExpanded] = useState(false);
+  const [confirmingPaid, setConfirmingPaid] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [translating, setTranslating] = useState(false);
@@ -432,6 +516,7 @@ export const WhatItMeansBlock: React.FC<WhatItMeansBlockProps> = ({
     }
     setRecord(initialStatus || null);
     setExpanded(false);
+    setConfirmingPaid(false);
     setPreviewExpanded(false);
     setSubmitting(false);
     setLoadingDetail(false);
@@ -596,7 +681,7 @@ export const WhatItMeansBlock: React.FC<WhatItMeansBlockProps> = ({
         } catch {
           if (!cancelled && mountedRef.current) schedulePoll();
         }
-      }, POLL_INTERVAL_MS);
+      }, getAdaptivePollDelayMs(pollAttemptsRef.current));
     };
 
     schedulePoll();
@@ -734,6 +819,20 @@ export const WhatItMeansBlock: React.FC<WhatItMeansBlockProps> = ({
     defaultLang,
   ]);
 
+  const paidDisclosureText = useMemo(() => {
+    if (isAdminTestRun || isPreviewMode) return null;
+    if (typeof creditCost === 'number' && creditCost > 0) {
+      return `${creditCost} ${creditCost === 1 ? 'credit' : 'credits'}`;
+    }
+    if (
+      creditCostLabel &&
+      !/preview|test mode|0\s*credits?/i.test(creditCostLabel)
+    ) {
+      return creditCostLabel.trim();
+    }
+    return null;
+  }, [isAdminTestRun, isPreviewMode, creditCost, creditCostLabel]);
+
   const handlePrimaryClick = () => {
     if (isPreviewMode) {
       setPreviewExpanded((prev) => !prev);
@@ -747,6 +846,12 @@ export const WhatItMeansBlock: React.FC<WhatItMeansBlockProps> = ({
       setExpanded((prev) => !prev);
       return;
     }
+    if (paidDisclosureText && !confirmingPaid) {
+      setConfirmingPaid(true);
+      setErrorMsg(null);
+      return;
+    }
+    setConfirmingPaid(false);
     void handleGenerate();
   };
 
@@ -820,44 +925,45 @@ export const WhatItMeansBlock: React.FC<WhatItMeansBlockProps> = ({
           record.conventions_hash !== conventionsHash))
   );
 
-  const triggerToneClass = isSaved
-    ? theme.triggerSaved
-    : isBusy || expanded || previewExpanded
-    ? theme.triggerActive
-    : theme.triggerIdle;
-
-  const minHeightClass = compact ? 'min-h-[40px]' : 'min-h-[44px]';
+  const triggerRole: ObservatoryActionRole = isSaved
+    ? 'interpretSaved'
+    : isBusy || expanded || previewExpanded || confirmingPaid
+    ? 'interpretActive'
+    : 'interpret';
 
   const triggerButton = (
     <button
       type="button"
       disabled={triggerDisabled}
-      aria-expanded={isPreviewMode ? previewExpanded : expanded}
+      aria-expanded={isPreviewMode ? previewExpanded : expanded || confirmingPaid}
       title={disabledReason || undefined}
       onClick={handlePrimaryClick}
-      className={`${minHeightClass} max-w-full inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed whitespace-nowrap shrink-0 ${triggerToneClass}`}
+      className={getObservatoryActionButtonClass({
+        role: triggerRole,
+        theme: themeVariant,
+        compact,
+      })}
     >
       {isBusy ? (
-        <Loader2 className={`h-3.5 w-3.5 animate-spin shrink-0 ${theme.iconColor}`} aria-hidden="true" />
+        <Loader2
+          className={`animate-spin ${getObservatoryActionIconClass({
+            role: triggerRole,
+            theme: themeVariant,
+            compact,
+          })}`}
+          aria-hidden="true"
+        />
       ) : (
         <BookOpen
-          className={`h-3.5 w-3.5 shrink-0 ${
-            isSaved
-              ? themeVariant === 'violet'
-                ? 'text-[#7EE0B0]'
-                : 'text-[#35674C]'
-              : theme.iconColor
-          }`}
+          className={getObservatoryActionIconClass({
+            role: triggerRole,
+            theme: themeVariant,
+            compact,
+          })}
           aria-hidden="true"
         />
       )}
-      <span>What it means</span>
-      {!isSaved && !isBusy && creditCostLabel && (
-        <span className={`font-medium ${theme.metaText}`}>· {creditCostLabel}</span>
-      )}
-      {isBusy && (
-        <span className={`font-medium ${theme.metaText}`}>· Preparing</span>
-      )}
+      <span>{isBusy ? 'Preparing…' : 'What it means'}</span>
       {isSaved &&
         (expanded ? (
           <ChevronUp className="h-3.5 w-3.5 shrink-0 opacity-75" aria-hidden="true" />
@@ -867,18 +973,66 @@ export const WhatItMeansBlock: React.FC<WhatItMeansBlockProps> = ({
     </button>
   );
 
+  const displayContent = useMemo(
+    () =>
+      activeContent
+        ? stripLeadingDuplicateSubjectHeading(activeContent, subjectLabel)
+        : null,
+    [activeContent, subjectLabel]
+  );
+
   const hasSiblingBar = Boolean(leadingAction || trailingAction);
 
   return (
     <div className={`min-w-0 max-w-full ${className}`}>
       {hasSiblingBar ? (
-        <div className="flex flex-wrap items-center gap-2 min-w-0">
+        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
           {leadingAction}
           {triggerButton}
           {trailingAction}
         </div>
       ) : (
         triggerButton
+      )}
+
+      {/* Pre-generation pricing disclosure (only shown for paid generations; button itself stays free of price/test labels) */}
+      {!isPreviewMode && confirmingPaid && paidDisclosureText && !isSaved && !isBusy && (
+        <div
+          className={`mt-2.5 rounded-2xl border px-4 py-3 text-xs sm:text-sm flex flex-wrap items-center justify-between gap-3 ${theme.panelSurface} ${theme.bodyText}`}
+        >
+          <p className="min-w-0 leading-relaxed">
+            Generating <strong className="font-semibold">{subjectLabel}</strong> uses{' '}
+            <strong className="font-semibold">{paidDisclosureText}</strong> and remains saved to
+            this chart.
+          </p>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setConfirmingPaid(false)}
+              className={`min-h-[36px] rounded-full border px-3.5 py-1.5 text-xs font-semibold cursor-pointer ${
+                themeVariant === 'violet'
+                  ? 'border-white/15 bg-white/5 text-[#FAF7F2] hover:bg-white/12'
+                  : 'border-[#92775B]/35 bg-[#FAF7F2] text-[#5C5449] hover:bg-[#EFE7DA]'
+              }`}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmingPaid(false);
+                void handleGenerate();
+              }}
+              className={getObservatoryActionButtonClass({
+                role: 'council',
+                theme: themeVariant,
+                compact: true,
+              })}
+            >
+              <span>Generate · {paidDisclosureText}</span>
+            </button>
+          </div>
+        </div>
       )}
 
       {/* Preview Mode inline notice — ZERO live API calls or debits */}
@@ -1039,12 +1193,12 @@ export const WhatItMeansBlock: React.FC<WhatItMeansBlockProps> = ({
             </div>
           )}
 
-          {activeContent && (
+          {displayContent && (
             <div
               dir={activeDir}
               className={`text-[15px] leading-[1.68] break-words space-y-2.5 ${theme.bodyText} [&_h2]:text-base [&_h2]:font-semibold [&_h2]:mt-3 [&_h2]:mb-1 [&_h3]:text-[15px] [&_h3]:font-semibold [&_h3]:mt-2.5 [&_h3]:mb-1 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:space-y-1 [&_strong]:font-semibold`}
             >
-              <ReactMarkdown remarkPlugins={[remarkGfm]}>{activeContent}</ReactMarkdown>
+              <ReactMarkdown remarkPlugins={[remarkGfm]}>{displayContent}</ReactMarkdown>
             </div>
           )}
 
