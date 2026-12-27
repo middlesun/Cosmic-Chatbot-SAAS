@@ -6,6 +6,7 @@ import {
   BookOpen,
   ChevronDown,
   ChevronUp,
+  Eye,
   Loader2,
   RotateCcw,
 } from 'lucide-react';
@@ -1014,16 +1015,27 @@ export const WhatItMeansBlock: React.FC<WhatItMeansBlockProps> = ({
               className={`rounded-xl border px-3 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2 ${theme.errorSurface} ${theme.errorText}`}
             >
               <span className="break-words">{errorMsg}</span>
-              {!isInFlight && (isFailedOrRefunded || !activeContent) && (
-                <button
-                  type="button"
-                  onClick={() => void handleGenerate()}
-                  className="inline-flex items-center gap-1 font-semibold underline underline-offset-2 cursor-pointer shrink-0"
-                >
-                  <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                  <span>Try again</span>
-                </button>
-              )}
+              <div className="flex items-center gap-3 shrink-0">
+                {Boolean(appUser?.is_admin) && record?.id && (
+                  <a
+                    href={`/app/admin/what-it-means?inspect=${encodeURIComponent(record.id)}`}
+                    className="inline-flex items-center gap-1 font-semibold underline underline-offset-2 cursor-pointer"
+                  >
+                    <Eye className="h-3 w-3" aria-hidden="true" />
+                    <span>Inspect</span>
+                  </a>
+                )}
+                {!isInFlight && (isFailedOrRefunded || !activeContent) && (
+                  <button
+                    type="button"
+                    onClick={() => void handleGenerate()}
+                    className="inline-flex items-center gap-1 font-semibold underline underline-offset-2 cursor-pointer"
+                  >
+                    <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                    <span>Try again</span>
+                  </button>
+                )}
+              </div>
             </div>
           )}
 
@@ -1037,10 +1049,21 @@ export const WhatItMeansBlock: React.FC<WhatItMeansBlockProps> = ({
           )}
 
           {isSaved && record?.original_language && (
-            <p className={`text-[11px] pt-1 ${theme.metaText}`}>
-              Saved to this chart · Originally written in {record.original_language}
-              {record.is_admin_test_run ? ' · Admin test run (0 credits)' : ''}
-            </p>
+            <div className={`flex flex-wrap items-center justify-between gap-2 text-[11px] pt-1 ${theme.metaText}`}>
+              <p>
+                Saved to this chart · Originally written in {record.original_language}
+                {record.is_admin_test_run ? ' · Admin test run (0 credits)' : ''}
+              </p>
+              {Boolean(appUser?.is_admin) && record?.id && (
+                <a
+                  href={`/app/admin/what-it-means?inspect=${encodeURIComponent(record.id)}`}
+                  className="inline-flex items-center gap-1 font-semibold underline underline-offset-2 hover:opacity-80"
+                >
+                  <Eye className="h-3 w-3" aria-hidden="true" />
+                  <span>Inspect</span>
+                </a>
+              )}
+            </div>
           )}
         </div>
       )}

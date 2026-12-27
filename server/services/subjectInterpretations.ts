@@ -13,21 +13,36 @@
 
 import crypto from 'node:crypto';
 import {
+  DEFAULT_SUBJECT_INTERPRETATION_TRACE_RETENTION_DAYS,
+  MIN_VALID_INTERPRETATION_CHARS,
   NATAL_TEMPORAL_INTERVAL_SENTINEL,
+  SUBJECT_INTERPRETATION_RETRY_MAX_TOKENS_CEILING,
+  evaluateReasoningExhaustionRetry,
   isDateInsideHalfOpenInterval,
   normalizeDashaIsoDate,
+  normalizeSubjectInterpretationReasoning,
   parseDashaPeriodIdentity,
   resolveInterpretationLanguage,
   validateCanonicalSubjectIdentity,
+  type AdminSubjectInterpretationRunSummary,
   type DashaPeriodSubjectIdentity,
   type SubjectInterpretationAdminConfig,
+  type SubjectInterpretationAttemptTrace,
   type SubjectInterpretationFormat,
+  type SubjectInterpretationInspectorTrace,
+  type SubjectInterpretationPromptLayerTrace,
+  type SubjectInterpretationPromptLoadStatus,
   type SubjectInterpretationScope,
   type SubjectInterpretationStatus,
+  type SubjectInterpretationTruncatedField,
 } from '../../lib/subjectInterpretationKey';
+import {
+  sanitizeReportOrderTracePrivacySafe,
+  scrubReportOrderTraceSecrets,
+} from '../../lib/instantClaritySchema';
 import { resolveLanguageMeta } from '../../lib/languageCatalog';
 import { scheduleBackgroundTask } from '../lib/backgroundTask';
-import { logger } from '../lib/logger';
+import { logger, redactSecretsWithoutTruncation } from '../lib/logger';
 import { getSupabaseAdmin } from '../lib/supabaseAdmin';
 import {
   buildAdaptiveCiSystemPrompt,
@@ -40,9 +55,9 @@ import {
   loadTemporalSnapshotColumns,
 } from './chartIntelligenceSnapshotStore';
 import {
+  OpenRouterHttpError,
   createOpenRouterCompletion,
   getConsultationModelAsync,
-  type OpenRouterReasoningEffort,
 } from './openrouter';
 import {
   getChatbotConfig,
@@ -293,6 +308,303 @@ export function buildInterpretationProvenanceModifiers(params: {
     if (tm) out.push(tm);
   }
   return out;
+}
+
+const TRACE_CAP_SYSTEM_PROMPT = 120_000;
+const TRACE_CAP_USER_PROMPT = 12_000;
+const TRACE_CAP_PROMPT_LAYER = 60_000;
+const TRACE_CAP_NATAL_MD = 90_000;
+const TRACE_CAP_TEMPORAL_MD = 60_000;
+const TRACE_CAP_OUTPUT = 30_000;
+
+function estimateApproxTokensLocal(text: string | null | undefined): number {
+  if (!text) return 0;
+  return Math.ceil(text.length / 4);
+}
+
+function capTraceText(
+  raw: string | null | undefined,
+  maxChars: number,
+  fieldPath: string,
+  reason: string,
+  truncatedFields: SubjectInterpretationTruncatedField[]
+): string | null {
+  if (raw === null || raw === undefined) return null;
+  const cleaned = redactSecretsWithoutTruncation(String(raw));
+  if (!cleaned) return '';
+  if (cleaned.length <= maxChars) return cleaned;
+  const sliced = `${cleaned.slice(0, maxChars)}\n... [TRUNCATED FOR BOUNDED DIAGNOSTIC STORAGE AT ${maxChars} OF ${cleaned.length} CHARS]`;
+  const existingIdx = truncatedFields.findIndex((f) => f.field === fieldPath);
+  const entry: SubjectInterpretationTruncatedField = {
+    field: fieldPath,
+    originalChars: cleaned.length,
+    storedChars: sliced.length,
+    reason,
+  };
+  if (existingIdx >= 0) truncatedFields[existingIdx] = entry;
+  else truncatedFields.push(entry);
+  return sliced;
+}
+
+function toPromptLayerTrace(params: {
+  role: SubjectInterpretationPromptLayerTrace['role'];
+  label: string;
+  configuredSlug: string | null;
+  record: ResolvedMasterPromptRecord | null;
+  applicable: boolean;
+  truncatedFields: SubjectInterpretationTruncatedField[];
+}): SubjectInterpretationPromptLayerTrace {
+  if (!params.applicable) {
+    return {
+      role: params.role,
+      label: params.label,
+      slug: params.configuredSlug || null,
+      status: 'not_applicable',
+      version: null,
+      contentHash: null,
+      source: 'not_applicable',
+      charCount: 0,
+      approxTokens: 0,
+      errorMessage: null,
+      bodyText: null,
+    };
+  }
+  if (!params.configuredSlug || !params.configuredSlug.trim()) {
+    return {
+      role: params.role,
+      label: params.label,
+      slug: null,
+      status: 'not_configured',
+      version: null,
+      contentHash: null,
+      source: 'not_configured',
+      charCount: 0,
+      approxTokens: 0,
+      errorMessage: `${params.label} slug is not configured.`,
+      bodyText: null,
+    };
+  }
+  const rec = params.record;
+  if (!rec) {
+    return {
+      role: params.role,
+      label: params.label,
+      slug: params.configuredSlug.trim(),
+      status: 'missing',
+      version: null,
+      contentHash: null,
+      source: 'missing',
+      charCount: 0,
+      approxTokens: 0,
+      errorMessage: `${params.label} "${params.configuredSlug.trim()}" could not be resolved.`,
+      bodyText: null,
+    };
+  }
+  const rawBody = rec.promptBody ?? '';
+  let status: SubjectInterpretationPromptLoadStatus =
+    rec.status === 'found'
+      ? rawBody.trim().length > 0
+        ? 'found'
+        : 'missing'
+      : rec.status === 'inactive'
+        ? 'inactive'
+        : rec.status === 'error'
+          ? 'error'
+          : 'missing';
+  const errMsg =
+    status === 'found'
+      ? null
+      : rec.errorMessage ||
+        (status === 'inactive'
+          ? `${params.label} "${rec.slug || params.configuredSlug}" is inactive.`
+          : status === 'error'
+            ? `${params.label} "${rec.slug || params.configuredSlug}" failed to load.`
+            : `${params.label} "${rec.slug || params.configuredSlug}" is missing or empty.`);
+  return {
+    role: params.role,
+    label: params.label,
+    slug: rec.slug || params.configuredSlug.trim(),
+    status,
+    version: rec.version ?? null,
+    contentHash: rec.contentHash ?? null,
+    source: rec.source,
+    charCount: rawBody.length,
+    approxTokens: estimateApproxTokensLocal(rawBody),
+    errorMessage: errMsg,
+    bodyText:
+      rawBody.length > 0
+        ? capTraceText(
+            rawBody,
+            TRACE_CAP_PROMPT_LAYER,
+            `prompts.${params.role}.bodyText`,
+            'Bounded prompt layer snapshot for Admin Inspector.',
+            params.truncatedFields
+          )
+        : null,
+  };
+}
+
+export interface RequiredLayerValidationResult {
+  ok: boolean;
+  errorCode: string | null;
+  errorMessage: string | null;
+}
+
+/**
+ * Pure fail-closed gate verifying all required doctrine layers and CI/TI snapshots
+ * are explicitly configured, active, and loaded before calling OpenRouter.
+ */
+export function validateRequiredPromptLayers(params: {
+  masterPrompt: SubjectInterpretationPromptLayerTrace;
+  generalCartridge: SubjectInterpretationPromptLayerTrace;
+  natalModifier: SubjectInterpretationPromptLayerTrace;
+  temporalModifier: SubjectInterpretationPromptLayerTrace;
+  requireTemporal: boolean;
+  hasNatalMarkdown: boolean;
+  hasTemporalMarkdown: boolean;
+}): RequiredLayerValidationResult {
+  const checkLayer = (
+    layer: SubjectInterpretationPromptLayerTrace,
+    missingCode: string,
+    label: string
+  ): RequiredLayerValidationResult | null => {
+    if (layer.status === 'found' && layer.charCount > 0) return null;
+    if (layer.status === 'not_configured') {
+      return {
+        ok: false,
+        errorCode: missingCode,
+        errorMessage: `${label} must be explicitly configured in Admin before generating interpretations.`,
+      };
+    }
+    if (layer.status === 'inactive') {
+      return {
+        ok: false,
+        errorCode: missingCode,
+        errorMessage: `${label} ("${layer.slug || 'unknown'}") is inactive in Prompt Library.`,
+      };
+    }
+    if (layer.status === 'error') {
+      return {
+        ok: false,
+        errorCode: missingCode,
+        errorMessage:
+          layer.errorMessage || `${label} ("${layer.slug || 'unknown'}") failed to load.`,
+      };
+    }
+    return {
+      ok: false,
+      errorCode: missingCode,
+      errorMessage:
+        layer.errorMessage ||
+        `${label} ("${layer.slug || 'unknown'}") is missing or empty in Prompt Library.`,
+    };
+  };
+
+  const mpErr = checkLayer(params.masterPrompt, 'MISSING_MASTER_PROMPT', 'Master Prompt');
+  if (mpErr) return mpErr;
+
+  const gcErr = checkLayer(params.generalCartridge, 'MISSING_GENERAL_MODIFIER', 'General Modifier');
+  if (gcErr) return gcErr;
+
+  const nmErr = checkLayer(
+    params.natalModifier,
+    'MISSING_NATAL_MODIFIER',
+    'Birth Chart Modifier'
+  );
+  if (nmErr) return nmErr;
+
+  if (!params.hasNatalMarkdown) {
+    return {
+      ok: false,
+      errorCode: 'MISSING_NATAL_EVIDENCE',
+      errorMessage: 'Verified natal Chart Intelligence snapshot is unavailable for this profile.',
+    };
+  }
+
+  if (params.requireTemporal) {
+    const tmErr = checkLayer(
+      params.temporalModifier,
+      'MISSING_TEMPORAL_MODIFIER',
+      'Temporal Modifier'
+    );
+    if (tmErr) return tmErr;
+
+    if (!params.hasTemporalMarkdown) {
+      return {
+        ok: false,
+        errorCode: 'MISSING_TEMPORAL_EVIDENCE',
+        errorMessage:
+          'Verified Temporal Chart Intelligence evidence is unavailable for this period. Temporal interpretations require applicable temporal intelligence.',
+      };
+    }
+  }
+
+  return { ok: true, errorCode: null, errorMessage: null };
+}
+
+function buildEffectivePromptConfigPayload(params: {
+  outputFormat: SubjectInterpretationFormat;
+  config: SubjectInterpretationAdminConfig;
+  promptChars: number;
+  promptApproxTokens: number;
+  temporalWindow: SubjectInterpretationInspectorTrace['subject']['temporalWindow'];
+  trace: SubjectInterpretationInspectorTrace;
+}) {
+  const lastAttempt =
+    params.trace.attempts.length > 0
+      ? params.trace.attempts[params.trace.attempts.length - 1]
+      : null;
+  return {
+    outputFormat: params.outputFormat,
+    temperature: params.config.temperature,
+    maxTokens: params.config.max_tokens,
+    reasoningEffort: params.config.reasoning_effort,
+    verificationMode: params.config.verification_mode,
+    promptChars: params.promptChars,
+    promptApproxTokens: params.promptApproxTokens,
+    retentionDays: params.trace.retentionDays,
+    retentionExpiresAt: params.trace.retentionExpiresAt,
+    ...(params.temporalWindow ? { temporalWindow: params.temporalWindow } : {}),
+    traceMeta: {
+      traceCompleteness: params.trace.traceCompleteness,
+      stageReached: params.trace.stageReached,
+      finishReason: lastAttempt?.finishReason ?? null,
+      retryTriggered: params.trace.retryPolicy.triggered,
+      attemptCountLogged: params.trace.attempts.length,
+    },
+    inspectorTrace: scrubReportOrderTraceSecrets(params.trace),
+  };
+}
+
+function classifyShortOutputFailure(params: {
+  visibleOutputChars: number;
+  attempt: SubjectInterpretationAttemptTrace | null;
+}): { code: string; message: string } | null {
+  if (params.visibleOutputChars >= MIN_VALID_INTERPRETATION_CHARS) return null;
+  const finish = String(params.attempt?.finishReason || '').trim().toLowerCase();
+  const rTok = params.attempt?.reasoningTokens ?? 0;
+  const rChars = params.attempt?.reasoningChars ?? 0;
+  const maxTok = params.attempt?.maxTokensSent ?? 0;
+
+  if (finish === 'length' && (rTok > 0 || rChars > 0)) {
+    return {
+      code: 'REASONING_BUDGET_EXHAUSTED',
+      message: `Model exhausted its completion budget (max_tokens=${maxTok}) on internal reasoning (${rTok} reasoning tokens / ${rChars} chars) and produced only ${params.visibleOutputChars} visible characters.`,
+    };
+  }
+  if (finish === 'length') {
+    return {
+      code: 'OUTPUT_TRUNCATED_LENGTH',
+      message: `Model output hit max_tokens=${maxTok} (finish_reason=length) after ${params.visibleOutputChars} visible characters.`,
+    };
+  }
+  if (params.visibleOutputChars === 0) {
+    return {
+      code: 'EMPTY_VISIBLE_OUTPUT',
+      message: `Model returned an empty visible response (finish_reason=${params.attempt?.finishReason || 'unknown'}).`,
+    };
+  }
+  return null;
 }
 
 const ZODIAC_SIGNS_CANONICAL = [
@@ -1032,6 +1344,49 @@ export async function getInterpretationById(params: {
   };
 }
 
+async function persistInspectorTraceProgressively(params: {
+  interpretationId: string;
+  leaseToken: string;
+  outputFormat: SubjectInterpretationFormat;
+  config: SubjectInterpretationAdminConfig;
+  trace: SubjectInterpretationInspectorTrace;
+  extraColumns?: Record<string, unknown>;
+}): Promise<boolean> {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) return false;
+  params.trace.updatedAt = new Date().toISOString();
+  const payload = buildEffectivePromptConfigPayload({
+    outputFormat: params.outputFormat,
+    config: params.config,
+    promptChars: params.trace.assembledPrompt.totalChars,
+    promptApproxTokens: params.trace.assembledPrompt.totalApproxTokens,
+    temporalWindow: params.trace.subject.temporalWindow,
+    trace: params.trace,
+  });
+
+  const { data, error } = await supabaseAdmin
+    .from('subject_interpretations')
+    .update({
+      effective_prompt_config_json: payload,
+      ...(params.extraColumns || {}),
+      updated_at: params.trace.updatedAt,
+    })
+    .eq('id', params.interpretationId)
+    .eq('lease_token', params.leaseToken)
+    .select('id')
+    .maybeSingle();
+
+  if (error) {
+    logger.warn('[subjectInterpretations] Failed to persist progressive Inspector trace', {
+      interpretationId: params.interpretationId,
+      stage: params.trace.stageReached,
+      error: error.message,
+    });
+    return false;
+  }
+  return Boolean(data);
+}
+
 async function runInterpretationGenerationJob(params: {
   interpretationId: string;
   userId: string;
@@ -1059,22 +1414,115 @@ async function runInterpretationGenerationJob(params: {
   const supabaseAdmin = getSupabaseAdmin();
   if (!supabaseAdmin) return;
   const startedMs = Date.now();
+  const shouldLoadTemporal = params.scope === 'dasha' || params.scope === 'transit';
+  const retentionDays = DEFAULT_SUBJECT_INTERPRETATION_TRACE_RETENTION_DAYS;
+  const retentionExpiresAt = new Date(Date.now() + retentionDays * 86_400_000).toISOString();
+  const truncatedFields: SubjectInterpretationTruncatedField[] = [];
+
+  const emptyLayer = (
+    role: SubjectInterpretationPromptLayerTrace['role'],
+    label: string,
+    applicable: boolean
+  ): SubjectInterpretationPromptLayerTrace => ({
+    role,
+    label,
+    slug: null,
+    status: applicable ? 'missing' : 'not_applicable',
+    version: null,
+    contentHash: null,
+    source: applicable ? 'pending' : 'not_applicable',
+    charCount: 0,
+    approxTokens: 0,
+    errorMessage: null,
+    bodyText: null,
+  });
+
+  const trace: SubjectInterpretationInspectorTrace = {
+    schemaVersion: 'wim_trace_v1',
+    traceCompleteness: 'minimal',
+    stageReached: 'lease_acquired',
+    retentionDays,
+    retentionExpiresAt,
+    subject: {
+      canonicalSubjectKey: params.canonicalSubjectKey,
+      scope: params.scope,
+      temporalIntervalKey: params.temporalIntervalKey,
+      subjectLabel: params.subjectLabel,
+      subjectSummary: params.subjectSummary,
+      targetDateIso: params.targetDateIso,
+      originalLanguage: params.originalLanguage,
+      outputFormat: params.outputFormat,
+      dashaYearDays: params.scope === 'dasha' ? params.dashaYearDays : null,
+      temporalWindow: null,
+    },
+    prompts: {
+      masterPrompt: emptyLayer('master_prompt', 'Master Prompt', true),
+      generalCartridge: emptyLayer('general_cartridge', 'General Modifier', true),
+      natalModifier: emptyLayer('natal_modifier', 'Birth Chart Modifier', true),
+      temporalModifier: emptyLayer('temporal_modifier', 'Temporal Modifier', shouldLoadTemporal),
+    },
+    evidence: {
+      natalStatus: 'not_loaded',
+      natalBundleVersion: null,
+      natalBundleHash: null,
+      natalChars: 0,
+      natalApproxTokens: 0,
+      natalMarkdown: null,
+      temporalStatus: shouldLoadTemporal ? 'not_loaded' : 'not_applicable',
+      temporalTargetDate: shouldLoadTemporal ? params.targetDateIso : null,
+      temporalChars: 0,
+      temporalApproxTokens: 0,
+      temporalMarkdown: null,
+    },
+    assembledPrompt: {
+      systemPrompt: null,
+      userPrompt: null,
+      editorialInstructions: null,
+      targetLengthGuidance: params.config.target_length_guidance || null,
+      totalChars: 0,
+      totalApproxTokens: 0,
+      promptBudgetWarning: false,
+      components: [],
+      inspectorSections: [],
+      duplicateWarnings: [],
+      compatibilityWarnings: [],
+      disabledOrBypassedModules: [],
+    },
+    attempts: [],
+    retryPolicy: {
+      triggered: false,
+      reason: null,
+      initialMaxTokens: params.config.max_tokens,
+      retryMaxTokens: null,
+      tokenCeiling: SUBJECT_INTERPRETATION_RETRY_MAX_TOKENS_CEILING,
+    },
+    verification: {
+      mode: params.config.verification_mode,
+      status: 'pending',
+      notes: [],
+      cleanedOutputChars: 0,
+      cleanedOutputMarkdown: null,
+    },
+    failure: null,
+    truncatedFields,
+    updatedAt: new Date().toISOString(),
+  };
+
+  let activeErrorCode = 'GENERATION_ERROR';
 
   try {
     const chatbotCfg = await getChatbotConfig();
     const adaptiveConfig = sanitizeAdaptiveCiConfig(chatbotCfg.adaptive_ci_config);
     const masterSlug = (adaptiveConfig.master_prompt_slug || 'aci_master').trim();
     const generalSlug = (adaptiveConfig.general_cartridge_slug || 'aci_general').trim();
-    const natalModSlug = params.config.natal_modifier_slug.trim();
+    const natalModSlug = (params.config.natal_modifier_slug || '').trim();
     const temporalModSlug = (
       params.config.temporal_modifier_slug ||
       adaptiveConfig.temporal_modifier_slug ||
       'aci_temporal'
     ).trim();
 
-    const shouldLoadTemporal = params.scope === 'dasha' || params.scope === 'transit';
-
-    // Load Master Prompt + General + pinned Birth Chart Modifier + conditional Temporal Modifier in parallel
+    // Load Master Prompt + General + explicitly pinned Birth Chart Modifier + conditional Temporal Modifier in parallel
     const [masterPrompt, generalCartridge, natalModifier, temporalModifier, natalMdRes, temporalSnap] =
       await Promise.all([
         resolveMasterPromptFromDb(masterSlug),
@@ -1105,9 +1553,103 @@ async function runInterpretationGenerationJob(params: {
       ]);
 
     const natalMarkdown = natalMdRes?.markdown?.trim() || '';
-    if (!natalMarkdown) {
-      throw new Error('Verified natal Chart Intelligence snapshot is unavailable for this profile.');
+    const temporalMarkdown =
+      shouldLoadTemporal &&
+      temporalSnap &&
+      typeof (temporalSnap as { temporal_md?: unknown }).temporal_md === 'string'
+        ? String((temporalSnap as { temporal_md?: string }).temporal_md).trim()
+        : '';
+    const hasTemporalSnapshot = temporalMarkdown.length > 0;
+
+    trace.prompts.masterPrompt = toPromptLayerTrace({
+      role: 'master_prompt',
+      label: 'Master Prompt',
+      configuredSlug: masterSlug,
+      record: masterPrompt,
+      applicable: true,
+      truncatedFields,
+    });
+    trace.prompts.generalCartridge = toPromptLayerTrace({
+      role: 'general_cartridge',
+      label: 'General Modifier',
+      configuredSlug: generalSlug,
+      record: generalCartridge,
+      applicable: true,
+      truncatedFields,
+    });
+    trace.prompts.natalModifier = toPromptLayerTrace({
+      role: 'natal_modifier',
+      label: 'Birth Chart Modifier',
+      configuredSlug: natalModSlug || null,
+      record: natalModifier,
+      applicable: true,
+      truncatedFields,
+    });
+    trace.prompts.temporalModifier = toPromptLayerTrace({
+      role: 'temporal_modifier',
+      label: 'Temporal Modifier',
+      configuredSlug: shouldLoadTemporal ? temporalModSlug || null : null,
+      record: temporalModifier,
+      applicable: shouldLoadTemporal,
+      truncatedFields,
+    });
+
+    trace.evidence = {
+      natalStatus: natalMarkdown ? 'loaded' : 'missing',
+      natalBundleVersion: natalMdRes?.header.engineBundleVersion ?? null,
+      natalBundleHash: natalMdRes?.header.natalCacheIdentityHash ?? null,
+      natalChars: natalMarkdown.length,
+      natalApproxTokens: estimateApproxTokensLocal(natalMarkdown),
+      natalMarkdown: natalMarkdown
+        ? capTraceText(
+            natalMarkdown,
+            TRACE_CAP_NATAL_MD,
+            'evidence.natalMarkdown',
+            'Bounded natal Micro CI snapshot for Admin Inspector.',
+            truncatedFields
+          )
+        : null,
+      temporalStatus: !shouldLoadTemporal
+        ? 'not_applicable'
+        : hasTemporalSnapshot
+          ? 'loaded'
+          : 'missing',
+      temporalTargetDate: shouldLoadTemporal ? params.targetDateIso : null,
+      temporalChars: temporalMarkdown.length,
+      temporalApproxTokens: estimateApproxTokensLocal(temporalMarkdown),
+      temporalMarkdown: hasTemporalSnapshot
+        ? capTraceText(
+            temporalMarkdown,
+            TRACE_CAP_TEMPORAL_MD,
+            'evidence.temporalMarkdown',
+            'Bounded Temporal CI snapshot for Admin Inspector.',
+            truncatedFields
+          )
+        : null,
+    };
+
+    if (params.scope === 'dasha' && params.dashaIdentity) {
+      trace.subject.temporalWindow = {
+        level: params.dashaIdentity.level,
+        start: params.dashaIdentity.temporalStart,
+        endExcl: params.dashaIdentity.temporalEndExcl,
+        intervalKey: params.dashaIdentity.temporalIntervalKey,
+        dashaYearDays: params.dashaYearDays,
+        snapshotDateUsed: params.targetDateIso,
+        hasTemporalSnapshot,
+      };
     }
+
+    trace.stageReached = 'ci_loaded';
+    trace.traceCompleteness = 'partial';
+
+    const provenanceModifiers = buildInterpretationProvenanceModifiers({
+      masterPrompt,
+      generalCartridge,
+      natalModifier,
+      temporalModifier,
+      includeTemporal: shouldLoadTemporal,
+    });
 
     const scopeInstruction =
       params.config.scope_instructions?.[params.scope] ||
@@ -1116,12 +1658,44 @@ async function runInterpretationGenerationJob(params: {
     const combinedEditorial = [params.config.shared_editorial_instructions, scopeInstruction]
       .filter(Boolean)
       .join('\n\n');
-
-    const hasTemporalSnapshot = Boolean(
-      temporalSnap &&
-        typeof (temporalSnap as { temporal_md?: unknown }).temporal_md === 'string' &&
-        String((temporalSnap as { temporal_md?: string }).temporal_md).trim()
+    const editorialHash = sha256Hex(
+      `${params.outputFormat}|${params.config.target_length_guidance}|${combinedEditorial}`
     );
+
+    const commonProvenanceCols: Record<string, unknown> = {
+      reasoning_effort: params.config.reasoning_effort,
+      master_prompt_slug: masterPrompt.slug || masterSlug,
+      master_prompt_version: masterPrompt.version ? String(masterPrompt.version) : null,
+      master_prompt_hash: masterPrompt.contentHash,
+      modifier_versions_json: provenanceModifiers,
+      editorial_instructions_hash: editorialHash,
+    };
+
+    // Fail closed if Master Prompt, General Modifier, pinned Birth Chart Modifier,
+    // or (for temporal scopes) Temporal Modifier / Temporal CI is missing, inactive, or errored.
+    const layerCheck = validateRequiredPromptLayers({
+      masterPrompt: trace.prompts.masterPrompt,
+      generalCartridge: trace.prompts.generalCartridge,
+      natalModifier: trace.prompts.natalModifier,
+      temporalModifier: trace.prompts.temporalModifier,
+      requireTemporal: shouldLoadTemporal,
+      hasNatalMarkdown: Boolean(natalMarkdown),
+      hasTemporalMarkdown: hasTemporalSnapshot,
+    });
+
+    await persistInspectorTraceProgressively({
+      interpretationId: params.interpretationId,
+      leaseToken: params.leaseToken,
+      outputFormat: params.outputFormat,
+      config: params.config,
+      trace,
+      extraColumns: commonProvenanceCols,
+    });
+
+    if (!layerCheck.ok) {
+      activeErrorCode = layerCheck.errorCode || 'MISSING_REQUIRED_PIPELINE_INPUT';
+      throw new Error(layerCheck.errorMessage || 'Required analytical pipeline input is unavailable.');
+    }
 
     const structuredSubjectText =
       params.scope === 'dasha' && params.dashaIdentity
@@ -1151,17 +1725,14 @@ async function runInterpretationGenerationJob(params: {
       adaptiveConfig,
       masterPrompt,
       generalCartridge,
-      temporalModifier,
+      temporalModifier: shouldLoadTemporal ? temporalModifier : null,
       specialistCartridges: natalModifier && natalModifier.promptBody?.trim() ? [natalModifier] : [],
       outputFormatPrompt: dummyOutputFormat,
       outputFormatSource: 'missing',
       natalMarkdown,
       natalBundleHash: natalMdRes?.header.natalCacheIdentityHash ?? null,
       natalBundleVersion: natalMdRes?.header.engineBundleVersion ?? null,
-      temporalMarkdown:
-        temporalSnap && typeof (temporalSnap as { temporal_md?: unknown }).temporal_md === 'string'
-          ? String((temporalSnap as { temporal_md?: string }).temporal_md)
-          : null,
+      temporalMarkdown: shouldLoadTemporal ? temporalMarkdown : null,
       includeTemporalRequested: shouldLoadTemporal,
       profile: params.profile,
       languageSlug: params.originalLanguage,
@@ -1195,20 +1766,281 @@ async function runInterpretationGenerationJob(params: {
       .filter(Boolean)
       .join('\n');
 
-    const completion = await createOpenRouterCompletion({
-      model: selectedModel,
-      system: built.systemPrompt,
-      messages: [{ role: 'user', content: userPrompt }],
-      temperature: params.config.temperature,
-      maxTokens: params.config.max_tokens,
-      reasoningEffort: params.config.reasoning_effort as OpenRouterReasoningEffort,
+    trace.assembledPrompt = {
+      systemPrompt: capTraceText(
+        built.systemPrompt,
+        TRACE_CAP_SYSTEM_PROMPT,
+        'assembledPrompt.systemPrompt',
+        'Bounded exact assembled system prompt for Admin Inspector.',
+        truncatedFields
+      ),
+      userPrompt: capTraceText(
+        userPrompt,
+        TRACE_CAP_USER_PROMPT,
+        'assembledPrompt.userPrompt',
+        'Bounded user prompt for Admin Inspector.',
+        truncatedFields
+      ),
+      editorialInstructions: combinedEditorial || null,
+      targetLengthGuidance: params.config.target_length_guidance || null,
+      totalChars: built.totalChars,
+      totalApproxTokens: built.totalApproxTokens,
+      promptBudgetWarning: built.promptBudgetWarning,
+      components: built.components.map((c) => ({
+        order: c.order,
+        source: c.source,
+        key: c.key,
+        label: c.label,
+        slug: c.slug,
+        versionOrHash: c.versionOrHash,
+        role: c.role,
+        charCount: c.charCount,
+        approxTokens: c.approxTokens,
+        truncated: c.truncated,
+      })),
+      inspectorSections: built.inspectorSections.map((s) => ({
+        key: s.key,
+        label: s.label,
+        source: s.source,
+        charCount: s.charCount,
+        estimatedTokens: s.estimatedTokens,
+      })),
+      duplicateWarnings: built.duplicateWarnings,
+      compatibilityWarnings: built.compatibilityWarnings,
+      disabledOrBypassedModules: built.disabledOrBypassedModules,
+    };
+    trace.stageReached = 'prompt_assembled';
+
+    // Persist exact assembled prompt + CI/TI evidence BEFORE invoking OpenRouter
+    await persistInspectorTraceProgressively({
+      interpretationId: params.interpretationId,
+      leaseToken: params.leaseToken,
+      outputFormat: params.outputFormat,
+      config: params.config,
+      trace,
+      extraColumns: {
+        ...commonProvenanceCols,
+        model_used: selectedModel,
+      },
     });
 
-    const cleanedContent = cleanEditorialOutput(completion.text);
-    const latencyMs = Date.now() - startedMs;
+    const reasoningCfg = normalizeSubjectInterpretationReasoning(params.config.reasoning_effort);
 
-    const verification =
-      params.config.verification_mode === 'off'
+    let totalPromptTokens = 0;
+    let totalCompletionTokens = 0;
+    let totalTokensAll = 0;
+    let totalCachedTokens = 0;
+    let totalReasoningTokens = 0;
+    let totalCostUsd = 0;
+    let sawActualCost = false;
+
+    const executeAttempt = async (attemptNumber: number, maxTokensSent: number, triggerReason: string) => {
+      const attemptStartedAt = new Date().toISOString();
+      const attemptStartMs = Date.now();
+      trace.stageReached = attemptNumber === 1 ? 'model_attempt_1' : 'model_attempt_2';
+
+      try {
+        const completion = await createOpenRouterCompletion({
+          model: selectedModel,
+          system: built.systemPrompt,
+          messages: [{ role: 'user', content: userPrompt }],
+          temperature: params.config.temperature,
+          maxTokens: maxTokensSent,
+          disableReasoning: reasoningCfg.disableReasoning,
+          reasoningEffort: reasoningCfg.reasoningEffort,
+        });
+        const attemptCompletedAt = new Date().toISOString();
+        const attemptLatencyMs = Math.max(0, Date.now() - attemptStartMs);
+        const usage = completion.usage;
+        const pTok = completion.tokensIn || usage?.promptTokens || 0;
+        const cTok = completion.tokensOut || usage?.completionTokens || 0;
+        const tTok = usage?.totalTokens || pTok + cTok;
+        const cacheTok = completion.cachedTokens || usage?.cachedTokens || 0;
+        const rTok = completion.reasoningTokens ?? usage?.reasoningTokens ?? null;
+        const actualCost =
+          typeof usage?.actualCostUsd === 'number' && Number.isFinite(usage.actualCostUsd)
+            ? usage.actualCostUsd
+            : null;
+
+        totalPromptTokens += pTok;
+        totalCompletionTokens += cTok;
+        totalTokensAll += tTok;
+        totalCachedTokens += cacheTok;
+        if (typeof rTok === 'number' && Number.isFinite(rTok)) totalReasoningTokens += rTok;
+        if (actualCost !== null) {
+          totalCostUsd += actualCost;
+          sawActualCost = true;
+        }
+
+        const attemptTrace: SubjectInterpretationAttemptTrace = {
+          attemptNumber,
+          triggerReason,
+          model: selectedModel,
+          requestedReasoningEffort: reasoningCfg.requested,
+          disableReasoningSent: reasoningCfg.disableReasoning,
+          reasoningEffortSent: reasoningCfg.reasoningEffort ?? null,
+          reasoningMappingNote: reasoningCfg.mappingNote,
+          reasoningPayloadRequested: completion.reasoningRequested ?? null,
+          reasoningFallbackApplied: Boolean(completion.reasoningFallbackApplied),
+          reasoningFallbackReason: completion.reasoningFallbackReason ?? null,
+          temperatureSent: params.config.temperature,
+          maxTokensSent,
+          finishReason: completion.finishReason ?? null,
+          nativeFinishReason: completion.nativeFinishReason ?? null,
+          promptTokens: pTok,
+          completionTokens: cTok,
+          totalTokens: tTok,
+          cachedTokens: cacheTok,
+          reasoningTokens: rTok,
+          reasoningChars: completion.reasoningChars ?? 0,
+          visibleOutputChars: completion.visibleOutputChars ?? completion.text.length,
+          rawOutputText: capTraceText(
+            completion.text,
+            TRACE_CAP_OUTPUT,
+            `attempts[${attemptNumber - 1}].rawOutputText`,
+            'Bounded raw model output snapshot for Admin Inspector.',
+            truncatedFields
+          ),
+          actualCostUsd: actualCost,
+          latencyMs: attemptLatencyMs,
+          upstreamRequestId: completion.upstreamRequestId ?? usage?.upstreamRequestId ?? null,
+          httpStatus: 200,
+          errorCode: null,
+          errorMessage: null,
+          startedAt: attemptStartedAt,
+          completedAt: attemptCompletedAt,
+        };
+        trace.attempts.push(attemptTrace);
+        return { ok: true as const, completion, attemptTrace };
+      } catch (attemptErr) {
+        const attemptCompletedAt = new Date().toISOString();
+        const attemptLatencyMs = Math.max(0, Date.now() - attemptStartMs);
+        const httpErr = attemptErr instanceof OpenRouterHttpError ? attemptErr : null;
+        const attemptTrace: SubjectInterpretationAttemptTrace = {
+          attemptNumber,
+          triggerReason,
+          model: selectedModel,
+          requestedReasoningEffort: reasoningCfg.requested,
+          disableReasoningSent: reasoningCfg.disableReasoning,
+          reasoningEffortSent: reasoningCfg.reasoningEffort ?? null,
+          reasoningMappingNote: reasoningCfg.mappingNote,
+          reasoningPayloadRequested: null,
+          reasoningFallbackApplied: false,
+          reasoningFallbackReason: null,
+          temperatureSent: params.config.temperature,
+          maxTokensSent,
+          finishReason: null,
+          nativeFinishReason: null,
+          promptTokens: 0,
+          completionTokens: 0,
+          totalTokens: 0,
+          cachedTokens: 0,
+          reasoningTokens: null,
+          reasoningChars: 0,
+          visibleOutputChars: 0,
+          rawOutputText: null,
+          actualCostUsd: null,
+          latencyMs: attemptLatencyMs,
+          upstreamRequestId: httpErr?.upstreamRequestId ?? null,
+          httpStatus: httpErr?.status ?? null,
+          errorCode: httpErr?.normalizedErrorCode ?? 'MODEL_CALL_ERROR',
+          errorMessage: redactSecretsWithoutTruncation(
+            attemptErr instanceof Error ? attemptErr.message : 'Model call failed.'
+          ).slice(0, 600),
+          startedAt: attemptStartedAt,
+          completedAt: attemptCompletedAt,
+        };
+        trace.attempts.push(attemptTrace);
+        await persistInspectorTraceProgressively({
+          interpretationId: params.interpretationId,
+          leaseToken: params.leaseToken,
+          outputFormat: params.outputFormat,
+          config: params.config,
+          trace,
+          extraColumns: {
+            ...commonProvenanceCols,
+            model_used: selectedModel,
+            prompt_tokens: totalPromptTokens,
+            completion_tokens: totalCompletionTokens,
+            total_tokens: totalTokensAll,
+            cached_tokens: totalCachedTokens,
+            reasoning_tokens: totalReasoningTokens,
+            actual_cost_usd: sawActualCost ? Number(totalCostUsd.toFixed(6)) : null,
+            latency_ms: Date.now() - startedMs,
+          },
+        });
+        activeErrorCode = httpErr?.normalizedErrorCode || 'MODEL_CALL_ERROR';
+        throw attemptErr;
+      }
+    };
+
+    // Attempt 1 (preserves Admin's configured max_tokens & reasoning_effort)
+    let activeAttempt = await executeAttempt(
+      1,
+      params.config.max_tokens,
+      'Initial generation using Admin-configured model & token budget.'
+    );
+    let cleanedContent = cleanEditorialOutput(activeAttempt.completion.text);
+
+    const retryDecision = evaluateReasoningExhaustionRetry({
+      attemptNumber: 1,
+      finishReason: activeAttempt.attemptTrace.finishReason,
+      visibleOutputChars: cleanedContent.length,
+      reasoningTokens: activeAttempt.attemptTrace.reasoningTokens,
+      reasoningChars: activeAttempt.attemptTrace.reasoningChars,
+      maxTokensSent: activeAttempt.attemptTrace.maxTokensSent,
+      ceiling: SUBJECT_INTERPRETATION_RETRY_MAX_TOKENS_CEILING,
+    });
+
+    trace.retryPolicy = {
+      triggered: retryDecision.shouldRetry,
+      reason: retryDecision.reason,
+      initialMaxTokens: params.config.max_tokens,
+      retryMaxTokens: retryDecision.retryMaxTokens,
+      tokenCeiling: retryDecision.tokenCeiling,
+    };
+
+    // Persist Attempt 1 telemetry progressively before deciding/starting retry
+    await persistInspectorTraceProgressively({
+      interpretationId: params.interpretationId,
+      leaseToken: params.leaseToken,
+      outputFormat: params.outputFormat,
+      config: params.config,
+      trace,
+      extraColumns: {
+        ...commonProvenanceCols,
+        model_used: selectedModel,
+        prompt_tokens: totalPromptTokens,
+        completion_tokens: totalCompletionTokens,
+        total_tokens: totalTokensAll,
+        cached_tokens: totalCachedTokens,
+        reasoning_tokens: totalReasoningTokens,
+        actual_cost_usd: sawActualCost ? Number(totalCostUsd.toFixed(6)) : null,
+        latency_ms: Date.now() - startedMs,
+      },
+    });
+
+    // Exactly ONE bounded retry on confirmed reasoning-budget exhaustion (0 extra customer charge)
+    if (retryDecision.shouldRetry && retryDecision.retryMaxTokens) {
+      activeAttempt = await executeAttempt(
+        2,
+        retryDecision.retryMaxTokens,
+        retryDecision.reason
+      );
+      cleanedContent = cleanEditorialOutput(activeAttempt.completion.text);
+    }
+
+    const latencyMs = Date.now() - startedMs;
+    trace.stageReached = 'verification';
+
+    const shortOutputDiag = classifyShortOutputFailure({
+      visibleOutputChars: cleanedContent.length,
+      attempt: activeAttempt.attemptTrace,
+    });
+
+    const verification = shortOutputDiag
+      ? { passed: false, notes: [shortOutputDiag.message] }
+      : params.config.verification_mode === 'off'
         ? { passed: true, notes: ['Verification disabled in Admin config.'] }
         : verifySubjectInterpretationContent({
             contentMarkdown: cleanedContent,
@@ -1217,59 +2049,73 @@ async function runInterpretationGenerationJob(params: {
             chartFacts: params.chartFacts ?? null,
           });
 
-    const usage = completion.usage;
-    const provenanceModifiers = buildInterpretationProvenanceModifiers({
-      masterPrompt,
-      generalCartridge,
-      natalModifier,
-      temporalModifier,
-      includeTemporal: shouldLoadTemporal,
-    });
+    const aggregateTelemetryCols: Record<string, unknown> = {
+      ...commonProvenanceCols,
+      model_used: selectedModel,
+      prompt_tokens: totalPromptTokens,
+      completion_tokens: totalCompletionTokens,
+      total_tokens: totalTokensAll,
+      cached_tokens: totalCachedTokens,
+      reasoning_tokens: totalReasoningTokens,
+      actual_cost_usd: sawActualCost ? Number(totalCostUsd.toFixed(6)) : null,
+      latency_ms: latencyMs,
+    };
 
-    const editorialHash = sha256Hex(
-      `${params.outputFormat}|${params.config.target_length_guidance}|${combinedEditorial}`
-    );
+    trace.verification = {
+      mode: params.config.verification_mode,
+      status: verification.passed
+        ? params.config.verification_mode === 'off'
+          ? 'skipped'
+          : 'passed'
+        : 'failed',
+      notes: verification.notes,
+      cleanedOutputChars: cleanedContent.length,
+      cleanedOutputMarkdown: cleanedContent
+        ? capTraceText(
+            cleanedContent,
+            TRACE_CAP_OUTPUT,
+            'verification.cleanedOutputMarkdown',
+            'Bounded cleaned output snapshot for Admin Inspector.',
+            truncatedFields
+          )
+        : null,
+    };
 
     if (!verification.passed) {
-      // Persist cost telemetry BEFORE refunding atomically so cost data is never lost
-      const { error: telemetryErr } = await supabaseAdmin
-        .from('subject_interpretations')
-        .update({
-          model_used: selectedModel,
-          reasoning_effort: params.config.reasoning_effort,
-          master_prompt_slug: masterPrompt.slug,
-          master_prompt_version: masterPrompt.version ? String(masterPrompt.version) : null,
-          master_prompt_hash: masterPrompt.contentHash,
-          modifier_versions_json: provenanceModifiers,
-          editorial_instructions_hash: editorialHash,
-          prompt_tokens: completion.tokensIn || usage?.promptTokens || 0,
-          completion_tokens: completion.tokensOut || usage?.completionTokens || 0,
-          total_tokens: usage?.totalTokens || (completion.tokensIn || 0) + (completion.tokensOut || 0),
-          cached_tokens: completion.cachedTokens || usage?.cachedTokens || 0,
-          reasoning_tokens: completion.reasoningTokens || usage?.reasoningTokens || 0,
-          actual_cost_usd:
-            typeof usage?.actualCostUsd === 'number' && Number.isFinite(usage.actualCostUsd)
-              ? usage.actualCostUsd
-              : null,
-          latency_ms: latencyMs,
+      const failCode = shortOutputDiag?.code || 'VERIFICATION_FAILED';
+      const failReason = verification.notes.join(' ').slice(0, 350);
+      trace.stageReached = 'failed';
+      trace.traceCompleteness = 'complete';
+      trace.failure = {
+        errorCode: failCode,
+        errorMessageSafe: failReason,
+        stage: 'verification',
+        at: new Date().toISOString(),
+      };
+
+      // Persist full cost + Inspector trace BEFORE refunding atomically
+      const savedPreRefund = await persistInspectorTraceProgressively({
+        interpretationId: params.interpretationId,
+        leaseToken: params.leaseToken,
+        outputFormat: params.outputFormat,
+        config: params.config,
+        trace,
+        extraColumns: {
+          ...aggregateTelemetryCols,
           verification_status: 'failed',
           verification_notes_json: verification.notes,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', params.interpretationId)
-        .eq('lease_token', params.leaseToken);
-
-      if (telemetryErr) {
-        logger.warn('[subjectInterpretations] Failed to persist pre-refund telemetry', {
+        },
+      });
+      if (!savedPreRefund) {
+        logger.warn('[subjectInterpretations] Failed or lost lease while persisting pre-refund trace', {
           interpretationId: params.interpretationId,
-          error: telemetryErr.message,
         });
       }
 
       const { error: refundErr } = await supabaseAdmin.rpc('refund_subject_interpretation_atomic', {
         p_interpretation_id: params.interpretationId,
-        p_reason: verification.notes.join(' ').slice(0, 350),
-        p_error_code: 'VERIFICATION_FAILED',
+        p_reason: failReason,
+        p_error_code: failCode,
         p_expected_lease_token: params.leaseToken,
         p_expected_attempt_count: params.attemptCount,
       });
@@ -1283,50 +2129,27 @@ async function runInterpretationGenerationJob(params: {
     }
 
     const nowIso = new Date().toISOString();
+    trace.stageReached = 'completed';
+    trace.traceCompleteness = 'complete';
+    trace.failure = null;
+    trace.updatedAt = nowIso;
+
+    const effectivePayload = buildEffectivePromptConfigPayload({
+      outputFormat: params.outputFormat,
+      config: params.config,
+      promptChars: built.totalChars,
+      promptApproxTokens: built.totalApproxTokens,
+      temporalWindow: trace.subject.temporalWindow,
+      trace,
+    });
+
     const { data: readyRow, error: readyErr } = await supabaseAdmin
       .from('subject_interpretations')
       .update({
         status: 'ready',
         content_markdown: cleanedContent,
-        model_used: selectedModel,
-        reasoning_effort: params.config.reasoning_effort,
-        master_prompt_slug: masterPrompt.slug,
-        master_prompt_version: masterPrompt.version ? String(masterPrompt.version) : null,
-        master_prompt_hash: masterPrompt.contentHash,
-        modifier_versions_json: provenanceModifiers,
-        editorial_instructions_hash: editorialHash,
-        effective_prompt_config_json: {
-          outputFormat: params.outputFormat,
-          temperature: params.config.temperature,
-          maxTokens: params.config.max_tokens,
-          reasoningEffort: params.config.reasoning_effort,
-          verificationMode: params.config.verification_mode,
-          promptChars: built.totalChars,
-          promptApproxTokens: built.totalApproxTokens,
-          ...(params.scope === 'dasha' && params.dashaIdentity
-            ? {
-                temporalWindow: {
-                  level: params.dashaIdentity.level,
-                  start: params.dashaIdentity.temporalStart,
-                  endExcl: params.dashaIdentity.temporalEndExcl,
-                  intervalKey: params.dashaIdentity.temporalIntervalKey,
-                  dashaYearDays: params.dashaYearDays,
-                  snapshotDateUsed: params.targetDateIso,
-                  hasTemporalSnapshot,
-                },
-              }
-            : {}),
-        },
-        prompt_tokens: completion.tokensIn || usage?.promptTokens || 0,
-        completion_tokens: completion.tokensOut || usage?.completionTokens || 0,
-        total_tokens: usage?.totalTokens || (completion.tokensIn || 0) + (completion.tokensOut || 0),
-        cached_tokens: completion.cachedTokens || usage?.cachedTokens || 0,
-        reasoning_tokens: completion.reasoningTokens || usage?.reasoningTokens || 0,
-        actual_cost_usd:
-          typeof usage?.actualCostUsd === 'number' && Number.isFinite(usage.actualCostUsd)
-            ? usage.actualCostUsd
-            : null,
-        latency_ms: latencyMs,
+        ...aggregateTelemetryCols,
+        effective_prompt_config_json: effectivePayload,
         verification_status: params.config.verification_mode === 'off' ? 'skipped' : 'passed',
         verification_notes_json: verification.notes,
         lease_owner: null,
@@ -1355,19 +2178,45 @@ async function runInterpretationGenerationJob(params: {
       });
     }
   } catch (err) {
-    const safeMsg =
-      err instanceof Error ? err.message.slice(0, 300) : 'Interpretation generation failed.';
+    const safeMsg = redactSecretsWithoutTruncation(
+      err instanceof Error ? err.message : 'Interpretation generation failed.'
+    ).slice(0, 300);
+    const prevStage = trace.stageReached;
+    trace.stageReached = 'failed';
+    if (trace.assembledPrompt.systemPrompt || trace.attempts.length > 0) {
+      trace.traceCompleteness = 'partial';
+    }
+    trace.failure = {
+      errorCode: activeErrorCode,
+      errorMessageSafe: safeMsg,
+      stage: prevStage,
+      at: new Date().toISOString(),
+    };
+    await persistInspectorTraceProgressively({
+      interpretationId: params.interpretationId,
+      leaseToken: params.leaseToken,
+      outputFormat: params.outputFormat,
+      config: params.config,
+      trace,
+    });
     logger.error('[subjectInterpretations] Generation failed; issuing atomic refund', {
       interpretationId: params.interpretationId,
+      errorCode: activeErrorCode,
       error: safeMsg,
     });
-    await supabaseAdmin.rpc('refund_subject_interpretation_atomic', {
+    const { error: refundErr } = await supabaseAdmin.rpc('refund_subject_interpretation_atomic', {
       p_interpretation_id: params.interpretationId,
       p_reason: safeMsg,
-      p_error_code: 'GENERATION_ERROR',
+      p_error_code: activeErrorCode,
       p_expected_lease_token: params.leaseToken,
       p_expected_attempt_count: params.attemptCount,
     });
+    if (refundErr) {
+      logger.error('[subjectInterpretations] Atomic error refund RPC failed', {
+        interpretationId: params.interpretationId,
+        error: refundErr.message,
+      });
+    }
   }
 }
 
@@ -1963,3 +2812,305 @@ export async function getSubjectInterpretationTelemetrySummary() {
     byScope,
   };
 }
+
+const ADMIN_RUN_LIST_COLUMNS = [
+  'id',
+  'profile_id',
+  'canonical_subject_key',
+  'scope',
+  'temporal_interval_key',
+  'subject_label',
+  'status',
+  'revision',
+  'attempt_count',
+  'credits_charged',
+  'is_admin_test_run',
+  'original_language',
+  'output_format',
+  'model_used',
+  'reasoning_effort',
+  'master_prompt_slug',
+  'prompt_tokens',
+  'completion_tokens',
+  'total_tokens',
+  'cached_tokens',
+  'reasoning_tokens',
+  'actual_cost_usd',
+  'latency_ms',
+  'verification_status',
+  'error_code',
+  'error_message_safe',
+  'refunded_at',
+  'created_at',
+  'updated_at',
+  'completed_at',
+  'trace_meta:effective_prompt_config_json->traceMeta',
+].join(', ');
+
+const ADMIN_INSPECTOR_COLUMNS = [
+  'id',
+  'user_id',
+  'profile_id',
+  'chart_version',
+  'tradition',
+  'conventions_hash',
+  'canonical_subject_key',
+  'scope',
+  'temporal_interval_key',
+  'subject_label',
+  'subject_summary',
+  'status',
+  'revision',
+  'attempt_count',
+  'credits_charged',
+  'charge_tx_id',
+  'debit_reference_id',
+  'refund_tx_id',
+  'refund_reference_id',
+  'refunded_at',
+  'is_admin_test_run',
+  'recovery_hold',
+  'error_code',
+  'error_message_safe',
+  'temporal_start',
+  'temporal_end_excl',
+  'life_context_hash',
+  'life_context_captured_at',
+  'original_language',
+  'output_format',
+  'model_used',
+  'reasoning_effort',
+  'master_prompt_slug',
+  'master_prompt_version',
+  'master_prompt_hash',
+  'modifier_versions_json',
+  'editorial_instructions_hash',
+  'effective_prompt_config_json',
+  'prompt_tokens',
+  'completion_tokens',
+  'total_tokens',
+  'cached_tokens',
+  'reasoning_tokens',
+  'actual_cost_usd',
+  'latency_ms',
+  'verification_status',
+  'verification_notes_json',
+  'content_markdown',
+  'created_at',
+  'updated_at',
+  'completed_at',
+].join(', ');
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Paginated list of recent "What it means" runs for Admin Inspector triage.
+ * Uses narrow column projection + JSON path `traceMeta` so heavy prompt/CI/output
+ * blobs are NEVER fetched on list calls.
+ */
+export async function listSubjectInterpretationRunsForAdmin(params?: {
+  status?: string | null;
+  scope?: string | null;
+  adminOnly?: boolean | null;
+  limit?: number;
+  offset?: number;
+}): Promise<{
+  runs: AdminSubjectInterpretationRunSummary[];
+  limit: number;
+  offset: number;
+}> {
+  const supabaseAdmin = getSupabaseAdmin();
+  const limit = Math.max(1, Math.min(100, Math.round(params?.limit ?? 30)));
+  const offset = Math.max(0, Math.round(params?.offset ?? 0));
+  if (!supabaseAdmin) return { runs: [], limit, offset };
+
+  let query = supabaseAdmin
+    .from('subject_interpretations')
+    .select(ADMIN_RUN_LIST_COLUMNS)
+    .order('created_at', { ascending: false })
+    .range(offset, offset + limit - 1);
+
+  const statusFilter = String(params?.status || '').trim().toLowerCase();
+  if (
+    statusFilter === 'queued' ||
+    statusFilter === 'generating' ||
+    statusFilter === 'ready' ||
+    statusFilter === 'failed' ||
+    statusFilter === 'refunded'
+  ) {
+    query = query.eq('status', statusFilter);
+  }
+
+  const scopeFilter = String(params?.scope || '').trim().toLowerCase();
+  if (scopeFilter === 'natal' || scopeFilter === 'dasha' || scopeFilter === 'transit') {
+    query = query.eq('scope', scopeFilter);
+  }
+
+  if (params?.adminOnly === true) {
+    query = query.eq('is_admin_test_run', true);
+  }
+
+  const { data, error } = await query;
+  if (error) {
+    logger.error('[subjectInterpretations] Failed to list runs for Admin Inspector', {
+      error: error.message,
+    });
+    throw new SubjectInterpretationHttpError(
+      500,
+      'Failed to load What it means runs.',
+      'ADMIN_RUNS_QUERY_FAILED'
+    );
+  }
+
+  const runs: AdminSubjectInterpretationRunSummary[] = (data || []).map((raw) => {
+    const r = raw as unknown as Record<string, unknown>;
+    const meta =
+      r.trace_meta && typeof r.trace_meta === 'object' && !Array.isArray(r.trace_meta)
+        ? (r.trace_meta as Record<string, unknown>)
+        : null;
+    const completeness =
+      meta?.traceCompleteness === 'complete' ||
+      meta?.traceCompleteness === 'partial' ||
+      meta?.traceCompleteness === 'minimal'
+        ? meta.traceCompleteness
+        : null;
+    return {
+      id: String(r.id),
+      profile_id: String(r.profile_id),
+      canonical_subject_key: String(r.canonical_subject_key),
+      scope: r.scope as SubjectInterpretationScope,
+      temporal_interval_key: String(r.temporal_interval_key),
+      subject_label: typeof r.subject_label === 'string' ? r.subject_label : null,
+      status: r.status as SubjectInterpretationStatus,
+      revision: Number(r.revision || 1),
+      attempt_count: Number(r.attempt_count || 0),
+      credits_charged: Number(r.credits_charged || 0),
+      is_admin_test_run: Boolean(r.is_admin_test_run),
+      original_language: String(r.original_language || 'English'),
+      output_format:
+        r.output_format === 'structured_dossier' ? 'structured_dossier' : 'narrative',
+      model_used: typeof r.model_used === 'string' ? r.model_used : null,
+      reasoning_effort: typeof r.reasoning_effort === 'string' ? r.reasoning_effort : null,
+      master_prompt_slug:
+        typeof r.master_prompt_slug === 'string' ? r.master_prompt_slug : null,
+      prompt_tokens: Number(r.prompt_tokens || 0),
+      completion_tokens: Number(r.completion_tokens || 0),
+      total_tokens: Number(r.total_tokens || 0),
+      cached_tokens: Number(r.cached_tokens || 0),
+      reasoning_tokens: Number(r.reasoning_tokens || 0),
+      actual_cost_usd:
+        r.actual_cost_usd !== null && r.actual_cost_usd !== undefined
+          ? Number(r.actual_cost_usd)
+          : null,
+      latency_ms:
+        r.latency_ms !== null && r.latency_ms !== undefined ? Number(r.latency_ms) : null,
+      verification_status: (r.verification_status as AdminSubjectInterpretationRunSummary['verification_status']) || 'pending',
+      error_code: typeof r.error_code === 'string' ? r.error_code : null,
+      error_message_safe:
+        typeof r.error_message_safe === 'string' ? r.error_message_safe : null,
+      refunded_at: typeof r.refunded_at === 'string' ? r.refunded_at : null,
+      created_at: String(r.created_at),
+      updated_at: String(r.updated_at),
+      completed_at: typeof r.completed_at === 'string' ? r.completed_at : null,
+      trace_completeness: completeness,
+      stage_reached: typeof meta?.stageReached === 'string' ? meta.stageReached : null,
+      finish_reason: typeof meta?.finishReason === 'string' ? meta.finishReason : null,
+      retry_triggered: Boolean(meta?.retryTriggered),
+      attempt_summary_count:
+        typeof meta?.attemptCountLogged === 'number' ? meta.attemptCountLogged : 0,
+    };
+  });
+
+  return { runs, limit, offset };
+}
+
+/**
+ * Full-depth Admin Inspector loader for any "What it means" run (ready, failed,
+ * refunded, or in-flight). Always strips operational secrets; supports privacy-safe
+ * export scrubbing reusing Instant Clarity's sanitizer.
+ */
+export async function getSubjectInterpretationInspectorForAdmin(params: {
+  interpretationId: string;
+  privacySafe?: boolean;
+}) {
+  const id = String(params.interpretationId || '').trim();
+  if (!UUID_RE.test(id)) {
+    throw new SubjectInterpretationHttpError(400, 'Invalid interpretation ID.', 'INVALID_ID');
+  }
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    throw new SubjectInterpretationHttpError(503, 'Database unavailable.', 'DB_UNAVAILABLE');
+  }
+
+  const [{ data: row, error }, { data: trRows }] = await Promise.all([
+    supabaseAdmin
+      .from('subject_interpretations')
+      .select(ADMIN_INSPECTOR_COLUMNS)
+      .eq('id', id)
+      .maybeSingle(),
+    supabaseAdmin
+      .from('subject_interpretation_translations')
+      .select(
+        'language_slug, status, dir, model_used, prompt_tokens, completion_tokens, total_tokens, cached_tokens, reasoning_tokens, actual_cost_usd, latency_ms, error_message_safe, updated_at'
+      )
+      .eq('interpretation_id', id)
+      .order('updated_at', { ascending: false })
+      .limit(50),
+  ]);
+
+  if (error) {
+    throw new SubjectInterpretationHttpError(
+      500,
+      'Failed to load interpretation Inspector record.',
+      'ADMIN_INSPECTOR_QUERY_FAILED'
+    );
+  }
+  if (!row) {
+    throw new SubjectInterpretationHttpError(404, 'Interpretation run not found.', 'NOT_FOUND');
+  }
+
+  const rec = row as unknown as Record<string, unknown>;
+  const effCfg =
+    rec.effective_prompt_config_json &&
+    typeof rec.effective_prompt_config_json === 'object' &&
+    !Array.isArray(rec.effective_prompt_config_json)
+      ? (rec.effective_prompt_config_json as Record<string, unknown>)
+      : {};
+  const rawTrace =
+    effCfg.inspectorTrace &&
+    typeof effCfg.inspectorTrace === 'object' &&
+    !Array.isArray(effCfg.inspectorTrace)
+      ? (effCfg.inspectorTrace as SubjectInterpretationInspectorTrace)
+      : null;
+
+  const basePayload = {
+    run: {
+      ...rec,
+      // Avoid duplicating nested full trace twice in the HTTP response
+      effective_prompt_config_json: {
+        ...effCfg,
+        inspectorTrace: undefined,
+      },
+    },
+    trace: rawTrace,
+    traceAvailable: Boolean(rawTrace),
+    retention: {
+      days:
+        typeof effCfg.retentionDays === 'number'
+          ? effCfg.retentionDays
+          : rawTrace?.retentionDays ?? DEFAULT_SUBJECT_INTERPRETATION_TRACE_RETENTION_DAYS,
+      expiresAt:
+        typeof effCfg.retentionExpiresAt === 'string'
+          ? effCfg.retentionExpiresAt
+          : rawTrace?.retentionExpiresAt ?? null,
+    },
+    translations: trRows || [],
+    exportMode: params.privacySafe ? 'privacy_safe' : 'admin_full',
+  };
+
+  if (params.privacySafe) {
+    return sanitizeReportOrderTracePrivacySafe(basePayload, null);
+  }
+  return scrubReportOrderTraceSecrets(basePayload);
+}
+

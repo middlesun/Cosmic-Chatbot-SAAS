@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   BookOpen,
   CheckCircle2,
+  Eye,
   Lock,
   RefreshCw,
   Save,
@@ -10,9 +11,11 @@ import {
 } from 'lucide-react';
 import CustomSelect, { type CustomSelectOption } from '../app/CustomSelect';
 import type { ModelChoiceOption, SystemPromptRecord } from './PromptLibraryManager';
+import WhatItMeansInspectorView from './WhatItMeansInspectorView';
 import {
   DEFAULT_SUBJECT_INTERPRETATION_CONFIG,
   validateSubjectInterpretationCommercialGuard,
+  type AdminSubjectInterpretationRunSummary,
   type SubjectInterpretationAdminConfig,
   type SubjectInterpretationFormat,
   type SubjectInterpretationScope,
@@ -114,6 +117,15 @@ export const AdminWhatItMeansManager: React.FC<AdminWhatItMeansManagerProps> = (
     temporalModifierSlug: 'aci_temporal',
   });
   const [telemetry, setTelemetry] = useState<TelemetrySummary | null>(null);
+  const [runs, setRuns] = useState<AdminSubjectInterpretationRunSummary[]>([]);
+  const [runsLoading, setRunsLoading] = useState(false);
+  const [runStatusFilter, setRunStatusFilter] = useState<string>('all');
+  const [runScopeFilter, setRunScopeFilter] = useState<string>('all');
+  const [selectedInspectId, setSelectedInspectId] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const raw = new URLSearchParams(window.location.search).get('inspect');
+    return raw && /^[0-9a-f-]{36}$/i.test(raw.trim()) ? raw.trim() : null;
+  });
   const [activeScopeTab, setActiveScopeTab] = useState<SubjectInterpretationScope>('natal');
 
   const [loading, setLoading] = useState(true);
@@ -170,6 +182,38 @@ export const AdminWhatItMeansManager: React.FC<AdminWhatItMeansManagerProps> = (
     void loadAll();
   }, [loadAll]);
 
+  const loadRuns = useCallback(
+    async (statusFilter = runStatusFilter, scopeFilter = runScopeFilter) => {
+      setRunsLoading(true);
+      try {
+        const token = await getAccessToken();
+        if (!token) return;
+        const qs = new URLSearchParams({ limit: '30' });
+        if (statusFilter !== 'all') qs.set('status', statusFilter);
+        if (scopeFilter !== 'all') qs.set('scope', scopeFilter);
+        const res = await fetch(`/api/admin/subject-interpretations/runs?${qs.toString()}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          runs?: AdminSubjectInterpretationRunSummary[];
+        };
+        if (res.ok && Array.isArray(data.runs)) {
+          setRuns(data.runs);
+        }
+      } catch {
+        // Non-blocking runs refresh error
+      } finally {
+        setRunsLoading(false);
+      }
+    },
+    [getAccessToken, runStatusFilter, runScopeFilter]
+  );
+
+  useEffect(() => {
+    void loadRuns(runStatusFilter, runScopeFilter);
+  }, [loadRuns, runStatusFilter, runScopeFilter]);
+
   const refreshTelemetryOnly = useCallback(async () => {
     setRefreshingTelemetry(true);
     setErrorMsg(null);
@@ -189,12 +233,13 @@ export const AdminWhatItMeansManager: React.FC<AdminWhatItMeansManagerProps> = (
       } else {
         setErrorMsg(data.error || 'Unable to refresh telemetry.');
       }
+      await loadRuns(runStatusFilter, runScopeFilter);
     } catch {
       setErrorMsg('Network error while refreshing telemetry.');
     } finally {
       setRefreshingTelemetry(false);
     }
-  }, [getAccessToken]);
+  }, [getAccessToken, loadRuns, runStatusFilter, runScopeFilter]);
 
   const modifierOptions = useMemo<CustomSelectOption[]>(() => {
     const relevant = prompts
@@ -481,8 +526,13 @@ export const AdminWhatItMeansManager: React.FC<AdminWhatItMeansManagerProps> = (
               ariaLabel="Pinned Birth Chart Modifier"
             />
             <p className="text-[11px] text-[#6E665B]">
-              Explicitly pinned for every What it means reading rather than relying on JEV to guess from short subject keys.
+              Explicitly required (fail-closed) for every What it means reading rather than relying on JEV to guess from short subject keys.
             </p>
+            {!config.natal_modifier_slug.trim() && (
+              <p className="text-[11px] font-semibold text-[#844539]">
+                Required: select and save an active Birth Chart Modifier before running generations.
+              </p>
+            )}
           </div>
 
           <div className="space-y-1.5 min-w-0">
@@ -865,6 +915,173 @@ export const AdminWhatItMeansManager: React.FC<AdminWhatItMeansManagerProps> = (
           Internal evaluation checklist: run 15–20+ admin test readings across simple placements, complex Yogas, D1→D9 shifts, empty vs. rich life context, Narrative vs. Structured Dossier, and English + Hindi/Bengali translations before setting commercial credit pricing or enabling public access.
         </p>
       </section>
+
+      {/* 6. Recent Runs & Full-Depth Inspector */}
+      <section className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <Eye className="h-4 w-4 text-[#7A634C]" aria-hidden="true" />
+              <h3 className="font-cc-display text-xl font-semibold text-[#3D3830]">
+                6. Recent Runs &amp; Inspector
+              </h3>
+            </div>
+            <p className="text-xs text-[#5C5449]">
+              Inspect exact assembled prompts, supplied CI/TI snapshots, attempt telemetry, raw model output, and failure causes — including failed and refunded runs.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="w-36">
+              <CustomSelect
+                value={runStatusFilter}
+                onChange={setRunStatusFilter}
+                options={[
+                  { value: 'all', label: 'All statuses' },
+                  { value: 'failed', label: 'Failed' },
+                  { value: 'refunded', label: 'Refunded' },
+                  { value: 'ready', label: 'Ready' },
+                  { value: 'generating', label: 'Generating' },
+                ]}
+                ariaLabel="Filter runs by status"
+              />
+            </div>
+            <div className="w-32">
+              <CustomSelect
+                value={runScopeFilter}
+                onChange={setRunScopeFilter}
+                options={[
+                  { value: 'all', label: 'All scopes' },
+                  { value: 'natal', label: 'Natal' },
+                  { value: 'dasha', label: 'Dasha' },
+                  { value: 'transit', label: 'Transit' },
+                ]}
+                ariaLabel="Filter runs by scope"
+              />
+            </div>
+            <button
+              type="button"
+              disabled={runsLoading}
+              onClick={() => void loadRuns(runStatusFilter, runScopeFilter)}
+              className="min-h-[40px] inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FAF7F2] px-3.5 py-1.5 text-xs font-semibold text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${runsLoading ? 'animate-spin' : ''}`} />
+              <span>Refresh Runs</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-[#3D3830]/12 overflow-x-auto">
+          <table className="w-full min-w-[720px] text-left border-collapse text-xs">
+            <thead className="bg-[#F1ECE3] text-[11px] font-semibold uppercase tracking-[0.08em] text-[#5C5449]">
+              <tr>
+                <th className="py-2.5 px-4">Subject</th>
+                <th className="py-2.5 px-3">Scope</th>
+                <th className="py-2.5 px-3">Status</th>
+                <th className="py-2.5 px-3">Model / Finish</th>
+                <th className="py-2.5 px-3 text-right">Tokens</th>
+                <th className="py-2.5 px-3 text-right">Cost</th>
+                <th className="py-2.5 px-3">When</th>
+                <th className="py-2.5 px-4 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#3D3830]/10 bg-[#FDFBF7]">
+              {runs.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="py-8 px-4 text-center text-[#6E665B]">
+                    {runsLoading ? 'Loading recent runs…' : 'No runs match the current filter.'}
+                  </td>
+                </tr>
+              ) : (
+                runs.map((r) => {
+                  const statusColor =
+                    r.status === 'ready'
+                      ? 'bg-[#E8EFE3] text-[#28513B] border-[#35674C]/30'
+                      : r.status === 'failed' || r.status === 'refunded'
+                        ? 'bg-[#F8EAE6] text-[#844539] border-[#A45E50]/35'
+                        : 'bg-[#F5EBD6] text-[#6B501E] border-[#B8965A]/45';
+                  return (
+                    <tr key={r.id} className="hover:bg-[#FAF7F2]/80">
+                      <td className="py-2.5 px-4 max-w-[240px]">
+                        <p className="font-semibold text-[#3D3830] truncate">
+                          {r.subject_label || r.canonical_subject_key}
+                        </p>
+                        <p className="font-mono text-[11px] text-[#6E665B] truncate">
+                          {r.error_code ? `${r.error_code} · ` : ''}
+                          {r.canonical_subject_key}
+                        </p>
+                      </td>
+                      <td className="py-2.5 px-3 capitalize text-[#3D3830]">{r.scope}</td>
+                      <td className="py-2.5 px-3">
+                        <span
+                          className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold ${statusColor}`}
+                        >
+                          {r.status}
+                        </span>
+                        {r.retry_triggered && (
+                          <span className="ml-1 font-mono text-[10px] text-[#6B501E]">
+                            (2 att.)
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-3 font-mono text-[11px] text-[#5C5449]">
+                        <div className="truncate max-w-[160px]">{r.model_used || '—'}</div>
+                        <div>
+                          {r.finish_reason ? `finish: ${r.finish_reason}` : r.stage_reached || '—'}
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#3D3830]">
+                        {r.total_tokens || 0}
+                        {r.reasoning_tokens > 0 && (
+                          <div className="text-[10px] text-[#6E665B]">
+                            r:{r.reasoning_tokens}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#3D3830]">
+                        {formatUsd(r.actual_cost_usd)}
+                      </td>
+                      <td className="py-2.5 px-3 text-[11px] text-[#5C5449] whitespace-nowrap">
+                        {new Date(r.created_at).toLocaleString(undefined, {
+                          month: 'short',
+                          day: 'numeric',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </td>
+                      <td className="py-2.5 px-4 text-right">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedInspectId(r.id)}
+                          className="min-h-[34px] inline-flex items-center gap-1 rounded-lg border border-[#3D3830]/18 bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-semibold text-[#3D3830] hover:bg-[#EFE7DA] transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          <Eye className="h-3 w-3" aria-hidden="true" />
+                          <span>Inspect</span>
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {selectedInspectId && (
+        <WhatItMeansInspectorView
+          interpretationId={selectedInspectId}
+          getAccessToken={getAccessToken}
+          onClose={() => {
+            setSelectedInspectId(null);
+            if (typeof window !== 'undefined' && window.location.search.includes('inspect=')) {
+              const url = new URL(window.location.href);
+              url.searchParams.delete('inspect');
+              window.history.replaceState({}, '', url.toString());
+            }
+          }}
+        />
+      )}
     </div>
   );
 };

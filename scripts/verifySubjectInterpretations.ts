@@ -441,7 +441,8 @@ async function main() {
     const svc = fs.readFileSync('server/services/subjectInterpretations.ts', 'utf8');
     assert.ok(!svc.includes('chart_data_json'), 'Must not query nonexistent profiles.chart_data_json');
     assert.ok(svc.includes('analytical_updated_at, chart_json'));
-    assert.ok(svc.includes('const { error: telemetryErr } = await supabaseAdmin'));
+    assert.ok(svc.includes('const savedPreRefund = await persistInspectorTraceProgressively('));
+    assert.ok(svc.includes(".eq('lease_token', params.leaseToken)"));
     assert.ok(svc.includes('const { data: readyRow, error: readyErr } = await supabaseAdmin'));
     assert.ok(svc.includes('const { error: trSaveErr } = await supabaseAdmin'));
     assert.ok(svc.includes('const { error: trFailErr } = await supabaseAdmin'));

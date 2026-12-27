@@ -16,8 +16,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   DEFAULT_SUBJECT_INTERPRETATION_CONFIG,
+  MIN_VALID_INTERPRETATION_CHARS,
   NATAL_TEMPORAL_INTERVAL_SENTINEL,
+  SUBJECT_INTERPRETATION_RETRY_MAX_TOKENS_CEILING,
   buildDashaPeriodSubjectIdentity,
+  evaluateReasoningExhaustionRetry,
+  normalizeSubjectInterpretationReasoning,
   resolveInterpretationLanguage,
   validateCanonicalSubjectIdentity,
   validateSubjectInterpretationCommercialGuard,
@@ -25,6 +29,7 @@ import {
 import {
   computeConventionsHash,
   computeLifeContextHash,
+  validateRequiredPromptLayers,
   verifySubjectInterpretationContent,
 } from '../server/services/subjectInterpretations';
 import { INTERNAL_UNITS_PER_USD } from '../lib/currency';
@@ -109,10 +114,12 @@ check('1. financial atomicity: single-tx debit, deadlock-safe locks, fencing, ex
   assert.ok(refundBody.includes("'already_refunded'"));
   assert.ok(refundBody.includes("'recovery_hold_active'"));
 
-  // Telemetry persisted before refund RPC on verification failure
-  const verifFailIdx = serviceSrc.indexOf("verification_status: 'failed'");
-  const verifRefundIdx = serviceSrc.indexOf("p_error_code: 'VERIFICATION_FAILED'");
-  assert.ok(verifFailIdx > 0 && verifRefundIdx > verifFailIdx);
+  // Telemetry & Inspector trace persisted before refund RPC on verification failure
+  const failCodeIdx = serviceSrc.indexOf("const failCode = shortOutputDiag?.code || 'VERIFICATION_FAILED';");
+  const savedPreRefundIdx = serviceSrc.indexOf('const savedPreRefund = await persistInspectorTraceProgressively(', failCodeIdx);
+  const verifFailIdx = serviceSrc.indexOf("verification_status: 'failed'", savedPreRefundIdx);
+  const verifRefundIdx = serviceSrc.indexOf('p_error_code: failCode', verifFailIdx);
+  assert.ok(failCodeIdx > 0 && savedPreRefundIdx > failCodeIdx && verifFailIdx > savedPreRefundIdx && verifRefundIdx > verifFailIdx);
 
   // Stale lease recovery helper exported cleanly
   assert.ok(serviceSrc.includes('export async function recoverStaleSubjectInterpretations'));
@@ -367,5 +374,214 @@ check('8. performance & hygiene: zero select(*), zero node:* in lib/, mobile gua
   assert.equal(/<select\b|type="date"|#000000/.test(adminMgrSrc), false);
 });
 
+// 9. Phase 7 — Fail-closed doctrine gate, reasoning mapping, bounded retry, Inspector & 3 surfaces
+check('9. fail-closed gate, reasoning mapping, bounded retry, full-depth Inspector & 3 surfaces', () => {
+  // Reasoning effort mapping avoids invalid casts into openrouter.ts
+  const noneCfg = normalizeSubjectInterpretationReasoning('none');
+  assert.equal(noneCfg.disableReasoning, true);
+  assert.equal(noneCfg.reasoningEffort, undefined);
+
+  const minCfg = normalizeSubjectInterpretationReasoning('minimal');
+  assert.equal(minCfg.disableReasoning, false);
+  assert.equal(minCfg.reasoningEffort, 'low');
+  assert.ok(minCfg.mappingNote && minCfg.mappingNote.includes('minimal'));
+
+  const medCfg = normalizeSubjectInterpretationReasoning('medium');
+  assert.equal(medCfg.disableReasoning, false);
+  assert.equal(medCfg.reasoningEffort, 'medium');
+
+  // Bounded retry fires ONCE only for confirmed reasoning-budget exhaustion
+  const retryYes = evaluateReasoningExhaustionRetry({
+    attemptNumber: 1,
+    finishReason: 'length',
+    visibleOutputChars: 0,
+    reasoningTokens: 1400,
+    reasoningChars: 3500,
+    maxTokensSent: 1400,
+  });
+  assert.equal(retryYes.shouldRetry, true);
+  assert.ok(
+    retryYes.retryMaxTokens !== null &&
+      retryYes.retryMaxTokens > 1400 &&
+      retryYes.retryMaxTokens <= SUBJECT_INTERPRETATION_RETRY_MAX_TOKENS_CEILING
+  );
+
+  const retryNoAttempt2 = evaluateReasoningExhaustionRetry({
+    attemptNumber: 2,
+    finishReason: 'length',
+    visibleOutputChars: 0,
+    reasoningTokens: 2800,
+    reasoningChars: 6000,
+    maxTokensSent: 2800,
+  });
+  assert.equal(retryNoAttempt2.shouldRetry, false);
+
+  const retryNoCeiling = evaluateReasoningExhaustionRetry({
+    attemptNumber: 1,
+    finishReason: 'length',
+    visibleOutputChars: 0,
+    reasoningTokens: 4096,
+    reasoningChars: 8000,
+    maxTokensSent: 4096,
+  });
+  assert.equal(retryNoCeiling.shouldRetry, false);
+
+  const retryNoNonReasoning = evaluateReasoningExhaustionRetry({
+    attemptNumber: 1,
+    finishReason: 'stop',
+    visibleOutputChars: 40,
+    reasoningTokens: 0,
+    reasoningChars: 0,
+    maxTokensSent: 1400,
+  });
+  assert.equal(retryNoNonReasoning.shouldRetry, false);
+
+  // Validation threshold (< 80 chars) remains intact
+  assert.equal(MIN_VALID_INTERPRETATION_CHARS, 80);
+  assert.equal(
+    verifySubjectInterpretationContent({
+      contentMarkdown: 'Short text under eighty chars.',
+      scope: 'natal',
+      canonicalSubjectKey: 'fact:planet:moon',
+    }).passed,
+    false
+  );
+
+  // Fail-closed layer validation
+  const okLayer = (role: 'master_prompt' | 'general_cartridge' | 'natal_modifier' | 'temporal_modifier', slug: string) => ({
+    role,
+    label: role,
+    slug,
+    status: 'found' as const,
+    version: '1',
+    contentHash: 'abc',
+    source: 'db',
+    charCount: 100,
+    approxTokens: 25,
+    errorMessage: null,
+    bodyText: 'x'.repeat(100),
+  });
+  const missingLayer = (role: 'master_prompt' | 'general_cartridge' | 'natal_modifier' | 'temporal_modifier', status: 'not_configured' | 'inactive' | 'missing') => ({
+    role,
+    label: role,
+    slug: status === 'not_configured' ? null : 'bad_slug',
+    status,
+    version: null,
+    contentHash: null,
+    source: status,
+    charCount: 0,
+    approxTokens: 0,
+    errorMessage: null,
+    bodyText: null,
+  });
+
+  assert.equal(
+    validateRequiredPromptLayers({
+      masterPrompt: okLayer('master_prompt', 'aci_master'),
+      generalCartridge: okLayer('general_cartridge', 'aci_general'),
+      natalModifier: okLayer('natal_modifier', 'vedic_natal'),
+      temporalModifier: { ...missingLayer('temporal_modifier', 'missing'), status: 'not_applicable' },
+      requireTemporal: false,
+      hasNatalMarkdown: true,
+      hasTemporalMarkdown: false,
+    }).ok,
+    true
+  );
+
+  // Fails closed if Birth Chart Modifier is not configured
+  assert.equal(
+    validateRequiredPromptLayers({
+      masterPrompt: okLayer('master_prompt', 'aci_master'),
+      generalCartridge: okLayer('general_cartridge', 'aci_general'),
+      natalModifier: missingLayer('natal_modifier', 'not_configured'),
+      temporalModifier: { ...missingLayer('temporal_modifier', 'missing'), status: 'not_applicable' },
+      requireTemporal: false,
+      hasNatalMarkdown: true,
+      hasTemporalMarkdown: false,
+    }).errorCode,
+    'MISSING_NATAL_MODIFIER'
+  );
+
+  // Fails closed if Master Prompt is inactive
+  assert.equal(
+    validateRequiredPromptLayers({
+      masterPrompt: missingLayer('master_prompt', 'inactive'),
+      generalCartridge: okLayer('general_cartridge', 'aci_general'),
+      natalModifier: okLayer('natal_modifier', 'vedic_natal'),
+      temporalModifier: { ...missingLayer('temporal_modifier', 'missing'), status: 'not_applicable' },
+      requireTemporal: false,
+      hasNatalMarkdown: true,
+      hasTemporalMarkdown: false,
+    }).errorCode,
+    'MISSING_MASTER_PROMPT'
+  );
+
+  // Fails closed for temporal scope without Temporal Modifier or Temporal CI
+  assert.equal(
+    validateRequiredPromptLayers({
+      masterPrompt: okLayer('master_prompt', 'aci_master'),
+      generalCartridge: okLayer('general_cartridge', 'aci_general'),
+      natalModifier: okLayer('natal_modifier', 'vedic_natal'),
+      temporalModifier: missingLayer('temporal_modifier', 'missing'),
+      requireTemporal: true,
+      hasNatalMarkdown: true,
+      hasTemporalMarkdown: true,
+    }).errorCode,
+    'MISSING_TEMPORAL_MODIFIER'
+  );
+  assert.equal(
+    validateRequiredPromptLayers({
+      masterPrompt: okLayer('master_prompt', 'aci_master'),
+      generalCartridge: okLayer('general_cartridge', 'aci_general'),
+      natalModifier: okLayer('natal_modifier', 'vedic_natal'),
+      temporalModifier: okLayer('temporal_modifier', 'aci_temporal'),
+      requireTemporal: true,
+      hasNatalMarkdown: true,
+      hasTemporalMarkdown: false,
+    }).errorCode,
+    'MISSING_TEMPORAL_EVIDENCE'
+  );
+
+  // Progressive lease-fenced trace persistence + full-depth Inspector + secret scrubbing
+  assert.ok(serviceSrc.includes('persistInspectorTraceProgressively'));
+  assert.ok(serviceSrc.includes("trace.stageReached = 'prompt_assembled'"));
+  assert.ok(serviceSrc.includes('scrubReportOrderTraceSecrets'));
+  assert.ok(serviceSrc.includes('sanitizeReportOrderTracePrivacySafe'));
+  assert.ok(adminRoutesSrc.includes("'/subject-interpretations/runs'"));
+  assert.ok(adminRoutesSrc.includes("'/subject-interpretations/runs/:id/inspector'"));
+
+  // User-facing DETAIL_COLUMNS / STATUS_COLUMNS never expose raw prompts or Inspector trace
+  const statusColsMatch = serviceSrc.match(/const STATUS_COLUMNS = \[[\s\S]*?\];/);
+  const detailColsMatch = serviceSrc.match(/const DETAIL_COLUMNS = \[[\s\S]*?\];/);
+  assert.ok(statusColsMatch && !statusColsMatch[0].includes('effective_prompt_config_json'));
+  assert.ok(detailColsMatch && !detailColsMatch[0].includes('effective_prompt_config_json'));
+
+  // Admin Inspector UI hygiene & admin-only shortcut
+  const inspectorSrc = fs.readFileSync(
+    path.resolve('components/admin/WhatItMeansInspectorView.tsx'),
+    'utf8'
+  );
+  assert.equal(/<select\b|type="date"|#000000/.test(inspectorSrc), false);
+  assert.ok(inspectorSrc.includes('Exact Assembled System Prompt'));
+  assert.ok(inspectorSrc.includes('Supplied Natal Micro CI Markdown'));
+  assert.ok(inspectorSrc.includes('Raw Model Output'));
+  assert.ok(inspectorSrc.includes('Download Privacy-Safe JSON'));
+  assert.ok(blockSrc.includes('Boolean(appUser?.is_admin) && record?.id'));
+
+  // All 3 approved product surfaces remain wired
+  for (const rel of [
+    'components/app/ChartInsightsPage.tsx',
+    'components/app/DiscoverVideosPage.tsx',
+    'components/app/dasha/CompactDashaPreviewDrawers.tsx',
+  ]) {
+    const content = fs.readFileSync(path.resolve(rel), 'utf8');
+    assert.ok(
+      content.includes('useSubjectInterpretationsBatch'),
+      `${rel} must wire useSubjectInterpretationsBatch`
+    );
+  }
+});
+
 console.log(`\n[verifyWhatItMeansReadiness] ALL ${passed} CHECKS PASSED (VERIFIED_OFFLINE).`);
 console.log('NOTE: Live Supabase SQL races, live OpenRouter unit economics, and 375px real-browser checks remain UNVERIFIED_LIVE (no live credentials in sandbox).');
+

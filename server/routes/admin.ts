@@ -13415,4 +13415,66 @@ router.get('/subject-interpretations/telemetry', async (_req: AuthenticatedReque
   }
 });
 
+router.get('/subject-interpretations/runs', async (req: AuthenticatedRequest, res) => {
+  try {
+    const {
+      SubjectInterpretationHttpError,
+      listSubjectInterpretationRunsForAdmin,
+    } = await import('../services/subjectInterpretations');
+    const status = typeof req.query.status === 'string' ? req.query.status : null;
+    const scope = typeof req.query.scope === 'string' ? req.query.scope : null;
+    const adminOnly = req.query.adminOnly === 'true' || req.query.adminOnly === '1';
+    const limit = Number(req.query.limit || 30);
+    const offset = Number(req.query.offset || 0);
+    try {
+      const out = await listSubjectInterpretationRunsForAdmin({
+        status,
+        scope,
+        adminOnly: adminOnly ? true : null,
+        limit: Number.isFinite(limit) ? limit : 30,
+        offset: Number.isFinite(offset) ? offset : 0,
+      });
+      res.json({ ok: true, ...out });
+    } catch (innerErr) {
+      if (innerErr instanceof SubjectInterpretationHttpError) {
+        res.status(innerErr.status).json({ error: innerErr.message, code: innerErr.code });
+        return;
+      }
+      throw innerErr;
+    }
+  } catch (err) {
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Failed to load What it means runs.',
+    });
+  }
+});
+
+router.get('/subject-interpretations/runs/:id/inspector', async (req: AuthenticatedRequest, res) => {
+  try {
+    const {
+      SubjectInterpretationHttpError,
+      getSubjectInterpretationInspectorForAdmin,
+    } = await import('../services/subjectInterpretations');
+    const privacySafe = req.query.privacySafe === 'true' || req.query.privacySafe === '1';
+    try {
+      const out = await getSubjectInterpretationInspectorForAdmin({
+        interpretationId: req.params.id,
+        privacySafe,
+      });
+      res.json({ ok: true, ...out });
+    } catch (innerErr) {
+      if (innerErr instanceof SubjectInterpretationHttpError) {
+        res.status(innerErr.status).json({ error: innerErr.message, code: innerErr.code });
+        return;
+      }
+      throw innerErr;
+    }
+  } catch (err) {
+    res.status(500).json({
+      error:
+        err instanceof Error ? err.message : 'Failed to load What it means Inspector payload.',
+    });
+  }
+});
+
 export default router;

@@ -718,4 +718,360 @@ export function buildDashaPeriodStackIdentities(stack: {
   return { md, ad, pd, all };
 }
 
+// ---------------------------------------------------------------------------
+// Reasoning Budget Normalization & Inspector Trace Schema (Phase 7)
+// ---------------------------------------------------------------------------
 
+/** Matches Instant Clarity's default diagnostic retention convention (90 days). */
+export const DEFAULT_SUBJECT_INTERPRETATION_TRACE_RETENTION_DAYS = 90;
+
+/** Hard completion ceiling for the single bounded retry on reasoning-budget exhaustion. */
+export const SUBJECT_INTERPRETATION_RETRY_MAX_TOKENS_CEILING = 4096;
+
+export const MIN_VALID_INTERPRETATION_CHARS = 80;
+
+export type NormalizedInterpretationReasoning = {
+  requested: SubjectInterpretationAdminConfig['reasoning_effort'];
+  disableReasoning: boolean;
+  reasoningEffort: 'low' | 'medium' | 'high' | undefined;
+  sentLabel: string;
+  mappingNote: string | null;
+};
+
+/**
+ * Pure helper mapping Admin's 5-option `reasoning_effort` selector to `openrouter.ts`'s
+ * `{ disableReasoning, reasoningEffort }` contract without invalid enum casts.
+ */
+export function normalizeSubjectInterpretationReasoning(
+  requested: SubjectInterpretationAdminConfig['reasoning_effort'] | string | null | undefined
+): NormalizedInterpretationReasoning {
+  const norm = String(requested || 'medium').trim().toLowerCase();
+  if (norm === 'none') {
+    return {
+      requested: 'none',
+      disableReasoning: true,
+      reasoningEffort: undefined,
+      sentLabel: 'none (disableReasoning: true)',
+      mappingNote: null,
+    };
+  }
+  if (norm === 'minimal') {
+    return {
+      requested: 'minimal',
+      disableReasoning: false,
+      reasoningEffort: 'low',
+      sentLabel: 'low (mapped from minimal)',
+      mappingNote:
+        'OpenRouter helper supports low/medium/high/auto; mapped Admin "minimal" to "low".',
+    };
+  }
+  if (norm === 'low' || norm === 'high') {
+    return {
+      requested: norm,
+      disableReasoning: false,
+      reasoningEffort: norm,
+      sentLabel: norm,
+      mappingNote: null,
+    };
+  }
+  return {
+    requested: 'medium',
+    disableReasoning: false,
+    reasoningEffort: 'medium',
+    sentLabel: 'medium',
+    mappingNote: null,
+  };
+}
+
+export interface ReasoningRetryDecision {
+  shouldRetry: boolean;
+  reason: string;
+  retryMaxTokens: number | null;
+  tokenCeiling: number;
+  confirmedReasoningExhaustion: boolean;
+}
+
+/**
+ * Pure helper deciding whether to trigger the single bounded retry for confirmed
+ * reasoning-budget exhaustion (zero additional customer charge, hard ceiling).
+ */
+export function evaluateReasoningExhaustionRetry(params: {
+  attemptNumber: number;
+  finishReason: string | null | undefined;
+  visibleOutputChars: number;
+  reasoningTokens: number | null | undefined;
+  reasoningChars: number | null | undefined;
+  maxTokensSent: number;
+  ceiling?: number;
+}): ReasoningRetryDecision {
+  const ceiling = Math.max(
+    256,
+    Math.min(
+      SUBJECT_INTERPRETATION_RETRY_MAX_TOKENS_CEILING,
+      Math.round(params.ceiling ?? SUBJECT_INTERPRETATION_RETRY_MAX_TOKENS_CEILING)
+    )
+  );
+  const finish = String(params.finishReason || '').trim().toLowerCase();
+  const hasReasoningActivity =
+    (typeof params.reasoningTokens === 'number' && params.reasoningTokens > 0) ||
+    (typeof params.reasoningChars === 'number' && params.reasoningChars > 0);
+  const confirmed =
+    finish === 'length' &&
+    params.visibleOutputChars < MIN_VALID_INTERPRETATION_CHARS &&
+    hasReasoningActivity;
+
+  if (params.attemptNumber >= 2) {
+    return {
+      shouldRetry: false,
+      reason: 'Bounded retry limit (1 retry) already used.',
+      retryMaxTokens: null,
+      tokenCeiling: ceiling,
+      confirmedReasoningExhaustion: confirmed,
+    };
+  }
+
+  if (!confirmed) {
+    return {
+      shouldRetry: false,
+      reason:
+        finish === 'length' && params.visibleOutputChars < MIN_VALID_INTERPRETATION_CHARS
+          ? 'Truncated at length without confirmed reasoning-token activity.'
+          : 'Not a reasoning-budget exhaustion failure.',
+      retryMaxTokens: null,
+      tokenCeiling: ceiling,
+      confirmedReasoningExhaustion: false,
+    };
+  }
+
+  const nextBudget = Math.min(
+    ceiling,
+    Math.max(params.maxTokensSent * 2, params.maxTokensSent + 1200, 2600)
+  );
+  if (nextBudget <= params.maxTokensSent) {
+    return {
+      shouldRetry: false,
+      reason: `Attempt 1 already reached the retry token ceiling (${ceiling} max_tokens).`,
+      retryMaxTokens: null,
+      tokenCeiling: ceiling,
+      confirmedReasoningExhaustion: true,
+    };
+  }
+
+  return {
+    shouldRetry: true,
+    reason: `Confirmed reasoning-budget exhaustion on attempt 1 (finish_reason=length, visible=${params.visibleOutputChars} chars, reasoning=${params.reasoningTokens ?? 0} tok / ${params.reasoningChars ?? 0} chars). Retrying once with max_tokens=${nextBudget} (ceiling=${ceiling}).`,
+    retryMaxTokens: nextBudget,
+    tokenCeiling: ceiling,
+    confirmedReasoningExhaustion: true,
+  };
+}
+
+export type SubjectInterpretationPromptLoadStatus =
+  | 'found'
+  | 'missing'
+  | 'inactive'
+  | 'error'
+  | 'not_configured'
+  | 'not_applicable';
+
+export interface SubjectInterpretationPromptLayerTrace {
+  role: 'master_prompt' | 'general_cartridge' | 'natal_modifier' | 'temporal_modifier';
+  label: string;
+  slug: string | null;
+  status: SubjectInterpretationPromptLoadStatus;
+  version: string | number | null;
+  contentHash: string | null;
+  source: string;
+  charCount: number;
+  approxTokens: number;
+  errorMessage: string | null;
+  bodyText: string | null;
+}
+
+export interface SubjectInterpretationAttemptTrace {
+  attemptNumber: number;
+  triggerReason: string;
+  model: string;
+  requestedReasoningEffort: string;
+  disableReasoningSent: boolean;
+  reasoningEffortSent: string | null;
+  reasoningMappingNote: string | null;
+  reasoningPayloadRequested: Record<string, unknown> | null;
+  reasoningFallbackApplied: boolean;
+  reasoningFallbackReason: string | null;
+  temperatureSent: number;
+  maxTokensSent: number;
+  finishReason: string | null;
+  nativeFinishReason: string | null;
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  cachedTokens: number;
+  reasoningTokens: number | null;
+  reasoningChars: number;
+  visibleOutputChars: number;
+  rawOutputText: string | null;
+  actualCostUsd: number | null;
+  latencyMs: number;
+  upstreamRequestId: string | null;
+  httpStatus: number | null;
+  errorCode: string | null;
+  errorMessage: string | null;
+  startedAt: string;
+  completedAt: string;
+}
+
+export interface SubjectInterpretationTruncatedField {
+  field: string;
+  originalChars: number;
+  storedChars: number;
+  reason: string;
+}
+
+export interface SubjectInterpretationInspectorTrace {
+  schemaVersion: 'wim_trace_v1';
+  traceCompleteness: 'complete' | 'partial' | 'minimal';
+  stageReached:
+    | 'lease_acquired'
+    | 'prompts_loaded'
+    | 'ci_loaded'
+    | 'prompt_assembled'
+    | 'model_attempt_1'
+    | 'model_attempt_2'
+    | 'verification'
+    | 'completed'
+    | 'failed';
+  retentionDays: number;
+  retentionExpiresAt: string;
+  subject: {
+    canonicalSubjectKey: string;
+    scope: SubjectInterpretationScope;
+    temporalIntervalKey: string;
+    subjectLabel: string | null;
+    subjectSummary: string | null;
+    targetDateIso: string;
+    originalLanguage: string;
+    outputFormat: SubjectInterpretationFormat;
+    dashaYearDays: string | null;
+    temporalWindow: {
+      level: string;
+      start: string;
+      endExcl: string;
+      intervalKey: string;
+      dashaYearDays: string;
+      snapshotDateUsed: string;
+      hasTemporalSnapshot: boolean;
+    } | null;
+  };
+  prompts: {
+    masterPrompt: SubjectInterpretationPromptLayerTrace;
+    generalCartridge: SubjectInterpretationPromptLayerTrace;
+    natalModifier: SubjectInterpretationPromptLayerTrace;
+    temporalModifier: SubjectInterpretationPromptLayerTrace;
+  };
+  evidence: {
+    natalStatus: 'loaded' | 'missing' | 'not_loaded';
+    natalBundleVersion: string | null;
+    natalBundleHash: string | null;
+    natalChars: number;
+    natalApproxTokens: number;
+    natalMarkdown: string | null;
+    temporalStatus: 'loaded' | 'missing' | 'not_applicable' | 'not_loaded';
+    temporalTargetDate: string | null;
+    temporalChars: number;
+    temporalApproxTokens: number;
+    temporalMarkdown: string | null;
+  };
+  assembledPrompt: {
+    systemPrompt: string | null;
+    userPrompt: string | null;
+    editorialInstructions: string | null;
+    targetLengthGuidance: string | null;
+    totalChars: number;
+    totalApproxTokens: number;
+    promptBudgetWarning: boolean;
+    components: Array<{
+      order: number;
+      source: string;
+      key: string;
+      label: string;
+      slug: string | null;
+      versionOrHash: string | null;
+      role: string;
+      charCount: number;
+      approxTokens: number;
+      truncated: boolean;
+    }>;
+    inspectorSections: Array<{
+      key: string;
+      label: string;
+      source: string;
+      charCount: number;
+      estimatedTokens: number;
+    }>;
+    duplicateWarnings: string[];
+    compatibilityWarnings: string[];
+    disabledOrBypassedModules: string[];
+  };
+  attempts: SubjectInterpretationAttemptTrace[];
+  retryPolicy: {
+    triggered: boolean;
+    reason: string | null;
+    initialMaxTokens: number;
+    retryMaxTokens: number | null;
+    tokenCeiling: number;
+  };
+  verification: {
+    mode: SubjectInterpretationVerificationMode;
+    status: 'pending' | 'passed' | 'failed' | 'skipped';
+    notes: string[];
+    cleanedOutputChars: number;
+    cleanedOutputMarkdown: string | null;
+  };
+  failure: {
+    errorCode: string | null;
+    errorMessageSafe: string | null;
+    stage: string;
+    at: string;
+  } | null;
+  truncatedFields: SubjectInterpretationTruncatedField[];
+  updatedAt: string;
+}
+
+export interface AdminSubjectInterpretationRunSummary {
+  id: string;
+  profile_id: string;
+  canonical_subject_key: string;
+  scope: SubjectInterpretationScope;
+  temporal_interval_key: string;
+  subject_label: string | null;
+  status: SubjectInterpretationStatus;
+  revision: number;
+  attempt_count: number;
+  credits_charged: number;
+  is_admin_test_run: boolean;
+  original_language: string;
+  output_format: SubjectInterpretationFormat;
+  model_used: string | null;
+  reasoning_effort: string | null;
+  master_prompt_slug: string | null;
+  prompt_tokens: number;
+  completion_tokens: number;
+  total_tokens: number;
+  cached_tokens: number;
+  reasoning_tokens: number;
+  actual_cost_usd: number | null;
+  latency_ms: number | null;
+  verification_status: 'pending' | 'passed' | 'failed' | 'skipped';
+  error_code: string | null;
+  error_message_safe: string | null;
+  refunded_at: string | null;
+  created_at: string;
+  updated_at: string;
+  completed_at: string | null;
+  trace_completeness: 'complete' | 'partial' | 'minimal' | null;
+  stage_reached: string | null;
+  finish_reason: string | null;
+  retry_triggered: boolean;
+  attempt_summary_count: number;
+}
