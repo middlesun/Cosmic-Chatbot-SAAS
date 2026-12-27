@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {
+  Activity,
   ArrowLeft,
   ArrowRight,
   Bookmark,
@@ -16,12 +17,14 @@ import {
   RotateCcw,
   Sparkles,
   UserPlus,
+  X,
 } from 'lucide-react';
 import { useAuth } from './AuthContext';
 import { useOptionalActiveProfile } from './ActiveProfileContext';
 import AstrologyModeToggle from './AstrologyModeToggle';
 import CustomSelect from './CustomSelect';
 import CustomDatePicker from './CustomDatePicker';
+import { AppIntelligenceInspector } from './AppIntelligenceInspector';
 import { SurfaceCard } from './ui/primitives';
 import {
   CLIENT_BREAKDOWN_DOMAINS,
@@ -108,7 +111,7 @@ const MiniAppRunner: React.FC = () => {
   const { appSlug } = useParams<{ appSlug: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { isPreviewMode, getAccessToken, astrologyMode, setAstrologyMode } = useAuth();
+  const { appUser, isPreviewMode, getAccessToken, astrologyMode, setAstrologyMode } = useAuth();
   const activeProfileCtx = useOptionalActiveProfile();
   const hasSharedProfilesCtx = Boolean(activeProfileCtx);
 
@@ -171,6 +174,7 @@ const MiniAppRunner: React.FC = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [result, setResult] = useState<MiniAppRunResponse | null>(null);
+  const [showInspector, setShowInspector] = useState(false);
   const [copied, setCopied] = useState(false);
   const [pastReadings, setPastReadings] = useState<MiniAppPastReading[]>([]);
   const [isLoadingReadings, setIsLoadingReadings] = useState(false);
@@ -1905,8 +1909,50 @@ const MiniAppRunner: React.FC = () => {
                       </>
                     )}
                   </button>
+                  {appUser?.is_admin && result.inspectorTrace && (
+                    <button
+                      type="button"
+                      onClick={() => setShowInspector(true)}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[#7E6549]/35 bg-[#F8F3EB] px-3 py-1.5 text-xs font-medium text-[#5A4632] hover:bg-[#EFE7DA] transition-colors cursor-pointer"
+                    >
+                      <Activity className="h-3.5 w-3.5" />
+                      <span>Inspect</span>
+                    </button>
+                  )}
                 </div>
               </div>
+
+              {showInspector && appUser?.is_admin && result.inspectorTrace && (
+                <div
+                  className="fixed inset-0 z-50 flex items-center justify-center bg-[#2F2821]/45 p-4 backdrop-blur-[2px]"
+                  onClick={() => setShowInspector(false)}
+                >
+                  <div
+                    className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl border border-[#E5DCCB] bg-[#FAF7F2] p-5 shadow-2xl"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className="mb-4 flex items-center justify-between gap-3 border-b border-[#E5DCCB] pb-3">
+                      <div>
+                        <h3 className="text-base font-semibold text-[#2F2821]">
+                          App Intelligence Inspector
+                        </h3>
+                        <p className="text-xs text-[#7B6E60]">
+                          Admin-only runtime provenance (zero raw prompt bodies)
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowInspector(false)}
+                        aria-label="Close inspector"
+                        className="rounded-lg border border-[#E5DCCB] bg-white p-1.5 text-[#5A4D41] hover:bg-[#F3EEE5]"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+                    <AppIntelligenceInspector trace={result.inspectorTrace} />
+                  </div>
+                </div>
+              )}
 
               {saveNoteError && (
                 <div className="rounded-2xl bg-[#7A3E36]/8 border border-[#7A3E36]/20 px-4 py-2.5 text-xs text-[#7A3E36]">

@@ -15,6 +15,7 @@ import {
   type SubjectInterpretationFormat,
   type SubjectInterpretationVerificationMode,
 } from '../../lib/subjectInterpretationKey';
+import { normalizeAppIntelligenceConfig } from '../../lib/appIntelligenceTypes';
 import { getSupabaseAdmin } from '../lib/supabaseAdmin';
 import {
   ALL_GUIDE_CATALOG_META,
@@ -444,6 +445,7 @@ export interface MiniAppOverrideConfig {
   featured_on_home?: boolean;
   model_id?: string | null;
   icon_url?: string | null;
+  intelligence?: Partial<import('../../lib/appIntelligenceTypes').AppIntelligenceConfig>;
 }
 
 export interface MiniAppsGovernanceConfig {
@@ -3332,6 +3334,10 @@ export async function getMiniAppsConfig(): Promise<MiniAppsGovernanceConfig> {
           ? val.icon_url.trim()
           : val.icon_url === null
           ? null
+          : undefined,
+      intelligence:
+        val.intelligence && typeof val.intelligence === 'object' && !Array.isArray(val.intelligence)
+          ? normalizeAppIntelligenceConfig(val.intelligence, slug)
           : undefined,
     };
   }

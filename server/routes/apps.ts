@@ -24,10 +24,20 @@ import {
   PLANET_STRENGTH_PLANETS,
   buildFallbackMarkdownForApp,
   buildMiniAppPrompt,
+  buildMiniAppTaskBundle,
   buildPlanetQuizGenerationPrompt,
   buildStructuredHeaderForApp,
   computeAppCacheKey,
 } from '../services/miniAppsCatalog';
+import {
+  computeAppIntelligenceCacheTag,
+  normalizeAppIntelligenceConfig,
+  type AppExperienceInspectorTrace,
+} from '../../lib/appIntelligenceTypes';
+import {
+  recordAppInspectorTrace,
+  runVedicExperience,
+} from '../services/vedicExperienceGateway';
 import {
   getDynamicAppBySlug,
   getDynamicMiniAppsPublicCatalog,
@@ -1039,11 +1049,12 @@ router.post('/:slug/run', requireAuth, async (req: AuthenticatedRequest, res) =>
     analytical_updated_at?: string | null;
     chart_json?: CompiledChartData | null;
     chart_text_context?: string | null;
+    life_context_json?: Record<string, unknown> | null;
   }
 
   let profile: FullProfileRow | null = null;
   const selectWithV5 =
-    'id, name, short_name, is_default, birth_date, birth_time, birth_city, birth_country, current_city, current_country, gender, is_activated, updated_at, analytical_updated_at, chart_json, chart_text_context';
+    'id, name, short_name, is_default, birth_date, birth_time, birth_city, birth_country, current_city, current_country, gender, is_activated, updated_at, analytical_updated_at, chart_json, chart_text_context, life_context_json';
   const selectBase =
     'id, name, birth_date, birth_time, birth_city, birth_country, gender, is_activated, updated_at, chart_json, chart_text_context';
 
@@ -1183,13 +1194,99 @@ router.post('/:slug/run', requireAuth, async (req: AuthenticatedRequest, res) =>
     return;
   }
 
-  // Compute cache key for cacheable apps (mode-scoped!)
+  const isAdminViewer = req.appUser.is_admin === true;
+  const appIntelCfg = normalizeAppIntelligenceConfig(appOverride?.intelligence, slug);
+  const useVedicGateway =
+    astrologyMode === 'vedic' && appIntelCfg.execution_mode !== 'legacy';
+  const intelCacheTag = computeAppIntelligenceCacheTag(appIntelCfg, astrologyMode);
+
+  const makeCacheHitTrace = (cachedAtIso: string): AppExperienceInspectorTrace => ({
+    traceId: `app_cache_${slug.slice(0, 14)}_${Date.now().toString(36)}`,
+    createdAt: cachedAtIso,
+    experienceKind: 'mini_app',
+    appSlug: slug,
+    appTitle: appDef.title,
+    astrologyMode,
+    runner:
+      useVedicGateway
+        ? appIntelCfg.execution_mode === 'adaptive_ci'
+          ? 'vedic_experience_gateway_adaptive_ci'
+          : 'vedic_experience_gateway_direct_ci'
+        : 'legacy_mini_app',
+    executionMode: astrologyMode === 'vedic' ? appIntelCfg.execution_mode : 'legacy',
+    sharedBackboneUsed: useVedicGateway,
+    cacheHit: true,
+    profileAttached: Boolean(profile?.id),
+    partnerAttached: Boolean(typeof body.partnerProfileId === 'string' && body.partnerProfileId.trim()),
+    ciEvidence: {
+      requestedRepresentation: useVedicGateway ? appIntelCfg.representation : 'legacy_slice',
+      resolvedRepresentation: 'none',
+      natalLoaded: false,
+      natalChars: 0,
+      natalTruncated: false,
+      natalBundleVersion: null,
+      natalHash: null,
+      temporalRequested: useVedicGateway ? appIntelCfg.include_temporal_ci : false,
+      temporalLoaded: false,
+      temporalSource: null,
+      temporalChars: 0,
+      temporalTruncated: false,
+      targetDateIso: new Date().toISOString().slice(0, 10),
+      legacyFallbackUsed: false,
+      fallbackReason: null,
+    },
+    modifiers: [],
+    jevRouting: {
+      attempted: false,
+      source: 'disabled',
+      model: null,
+      intent: null,
+      selectedSlugs: [],
+      latencyMs: 0,
+      fallbackReason: null,
+    },
+    lifeContext: {
+      requested: useVedicGateway ? appIntelCfg.include_life_context : false,
+      injected: false,
+      charCount: 0,
+    },
+    modelConfig: {
+      modelId: appDef.modelId || appOverride?.model_id || miniAppsCfg.default_model_id || null,
+      temperature: useVedicGateway ? appIntelCfg.temperature : 0.45,
+      reasoningEffort: useVedicGateway ? appIntelCfg.reasoning_effort : 'none',
+      maxTokens: useVedicGateway ? appIntelCfg.max_tokens : 1600,
+    },
+    output: {
+      textChars: 0,
+      tokensIn: 0,
+      tokensOut: 0,
+      reasoningTokens: null,
+      finishReason: 'cache_hit',
+      latencyMs: 0,
+      estimatedCostUsd: 0,
+      totalSystemChars: 0,
+      totalSystemApproxTokens: 0,
+      leakGuardTriggered: false,
+      proseSanitized: false,
+      integrityCheckMode: useVedicGateway ? appIntelCfg.integrity_check : 'none',
+      integrityIssues: [],
+      fallbackBoilerplateUsed: false,
+    },
+    promptComponents: [],
+    warnings: ['Served from cache — click Force Refresh / Generate Fresh to run live and inspect full prompt assembly.'],
+    blocked: false,
+    blockedCode: null,
+    blockedReason: null,
+  });
+
+  // Compute cache key for cacheable apps (mode-scoped + intelligence-pipeline-scoped!)
   const isCacheable = appDef.cacheScope !== 'none';
-  const cacheKey = computeAppCacheKey(appDef, {
+  const baseCacheKey = computeAppCacheKey(appDef, {
     domainId: typeof inputs.domainId === 'string' ? inputs.domainId : undefined,
     topicId: typeof inputs.topicId === 'string' ? inputs.topicId : undefined,
     astrologyMode,
   });
+  const cacheKey = intelCacheTag ? `${baseCacheKey}__${intelCacheTag}` : baseCacheKey;
   const memKey = `${req.appUser.id}:${profile?.id || 'none'}:${slug}:${astrologyMode}:${cacheKey}`;
 
   if (isCacheable && !forceRefresh) {
@@ -1206,6 +1303,11 @@ router.post('/:slug/run', requireAuth, async (req: AuthenticatedRequest, res) =>
 
       const { data: cachedRow, error: cacheErr } = await query.maybeSingle();
       if (!cacheErr && cachedRow?.content_markdown) {
+        const hitTrace = isAdminViewer ? makeCacheHitTrace(String(cachedRow.updated_at)) : null;
+        if (hitTrace) {
+          hitTrace.output.textChars = String(cachedRow.content_markdown).length;
+          recordAppInspectorTrace(hitTrace);
+        }
         void logAppUsageSafe({
           userId: req.appUser.id,
           profileId: profile?.id || null,
@@ -1226,6 +1328,7 @@ router.post('/:slug/run', requireAuth, async (req: AuthenticatedRequest, res) =>
           profileUsed: profile
             ? { id: profile.id, name: profile.name, short_name: profile.short_name ?? null }
             : null,
+          ...(isAdminViewer && hitTrace ? { inspectorTrace: hitTrace } : {}),
         });
         return;
       }
@@ -1236,6 +1339,11 @@ router.post('/:slug/run', requireAuth, async (req: AuthenticatedRequest, res) =>
     // 2. Check in-memory cache fallback
     const memHit = memoryAppCache.get(memKey);
     if (memHit) {
+      const hitTrace = isAdminViewer ? makeCacheHitTrace(memHit.cachedAt) : null;
+      if (hitTrace) {
+        hitTrace.output.textChars = memHit.markdown.length;
+        recordAppInspectorTrace(hitTrace);
+      }
       void logAppUsageSafe({
         userId: req.appUser.id,
         profileId: profile?.id || null,
@@ -1256,6 +1364,7 @@ router.post('/:slug/run', requireAuth, async (req: AuthenticatedRequest, res) =>
         profileUsed: profile
           ? { id: profile.id, name: profile.name, short_name: profile.short_name ?? null }
           : null,
+        ...(isAdminViewer && hitTrace ? { inspectorTrace: hitTrace } : {}),
       });
       return;
     }
@@ -1357,100 +1466,273 @@ router.post('/:slug/run', requireAuth, async (req: AuthenticatedRequest, res) =>
       ? formatWesternTransitsSummary(westernTransitPlanets, profile?.chart_json || null)
       : formatTransitsSummary(transitPlanets, profile?.chart_json || null);
 
-  let vedicMicroMd: string | null = null;
-  let vedicTemporalMd: string | null = null;
-  // STRICT TRADITION ISOLATION: Load 044 Vedic Micro/Temporal artifacts ONLY in Vedic mode.
-  if (
-    astrologyMode === 'vedic' &&
-    profile?.id &&
-    (profile.analytical_updated_at || profile.updated_at)
-  ) {
-    const freshnessExpectation = {
-      profileUpdatedAt: profile.updated_at || null,
-      analyticalUpdatedAt: profile.analytical_updated_at || null,
-    };
-    try {
-      const [natalRes, temporalRes] = await Promise.all([
-        loadNatalMarkdownSelectively(
-          profile.id,
-          req.appUser.id,
-          freshnessExpectation,
-          'micro'
-        ),
-        needsTransits
-          ? loadTemporalMarkdownSelectively({
-              profileId: profile.id,
-              userId: req.appUser.id,
-              freshnessExpectation,
-              targetDateIso: transitDate || new Date().toISOString().slice(0, 10),
-              mode: 'micro',
-              profileLabel: profile.name,
-            })
-          : Promise.resolve(null),
-      ]);
-      if (natalRes?.markdown) {
-        vedicMicroMd = natalRes.markdown;
-      }
-      if (temporalRes?.markdown) {
-        vedicTemporalMd = temporalRes.markdown;
-      }
-    } catch {
-      // Fail soft to existing chart_json / chart_text_context when 044 artifacts are unavailable/pending.
-    }
-  }
-
-  const promptSpec = buildMiniAppPrompt({
-    slug,
-    astrologyMode,
-    profile,
-    partnerProfile,
-    transitSummary: transitSummary || null,
-    vedicMicroMd,
-    vedicTemporalMd,
-    inputs,
-    customPrompts: {
-      vedicPrompt: appDef.vedicPrompt,
-      westernPrompt: appDef.westernPrompt,
-      systemOverride: appDef.systemOverride,
-      rules: appDef.rules,
-      title: appDef.title,
-      description: appDef.description,
-    },
-  });
-
   let markdown = '';
   let tokensIn = 0;
   let tokensOut = 0;
   let modelUsed: string | null = null;
+  let inspectorTrace: AppExperienceInspectorTrace | null = null;
 
-  if (await isOpenRouterConfiguredAsync()) {
-    try {
-      const fallbackUtilityModel = await getUtilityModelAsync();
-      modelUsed =
-        appDef.modelId || appOverride?.model_id || miniAppsCfg.default_model_id || fallbackUtilityModel;
-      const completion = await createOpenRouterCompletion({
-        model: modelUsed,
-        system: promptSpec.system,
-        messages: [{ role: 'user', content: promptSpec.user }],
-        temperature: 0.45,
-        maxTokens: 1600,
-      });
-      markdown = completion.text.trim();
-      tokensIn = completion.tokensIn;
-      tokensOut = completion.tokensOut;
-    } catch {
-      markdown = '';
-    }
-  }
-
-  if (!markdown) {
-    markdown = buildFallbackMarkdownForApp({
+  if (useVedicGateway) {
+    // SHARED LAYER 01–04 VEDIC BACKBONE via Reusable Vedic Experience Gateway
+    const taskBundle = buildMiniAppTaskBundle({
       slug,
-      title: appDef.title,
-      profileName: profile?.name,
+      astrologyMode: 'vedic',
+      profile,
+      partnerProfile,
       inputs,
-      astrologyMode,
+      customPrompts: {
+        vedicPrompt: appDef.vedicPrompt,
+        westernPrompt: appDef.westernPrompt,
+        systemOverride: appDef.systemOverride,
+        rules: appDef.rules,
+        title: appDef.title,
+        description: appDef.description,
+      },
     });
+    const resolvedModelOverride =
+      appDef.modelId || appOverride?.model_id || miniAppsCfg.default_model_id || null;
+
+    const gatewayResult = await runVedicExperience({
+      experienceKind: 'mini_app',
+      appSlug: slug,
+      appTitle: appDef.title,
+      userId: req.appUser.id,
+      config: appIntelCfg,
+      profile,
+      partnerAttached: Boolean(partnerProfile?.id),
+      routingInquiryText: taskBundle.routingInquiryText,
+      taskMandateText: taskBundle.taskMandateText,
+      structuredSubjectText: taskBundle.structuredSubjectText,
+      targetDateIso: transitDate || new Date().toISOString().slice(0, 10),
+      suppliedDailyPlanets: transitPlanets.length > 0 ? transitPlanets : null,
+      gocharFeedText: transitSummary || null,
+      partnerSupplementText: taskBundle.partnerSupplementText,
+      modelIdOverride: resolvedModelOverride,
+    });
+    inspectorTrace = gatewayResult.trace;
+
+    if (gatewayResult.blocked) {
+      res.status(gatewayResult.blockedCode === 'CI_SNAPSHOT_PENDING' ? 503 : 500).json({
+        error: gatewayResult.blockedReason || 'Unable to generate reading right now.',
+        code: gatewayResult.blockedCode || 'GENERATION_FAILED',
+        ...(isAdminViewer ? { inspectorTrace } : {}),
+      });
+      return;
+    }
+
+    markdown = gatewayResult.text;
+    tokensIn = gatewayResult.tokensIn;
+    tokensOut = gatewayResult.tokensOut;
+    modelUsed = gatewayResult.modelUsed;
+  } else {
+    // UNTOUCHED LEGACY / WESTERN / NON-VEDIC PATH
+    const legacyStartMs = Date.now();
+    let vedicMicroMd: string | null = null;
+    let vedicTemporalMd: string | null = null;
+    let natalTruncated = false;
+    let temporalTruncated = false;
+    // STRICT TRADITION ISOLATION: Load 044 Vedic Micro/Temporal artifacts ONLY in Vedic mode.
+    if (
+      astrologyMode === 'vedic' &&
+      profile?.id &&
+      (profile.analytical_updated_at || profile.updated_at)
+    ) {
+      const freshnessExpectation = {
+        profileUpdatedAt: profile.updated_at || null,
+        analyticalUpdatedAt: profile.analytical_updated_at || null,
+      };
+      try {
+        const [natalRes, temporalRes] = await Promise.all([
+          loadNatalMarkdownSelectively(
+            profile.id,
+            req.appUser.id,
+            freshnessExpectation,
+            'micro'
+          ),
+          needsTransits
+            ? loadTemporalMarkdownSelectively({
+                profileId: profile.id,
+                userId: req.appUser.id,
+                freshnessExpectation,
+                targetDateIso: transitDate || new Date().toISOString().slice(0, 10),
+                mode: 'micro',
+                profileLabel: profile.name,
+              })
+            : Promise.resolve(null),
+        ]);
+        if (natalRes?.markdown) {
+          vedicMicroMd = natalRes.markdown;
+          natalTruncated = natalRes.markdown.trim().length > 6200;
+        }
+        if (temporalRes?.markdown) {
+          vedicTemporalMd = temporalRes.markdown;
+          temporalTruncated = temporalRes.markdown.trim().length > 4200;
+        }
+      } catch {
+        // Fail soft to existing chart_json / chart_text_context when 044 artifacts are unavailable/pending.
+      }
+    }
+
+    const promptSpec = buildMiniAppPrompt({
+      slug,
+      astrologyMode,
+      profile,
+      partnerProfile,
+      transitSummary: transitSummary || null,
+      vedicMicroMd,
+      vedicTemporalMd,
+      inputs,
+      customPrompts: {
+        vedicPrompt: appDef.vedicPrompt,
+        westernPrompt: appDef.westernPrompt,
+        systemOverride: appDef.systemOverride,
+        rules: appDef.rules,
+        title: appDef.title,
+        description: appDef.description,
+      },
+    });
+
+    let finishReason: string | null = null;
+    let reasoningTokens: number | null = null;
+    let fallbackUsed = false;
+    const legacyWarnings: string[] = [
+      astrologyMode === 'western'
+        ? 'Western mode uses the isolated Western Tropical pipeline (Vedic backbone never injected).'
+        : 'Legacy Mini-App pipeline active (no system_prompts modifiers, no JEV routing, no life_context_json, truncated CI slices).',
+    ];
+    if (natalTruncated) legacyWarnings.push('Natal slice truncated to 6,200 chars.');
+    if (temporalTruncated) legacyWarnings.push('Temporal slice truncated to 4,200 chars.');
+
+    if (await isOpenRouterConfiguredAsync()) {
+      try {
+        const fallbackUtilityModel = await getUtilityModelAsync();
+        modelUsed =
+          appDef.modelId || appOverride?.model_id || miniAppsCfg.default_model_id || fallbackUtilityModel;
+        const completion = await createOpenRouterCompletion({
+          model: modelUsed,
+          system: promptSpec.system,
+          messages: [{ role: 'user', content: promptSpec.user }],
+          temperature: 0.45,
+          maxTokens: 1600,
+        });
+        markdown = completion.text.trim();
+        tokensIn = completion.tokensIn;
+        tokensOut = completion.tokensOut;
+        finishReason = completion.finishReason ?? null;
+        reasoningTokens = completion.reasoningTokens ?? null;
+      } catch {
+        markdown = '';
+        legacyWarnings.push('OpenRouter call failed — returned legacy fallback boilerplate.');
+      }
+    }
+
+    if (!markdown) {
+      fallbackUsed = true;
+      markdown = buildFallbackMarkdownForApp({
+        slug,
+        title: appDef.title,
+        profileName: profile?.name,
+        inputs,
+        astrologyMode,
+      });
+    }
+
+    if (isAdminViewer) {
+      inspectorTrace = {
+        traceId: `app_leg_${slug.slice(0, 14)}_${Date.now().toString(36)}`,
+        createdAt: new Date().toISOString(),
+        experienceKind: 'mini_app',
+        appSlug: slug,
+        appTitle: appDef.title,
+        astrologyMode,
+        runner: 'legacy_mini_app',
+        executionMode: 'legacy',
+        sharedBackboneUsed: false,
+        cacheHit: false,
+        profileAttached: Boolean(profile?.id),
+        partnerAttached: Boolean(partnerProfile?.id),
+        ciEvidence: {
+          requestedRepresentation: 'legacy_slice',
+          resolvedRepresentation: vedicMicroMd ? 'micro' : 'legacy_slice',
+          natalLoaded: Boolean(vedicMicroMd || profile?.chart_text_context),
+          natalChars: vedicMicroMd
+            ? Math.min(vedicMicroMd.trim().length, 6200)
+            : Math.min(profile?.chart_text_context?.length || 0, 6200),
+          natalTruncated,
+          natalBundleVersion: null,
+          natalHash: null,
+          temporalRequested: needsTransits && astrologyMode === 'vedic',
+          temporalLoaded: Boolean(vedicTemporalMd),
+          temporalSource: vedicTemporalMd ? 'legacy_micro' : null,
+          temporalChars: vedicTemporalMd ? Math.min(vedicTemporalMd.trim().length, 4200) : 0,
+          temporalTruncated,
+          targetDateIso: transitDate || new Date().toISOString().slice(0, 10),
+          legacyFallbackUsed: astrologyMode === 'vedic' && !vedicMicroMd,
+          fallbackReason:
+            astrologyMode === 'vedic' && !vedicMicroMd
+              ? 'Used profile.chart_text_context slice (no 044 snapshot loaded)'
+              : null,
+        },
+        modifiers: [],
+        jevRouting: {
+          attempted: false,
+          source: 'disabled',
+          model: null,
+          intent: null,
+          selectedSlugs: [],
+          latencyMs: 0,
+          fallbackReason: null,
+        },
+        lifeContext: {
+          requested: false,
+          injected: false,
+          charCount: 0,
+        },
+        modelConfig: {
+          modelId: modelUsed,
+          temperature: 0.45,
+          reasoningEffort: 'none',
+          maxTokens: 1600,
+        },
+        output: {
+          textChars: markdown.length,
+          tokensIn,
+          tokensOut,
+          reasoningTokens,
+          finishReason,
+          latencyMs: Date.now() - legacyStartMs,
+          estimatedCostUsd: null,
+          totalSystemChars: promptSpec.system.length,
+          totalSystemApproxTokens: Math.ceil(promptSpec.system.length / 4),
+          leakGuardTriggered: false,
+          proseSanitized: false,
+          integrityCheckMode: 'none',
+          integrityIssues: [],
+          fallbackBoilerplateUsed: fallbackUsed,
+        },
+        promptComponents: [
+          {
+            key: 'legacy_system',
+            label: 'Legacy Mini-App System Guardrail',
+            source: 'legacy',
+            charCount: promptSpec.system.length,
+            estimatedTokens: Math.ceil(promptSpec.system.length / 4),
+          },
+          {
+            key: 'legacy_user',
+            label: 'Legacy User Payload (Chart Slice + Template)',
+            source: 'legacy',
+            charCount: promptSpec.user.length,
+            estimatedTokens: Math.ceil(promptSpec.user.length / 4),
+          },
+        ],
+        warnings: legacyWarnings,
+        blocked: false,
+        blockedCode: null,
+        blockedReason: null,
+      };
+      recordAppInspectorTrace(inspectorTrace);
+    }
   }
 
   const nowIso = new Date().toISOString();
@@ -1556,6 +1838,7 @@ router.post('/:slug/run', requireAuth, async (req: AuthenticatedRequest, res) =>
     profileUsed: profile
       ? { id: profile.id, name: profile.name, short_name: profile.short_name ?? null }
       : null,
+    ...(isAdminViewer && inspectorTrace ? { inspectorTrace } : {}),
   });
 });
 

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Activity,
   AlertTriangle,
   ArrowDown,
   ArrowUp,
@@ -23,6 +24,7 @@ import {
   X,
 } from 'lucide-react';
 import CustomSelect from '../app/CustomSelect';
+import { AppIntelligenceInspector } from '../app/AppIntelligenceInspector';
 import {
   MINI_APP_ICON_OPTIONS,
   renderMiniAppIcon,
@@ -32,6 +34,15 @@ import type {
   MiniAppRuleItem,
   MiniAppTemplate,
 } from '../app/miniAppsTypes';
+import {
+  normalizeAppIntelligenceConfig,
+  type AppCiRepresentation,
+  type AppExecutionMode,
+  type AppExperienceInspectorTrace,
+  type AppIntegrityCheckMode,
+  type AppIntelligenceConfig,
+  type AppReasoningEffort,
+} from '../../lib/appIntelligenceTypes';
 import type { ModelChoiceOption } from './PromptLibraryManager';
 
 interface MiniAppOverrideConfig {
@@ -39,6 +50,7 @@ interface MiniAppOverrideConfig {
   featured_on_home?: boolean;
   model_id?: string | null;
   icon_url?: string | null;
+  intelligence?: Partial<AppIntelligenceConfig>;
 }
 
 interface MiniAppsGovernanceConfig {
@@ -334,7 +346,7 @@ const AdminAppsAnalytics: React.FC<AdminAppsAnalyticsProps> = ({
   modelOptions,
   getAccessToken,
 }) => {
-  const [subTab, setSubTab] = useState<'manager' | 'categories' | 'analytics' | 'governance'>('manager');
+  const [subTab, setSubTab] = useState<'manager' | 'categories' | 'analytics' | 'governance' | 'inspector'>('manager');
   const [period, setPeriod] = useState<'7' | '30' | 'all'>('30');
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
@@ -355,8 +367,16 @@ const AdminAppsAnalytics: React.FC<AdminAppsAnalyticsProps> = ({
   const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
   const [isCreatingNew, setIsCreatingNew] = useState(false);
   const [slugTouched, setSlugTouched] = useState(false);
-  const [editorTab, setEditorTab] = useState<'general' | 'prompts'>('general');
+  const [editorTab, setEditorTab] = useState<'general' | 'prompts' | 'intelligence'>('general');
   const [editorDraft, setEditorDraft] = useState<AppEditorDraft | null>(null);
+  const [inspectorTraces, setInspectorTraces] = useState<AppExperienceInspectorTrace[]>([]);
+  const [inspectorFilterSlug, setInspectorFilterSlug] = useState<string>('');
+  const [selectedTraceId, setSelectedTraceId] = useState<string | null>(null);
+  const [loadingTraces, setLoadingTraces] = useState(false);
+  const [specialistSlugs, setSpecialistSlugs] = useState<
+    Array<{ slug: string; displayName: string; category: string; isActive: boolean }>
+  >([]);
+  const [savingIntel, setSavingIntel] = useState(false);
   const [activePromptField, setActivePromptField] = useState<
     'vedicPrompt' | 'westernPrompt' | 'chatSeedPrompt' | 'systemOverride'
   >('vedicPrompt');
@@ -936,6 +956,130 @@ const AdminAppsAnalytics: React.FC<AdminAppsAnalyticsProps> = ({
     }
   };
 
+  const loadInspectorTraces = useCallback(
+    async (slugOverride?: string) => {
+      setLoadingTraces(true);
+      try {
+        const token = await getAccessToken();
+        const slugParam = (slugOverride ?? inspectorFilterSlug).trim();
+        const qs = slugParam ? `?slug=${encodeURIComponent(slugParam)}` : '';
+        const res = await fetch(`/api/admin/apps/inspector-traces${qs}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok) return;
+        const json = (await res.json()) as { traces?: AppExperienceInspectorTrace[] };
+        const list = Array.isArray(json.traces) ? json.traces : [];
+        setInspectorTraces(list);
+        if (list.length > 0) {
+          setSelectedTraceId((prev) => (prev && list.some((t) => t.traceId === prev) ? prev : list[0].traceId));
+        } else {
+          setSelectedTraceId(null);
+        }
+      } catch {
+        // Non-fatal
+      } finally {
+        setLoadingTraces(false);
+      }
+    },
+    [getAccessToken, inspectorFilterSlug]
+  );
+
+  const handleClearInspectorTraces = async () => {
+    try {
+      const token = await getAccessToken();
+      const slugParam = inspectorFilterSlug.trim();
+      const qs = slugParam ? `?slug=${encodeURIComponent(slugParam)}` : '';
+      await fetch(`/api/admin/apps/inspector-traces${qs}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      setInspectorTraces([]);
+      setSelectedTraceId(null);
+      setFeedback(slugParam ? `Cleared Inspector traces for "${slugParam}".` : 'Cleared all Apps Inspector traces.');
+    } catch {
+      setError('Failed to clear Inspector traces.');
+    }
+  };
+
+  const loadSpecialistSlugs = useCallback(async () => {
+    try {
+      const token = await getAccessToken();
+      const res = await fetch('/api/admin/apps/specialist-slugs', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) return;
+      const json = (await res.json()) as {
+        slugs?: Array<{ slug: string; displayName: string; category: string; isActive: boolean }>;
+      };
+      setSpecialistSlugs(Array.isArray(json.slugs) ? json.slugs : []);
+    } catch {
+      // Non-fatal
+    }
+  }, [getAccessToken]);
+
+  useEffect(() => {
+    if (subTab === 'inspector') {
+      void loadInspectorTraces();
+    }
+    if (subTab === 'manager' && editorTab === 'intelligence' && specialistSlugs.length === 0) {
+      void loadSpecialistSlugs();
+    }
+  }, [subTab, editorTab, loadInspectorTraces, loadSpecialistSlugs, specialistSlugs.length]);
+
+  const updateAppIntelligenceDraft = (slug: string, patch: Partial<AppIntelligenceConfig>) => {
+    setDraftConfig((prev) => {
+      if (!prev) return prev;
+      const currentIntel = normalizeAppIntelligenceConfig(prev.overrides[slug]?.intelligence, slug);
+      return {
+        ...prev,
+        overrides: {
+          ...prev.overrides,
+          [slug]: {
+            ...(prev.overrides[slug] || {}),
+            intelligence: { ...currentIntel, ...patch },
+          },
+        },
+      };
+    });
+  };
+
+  const handleSaveAppIntelligence = async (slug: string) => {
+    if (!draftConfig) return;
+    setSavingIntel(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      const token = await getAccessToken();
+      const normalized = normalizeAppIntelligenceConfig(draftConfig.overrides[slug]?.intelligence, slug);
+      const nextPayload: MiniAppsGovernanceConfig = {
+        ...draftConfig,
+        overrides: {
+          ...draftConfig.overrides,
+          [slug]: {
+            ...(draftConfig.overrides[slug] || {}),
+            intelligence: normalized,
+          },
+        },
+      };
+      const res = await fetch('/api/admin/apps/config', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(nextPayload),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Failed to save Vedic Intelligence config');
+      setDraftConfig(nextPayload);
+      setFeedback(`Saved Vedic Intelligence pipeline for "${slug}" (${normalized.execution_mode}).`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to save Vedic Intelligence config');
+    } finally {
+      setSavingIntel(false);
+    }
+  };
+
   const handleClearCache = async (appSlug?: string) => {
     setClearingSlug(appSlug || '__all__');
     setError(null);
@@ -1031,6 +1175,19 @@ const AdminAppsAnalytics: React.FC<AdminAppsAnalyticsProps> = ({
             <span>
               Global Caps ({data?.summary.activeAppsCount ?? 0}/{data?.summary.totalAppsCount ?? 0})
             </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSubTab('inspector')}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              subTab === 'inspector'
+                ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
+                : 'text-[#5C5449] hover:text-[#3D3830]'
+            }`}
+          >
+            <Activity className="h-3.5 w-3.5" />
+            <span>Inspector</span>
           </button>
         </div>
 
@@ -1480,6 +1637,20 @@ const AdminAppsAnalytics: React.FC<AdminAppsAnalyticsProps> = ({
                     <Sparkles className="h-3.5 w-3.5" />
                     <span>Prompts &amp; Rules Behind App</span>
                   </button>
+                  {!isCreatingNew && (
+                    <button
+                      type="button"
+                      onClick={() => setEditorTab('intelligence')}
+                      className={`pb-3 text-xs font-medium border-b-2 transition-colors inline-flex items-center gap-1.5 cursor-pointer ${
+                        editorTab === 'intelligence'
+                          ? 'border-[#3D3830] text-[#3D3830]'
+                          : 'border-transparent text-[#8B8275] hover:text-[#3D3830]'
+                      }`}
+                    >
+                      <Activity className="h-3.5 w-3.5" />
+                      <span>Vedic Intelligence</span>
+                    </button>
+                  )}
                 </div>
 
                 {/* EDITOR BODY */}
@@ -2296,6 +2467,291 @@ const AdminAppsAnalytics: React.FC<AdminAppsAnalyticsProps> = ({
                     </div>
                   )}
 
+                  {editorTab === 'intelligence' && !isCreatingNew && editorDraft && draftConfig && (() => {
+                    const intel = normalizeAppIntelligenceConfig(
+                      draftConfig.overrides[editorDraft.slug]?.intelligence,
+                      editorDraft.slug
+                    );
+                    const aciOptions = specialistSlugs.filter((s) => s.slug.startsWith('aci_') && s.slug !== intel.general_modifier_slug && s.slug !== intel.temporal_modifier_slug);
+                    const togglePinnedSlug = (slugVal: string) => {
+                      const exists = intel.pinned_modifier_slugs.includes(slugVal);
+                      const next = exists
+                        ? intel.pinned_modifier_slugs.filter((s) => s !== slugVal)
+                        : [...intel.pinned_modifier_slugs, slugVal];
+                      updateAppIntelligenceDraft(editorDraft.slug, { pinned_modifier_slugs: next });
+                    };
+                    return (
+                      <div className="space-y-4">
+                        <div className="rounded-2xl border border-[#E5DCCB] bg-[#FAF7F2] p-4">
+                          <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div>
+                              <h3 className="text-sm font-semibold text-[#2F2821]">
+                                Shared Vedic Intelligence Pipeline (Layer 01–04)
+                              </h3>
+                              <p className="mt-0.5 text-xs text-[#7B6E60]">
+                                Applies strictly when the user is in <strong>Vedic mode</strong>. Western Tropical and non-Vedic apps stay 100% isolated on their existing pipeline. All multi-choice quizzes, forms, and UI elements remain untouched.
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={savingIntel}
+                              onClick={() => void handleSaveAppIntelligence(editorDraft.slug)}
+                              className="inline-flex items-center gap-1.5 rounded-full bg-[#4A453D] px-4 py-1.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] disabled:opacity-50 cursor-pointer"
+                            >
+                              <Save className="h-3.5 w-3.5" />
+                              <span>{savingIntel ? 'Saving...' : 'Save Pipeline'}</span>
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                          <div className="space-y-1">
+                            <label className="block text-xs font-medium text-[#5C5449]">Execution Mode</label>
+                            <CustomSelect
+                              value={intel.execution_mode}
+                              onChange={(v) =>
+                                updateAppIntelligenceDraft(editorDraft.slug, {
+                                  execution_mode: v as AppExecutionMode,
+                                })
+                              }
+                              options={[
+                                { value: 'legacy', label: 'Legacy (Current Pipeline)' },
+                                { value: 'direct_ci', label: 'Direct CI (Shared Backbone + Pinned)' },
+                                { value: 'adaptive_ci', label: 'Adaptive CI (Shared Backbone + JEV)' },
+                              ]}
+                              ariaLabel="Execution Mode"
+                              size="sm"
+                              surface="canvas"
+                            />
+                          </div>
+
+                          <div className="space-y-1">
+                            <label className="block text-xs font-medium text-[#5C5449]">CI Representation</label>
+                            <CustomSelect
+                              value={intel.representation}
+                              onChange={(v) =>
+                                updateAppIntelligenceDraft(editorDraft.slug, {
+                                  representation: v as AppCiRepresentation,
+                                })
+                              }
+                              options={[
+                                { value: 'micro', label: 'Micro (Compact)' },
+                                { value: 'domain', label: 'Domain-Scoped (Recommended)' },
+                                { value: 'full', label: 'Full Natal Snapshot' },
+                              ]}
+                              ariaLabel="CI Representation"
+                              size="sm"
+                              surface="canvas"
+                            />
+                          </div>
+
+                          <div className="space-y-1">
+                            <label className="block text-xs font-medium text-[#5C5449]">Reasoning Effort</label>
+                            <CustomSelect
+                              value={intel.reasoning_effort}
+                              onChange={(v) =>
+                                updateAppIntelligenceDraft(editorDraft.slug, {
+                                  reasoning_effort: v as AppReasoningEffort,
+                                })
+                              }
+                              options={[
+                                { value: 'none', label: 'None (Fast)' },
+                                { value: 'low', label: 'Low' },
+                                { value: 'medium', label: 'Medium (Recommended)' },
+                                { value: 'high', label: 'High (Deep)' },
+                              ]}
+                              ariaLabel="Reasoning Effort"
+                              size="sm"
+                              surface="canvas"
+                            />
+                          </div>
+
+                          <div className="space-y-1">
+                            <label className="block text-xs font-medium text-[#5C5449]">Temperature</label>
+                            <input
+                              type="number"
+                              step="0.05"
+                              min={0}
+                              max={1.2}
+                              value={intel.temperature}
+                              onChange={(e) =>
+                                updateAppIntelligenceDraft(editorDraft.slug, {
+                                  temperature: Number(e.target.value) || 0.45,
+                                })
+                              }
+                              className="w-full min-h-[38px] rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3 text-xs font-mono text-[#3D3830]"
+                            />
+                          </div>
+
+                          <div className="space-y-1">
+                            <label className="block text-xs font-medium text-[#5C5449]">Max Output Tokens</label>
+                            <input
+                              type="number"
+                              step={256}
+                              min={512}
+                              max={16000}
+                              value={intel.max_tokens}
+                              onChange={(e) =>
+                                updateAppIntelligenceDraft(editorDraft.slug, {
+                                  max_tokens: Number(e.target.value) || 4096,
+                                })
+                              }
+                              className="w-full min-h-[38px] rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3 text-xs font-mono text-[#3D3830]"
+                            />
+                          </div>
+
+                          <div className="space-y-1">
+                            <label className="block text-xs font-medium text-[#5C5449]">Integrity Gate</label>
+                            <CustomSelect
+                              value={intel.integrity_check}
+                              onChange={(v) =>
+                                updateAppIntelligenceDraft(editorDraft.slug, {
+                                  integrity_check: v as AppIntegrityCheckMode,
+                                })
+                              }
+                              options={[
+                                { value: 'deterministic', label: 'Deterministic (Recommended)' },
+                                { value: 'none', label: 'None' },
+                              ]}
+                              ariaLabel="Integrity Gate"
+                              size="sm"
+                              surface="canvas"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                          {[
+                            { key: 'include_temporal_ci' as const, label: 'Include Temporal CI (Dasha + Transits)' },
+                            { key: 'include_temporal_modifier' as const, label: 'Include Temporal Modifier (aci_temporal)' },
+                            { key: 'include_life_context' as const, label: 'Inject Life Context (Desh-Kaal-Patra)' },
+                            { key: 'strict_ci_only' as const, label: 'Strict CI Only (Block if 044 pending)' },
+                            { key: 'require_general_modifier' as const, label: 'Require General Modifier (aci_general)' },
+                          ].map((toggle) => (
+                            <label
+                              key={toggle.key}
+                              className="flex cursor-pointer items-center gap-2 rounded-xl border border-[#E5DCCB] bg-[#FAF7F2] px-3 py-2 text-xs text-[#3D3830]"
+                            >
+                              <input
+                                type="checkbox"
+                                checked={Boolean(intel[toggle.key])}
+                                onChange={(e) =>
+                                  updateAppIntelligenceDraft(editorDraft.slug, {
+                                    [toggle.key]: e.target.checked,
+                                  })
+                                }
+                                className="accent-[#4A453D]"
+                              />
+                              <span>{toggle.label}</span>
+                            </label>
+                          ))}
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                          <div className="space-y-1">
+                            <label className="block text-xs font-medium text-[#5C5449]">Master Prompt Slug</label>
+                            <input
+                              type="text"
+                              value={intel.master_prompt_slug}
+                              onChange={(e) =>
+                                updateAppIntelligenceDraft(editorDraft.slug, {
+                                  master_prompt_slug: e.target.value.trim(),
+                                })
+                              }
+                              className="w-full min-h-[38px] rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3 text-xs font-mono text-[#3D3830]"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="block text-xs font-medium text-[#5C5449]">General Modifier Slug</label>
+                            <input
+                              type="text"
+                              value={intel.general_modifier_slug}
+                              onChange={(e) =>
+                                updateAppIntelligenceDraft(editorDraft.slug, {
+                                  general_modifier_slug: e.target.value.trim(),
+                                })
+                              }
+                              className="w-full min-h-[38px] rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3 text-xs font-mono text-[#3D3830]"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="block text-xs font-medium text-[#5C5449]">Temporal Modifier Slug</label>
+                            <input
+                              type="text"
+                              value={intel.temporal_modifier_slug}
+                              onChange={(e) =>
+                                updateAppIntelligenceDraft(editorDraft.slug, {
+                                  temporal_modifier_slug: e.target.value.trim(),
+                                })
+                              }
+                              className="w-full min-h-[38px] rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3 text-xs font-mono text-[#3D3830]"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="space-y-2 rounded-xl border border-[#E5DCCB] bg-[#FAF7F2] p-3.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="text-xs font-semibold text-[#3D3830]">
+                              Pinned Specialist Modifiers (`aci_*`)
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => void loadSpecialistSlugs()}
+                              className="text-[11px] font-medium text-[#7E6549] hover:underline cursor-pointer"
+                            >
+                              Refresh live slugs
+                            </button>
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {(aciOptions.length > 0
+                              ? aciOptions
+                              : intel.pinned_modifier_slugs.map((s) => ({
+                                  slug: s,
+                                  displayName: s,
+                                  category: '',
+                                  isActive: true,
+                                }))
+                            ).map((item) => {
+                              const active = intel.pinned_modifier_slugs.includes(item.slug);
+                              return (
+                                <button
+                                  key={item.slug}
+                                  type="button"
+                                  onClick={() => togglePinnedSlug(item.slug)}
+                                  className={`rounded-full border px-2.5 py-1 text-[11px] font-mono transition cursor-pointer ${
+                                    active
+                                      ? 'border-[#4A453D] bg-[#4A453D] text-[#FAF7F2]'
+                                      : 'border-[#D8CBB7] bg-white text-[#5A4D41] hover:bg-[#F3EEE5]'
+                                  }`}
+                                  title={item.displayName}
+                                >
+                                  {item.slug}
+                                </button>
+                              );
+                            })}
+                          </div>
+                          {intel.execution_mode === 'adaptive_ci' && (
+                            <div className="pt-2 flex items-center gap-3 text-xs text-[#5C5449]">
+                              <span>JEV Max Extra Specialists:</span>
+                              <input
+                                type="number"
+                                min={0}
+                                max={4}
+                                value={intel.jev_max_specialists}
+                                onChange={(e) =>
+                                  updateAppIntelligenceDraft(editorDraft.slug, {
+                                    jev_max_specialists: Math.max(0, Math.min(4, Number(e.target.value) || 0)),
+                                  })
+                                }
+                                className="w-16 rounded-lg border border-[#3D3830]/15 bg-white px-2 py-1 font-mono text-xs"
+                              />
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })()}
+
                   {/* EDITOR SAVE BAR */}
                   <div className="pt-4 border-t border-[#3D3830]/10 flex flex-wrap items-center justify-between gap-3">
                     <p className="text-[11px] text-[#8B8275]">
@@ -3062,6 +3518,109 @@ const AdminAppsAnalytics: React.FC<AdminAppsAnalyticsProps> = ({
           </section>
         </div>
       )}
+
+      {/* SUB-TAB 5: ADMIN APPS INTELLIGENCE INSPECTOR */}
+      {subTab === 'inspector' && (() => {
+        const selectedTrace =
+          inspectorTraces.find((t) => t.traceId === selectedTraceId) || inspectorTraces[0] || null;
+        return (
+          <div className="space-y-4">
+            <section className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-5 sm:p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-cc-display text-xl font-medium text-[#3D3830]">
+                    Apps Intelligence Inspector
+                  </h2>
+                  <p className="text-xs text-[#7B6E60]">
+                    Verify live whether an App ran through the shared Vedic Layer 01–04 backbone or fell back to legacy. Zero raw prompt bodies are ever exposed.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    value={inspectorFilterSlug}
+                    onChange={(e) => setInspectorFilterSlug(e.target.value)}
+                    placeholder="Filter slug (e.g. wealth-blueprint)"
+                    className="min-h-[36px] w-56 rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3 text-xs font-mono text-[#3D3830]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void loadInspectorTraces(inspectorFilterSlug)}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-white px-3.5 py-1.5 text-xs font-medium text-[#3D3830] hover:bg-[#F3EEE5] cursor-pointer"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${loadingTraces ? 'animate-spin' : ''}`} />
+                    <span>Refresh</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleClearInspectorTraces()}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#E8C5BA] bg-[#FAEDE8] px-3.5 py-1.5 text-xs font-medium text-[#943B2E] hover:bg-[#F4DFD8] cursor-pointer"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>Clear</span>
+                  </button>
+                </div>
+              </div>
+
+              {inspectorTraces.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-[#D8CBB7] bg-[#FAF7F2] p-8 text-center text-sm text-[#7B6E60]">
+                  No runtime traces captured yet. Run <strong>Wealth Blueprint</strong> (or any App) in Vedic mode, then click <strong>Refresh</strong> — or click the Admin-only <strong>Inspect</strong> button right on the reading screen.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+                  <div className="space-y-1.5 lg:col-span-4 max-h-[640px] overflow-y-auto pr-1">
+                    {inspectorTraces.map((t) => {
+                      const active = selectedTrace?.traceId === t.traceId;
+                      return (
+                        <button
+                          key={t.traceId}
+                          type="button"
+                          onClick={() => setSelectedTraceId(t.traceId)}
+                          className={`w-full rounded-xl border p-3 text-left transition cursor-pointer ${
+                            active
+                              ? 'border-[#7E6549] bg-[#F3EEE5]'
+                              : 'border-[#E5DCCB] bg-white hover:bg-[#FAF7F2]'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="truncate text-xs font-semibold text-[#2F2821]">
+                              {t.appTitle}
+                            </span>
+                            <span
+                              className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                t.sharedBackboneUsed
+                                  ? 'bg-[#E9F3EC] text-[#265D3B]'
+                                  : 'bg-[#F8EFE2] text-[#8E5B1E]'
+                              }`}
+                            >
+                              {t.sharedBackboneUsed ? t.executionMode : 'legacy'}
+                            </span>
+                          </div>
+                          <div className="mt-1 flex items-center justify-between text-[11px] text-[#7B6E60]">
+                            <span className="font-mono">{t.appSlug}</span>
+                            <span>{t.astrologyMode}</span>
+                          </div>
+                          <div className="mt-1 flex items-center justify-between text-[10px] text-[#8B7D6E]">
+                            <span>{new Date(t.createdAt).toLocaleTimeString()}</span>
+                            <span>
+                              {t.cacheHit
+                                ? 'cache hit'
+                                : `${t.ciEvidence.natalChars.toLocaleString()} ch CI · ${t.output.latencyMs}ms`}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="lg:col-span-8">
+                    {selectedTrace && <AppIntelligenceInspector trace={selectedTrace} />}
+                  </div>
+                </div>
+              )}
+            </section>
+          </div>
+        );
+      })()}
     </div>
   );
 };

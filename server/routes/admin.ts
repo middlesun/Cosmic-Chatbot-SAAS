@@ -27,6 +27,11 @@ import {
 } from '../middleware/auth';
 import { invalidateInstantClarityCatalogCache } from './instantClarity';
 import { extractInstantClarityProductFields } from './adminInstantClarity';
+import { normalizeAppIntelligenceConfig } from '../../lib/appIntelligenceTypes';
+import {
+  clearAppInspectorTraces,
+  getAppInspectorTraces,
+} from '../services/vedicExperienceGateway';
 import {
   getActiveAstrologyProviderSync,
   getAstrologyProviderCatalogEntry,
@@ -11834,6 +11839,10 @@ router.put('/apps/config', async (req: AuthenticatedRequest, res) => {
               ? ov.icon_url.trim()
               : null
             : current.overrides[slug]?.icon_url,
+        intelligence:
+          ov.intelligence && typeof ov.intelligence === 'object' && !Array.isArray(ov.intelligence)
+            ? normalizeAppIntelligenceConfig(ov.intelligence, slug)
+            : current.overrides[slug]?.intelligence,
       };
     }
   } else {
@@ -11885,6 +11894,44 @@ router.get('/apps/manager', async (_req: AuthenticatedRequest, res) => {
     categories: catalog.categories,
     storageSource: catalog.storageSource,
     effectiveDefaultModel: cfg.default_model_id || runtime.utilityModel,
+  });
+});
+
+// Admin-only Apps Intelligence Inspector traces (PII-free, ZERO raw prompt bodies)
+router.get('/apps/inspector-traces', async (req: AuthenticatedRequest, res) => {
+  const slug = typeof req.query.slug === 'string' ? req.query.slug.trim() : undefined;
+  res.json({ traces: getAppInspectorTraces(slug || undefined) });
+});
+
+router.delete('/apps/inspector-traces', async (req: AuthenticatedRequest, res) => {
+  const slug = typeof req.query.slug === 'string' ? req.query.slug.trim() : undefined;
+  const cleared = clearAppInspectorTraces(slug || undefined);
+  res.json({ cleared });
+});
+
+// Admin-only live specialist modifier slugs from public.system_prompts (ZERO prompt bodies)
+router.get('/apps/specialist-slugs', async (_req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    res.json({ slugs: [] });
+    return;
+  }
+  const { data, error } = await supabaseAdmin
+    .from('system_prompts')
+    .select('slug, display_name, category, is_active')
+    .or('slug.ilike.aci_%,slug.eq.vedic_astrologer')
+    .order('slug', { ascending: true });
+  if (error || !Array.isArray(data)) {
+    res.json({ slugs: [] });
+    return;
+  }
+  res.json({
+    slugs: data.map((row) => ({
+      slug: String((row as { slug?: string }).slug || ''),
+      displayName: String((row as { display_name?: string | null }).display_name || (row as { slug?: string }).slug || ''),
+      category: String((row as { category?: string | null }).category || ''),
+      isActive: (row as { is_active?: boolean | null }).is_active !== false,
+    })),
   });
 });
 

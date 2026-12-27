@@ -2,6 +2,7 @@ import type { LifeContextData } from '../../lib/lifeContextSchema';
 import type { CompanionSpecializationTag } from '../../lib/companionV2Schema';
 import type { PrimaryDashaSummary } from '../../lib/vimshottariHelpers';
 import type { LifePortraitHomeTeaser } from '../../lib/lifePortraitTypes';
+import type { AppExperienceInspectorTrace } from '../../lib/appIntelligenceTypes';
 import type {
   AnyCompanionGroup,
   CompanionAdvisoryMode,
@@ -97,6 +98,8 @@ export interface MiniAppRunResponse {
     dignity?: string;
     isRetrograde?: boolean;
   } | null;
+  /** Admin-only runtime provenance trace (never populated for non-admin users). */
+  inspectorTrace?: AppExperienceInspectorTrace | null;
 }
 
 export interface MiniAppPastReading {

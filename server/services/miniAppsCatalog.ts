@@ -2121,7 +2121,14 @@ function interpolatePromptTemplate(template: string, vars: Record<string, string
   });
 }
 
-export function buildMiniAppPrompt(params: {
+export interface MiniAppTaskBundle {
+  routingInquiryText: string;
+  taskMandateText: string;
+  structuredSubjectText: string;
+  partnerSupplementText: string | null;
+}
+
+function assembleMiniAppTaskParts(params: {
   slug: string;
   astrologyMode?: 'vedic' | 'western';
   profile?: {
@@ -2142,11 +2149,6 @@ export function buildMiniAppPrompt(params: {
     chart_text_context?: string | null;
     chart_json?: CompiledChartData | null;
   } | null;
-  transitSummary?: string | null;
-  /** Optional pre-compiled 044 Vedic Micro natal markdown (strictly Vedic mode only). */
-  vedicMicroMd?: string | null;
-  /** Optional pre-compiled 044 Vedic temporal markdown (strictly Vedic mode only). */
-  vedicTemporalMd?: string | null;
   inputs?: Record<string, unknown>;
   customPrompts?: {
     vedicPrompt?: string | null;
@@ -2156,15 +2158,12 @@ export function buildMiniAppPrompt(params: {
     title?: string | null;
     description?: string | null;
   } | null;
-}): { system: string; user: string } {
+}) {
   const {
     slug,
     astrologyMode = 'vedic',
     profile,
     partnerProfile,
-    transitSummary,
-    vedicMicroMd,
-    vedicTemporalMd,
     inputs = {},
     customPrompts,
   } = params;
@@ -2183,76 +2182,11 @@ export function buildMiniAppPrompt(params: {
     year: 'numeric',
   });
   const monthYear = now.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
-  const dasha = findActiveDashaSummary(profile?.chart_json);
-
-  const profileContextLines: string[] = [];
-  profileContextLines.push(
-    `SELECTED ASTROLOGY SYSTEM: ${isWestern ? 'Western Tropical (Placidus)' : 'Vedic Sidereal (Lahiri)'} — MUST be clearly labeled (${modeLabel}) in output.`
-  );
-
-  if (profile) {
-    profileContextLines.push(
-      `SUBJECT PROFILE: ${profile.name} | Born ${profile.birth_date}${profile.birth_time ? ` at ${profile.birth_time}` : ''}${profile.birth_city ? ` in ${profile.birth_city}${profile.birth_country ? `, ${profile.birth_country}` : ''}` : ''}${profile.gender ? ` | Gender: ${profile.gender}` : ''}${profile.current_city ? ` | Current location: ${profile.current_city}${profile.current_country ? `, ${profile.current_country}` : ''}` : ''}`
-    );
-    if (!isWestern && dasha.line) {
-      profileContextLines.push(`ACTIVE VIMSHOTTARI DASHA: ${dasha.line}`);
-    }
-    if (isWestern && profile.chart_json) {
-      const westernCtx = formatChartForLLM(profile.chart_json, 'western');
-      profileContextLines.push(
-        `\nVERIFIED WESTERN TROPICAL CHART DATA (Authoritative — cite these Tropical signs, Placidus houses & aspects):\n${westernCtx.slice(0, 6200)}`
-      );
-    } else if (!isWestern && vedicMicroMd && vedicMicroMd.trim()) {
-      profileContextLines.push(
-        `\nAUTHORITATIVE VEDIC MICRO SNAPSHOT (Pre-compiled Sidereal Observatory summary — cite these placements, never invent contrary degrees):\n${vedicMicroMd.trim().slice(0, 6200)}`
-      );
-    } else if (profile.chart_text_context) {
-      profileContextLines.push(
-        `\nVERIFIED NATAL CHART DATA (Authoritative — cite these placements, never invent contrary degrees):\n${profile.chart_text_context.slice(0, 6200)}`
-      );
-    }
-  } else {
-    profileContextLines.push('NO BIRTH PROFILE ATTACHED — provide grounded general astrology guidance.');
-  }
-
-  if (!isWestern && vedicTemporalMd && vedicTemporalMd.trim()) {
-    profileContextLines.push(
-      `\nAUTHORITATIVE VEDIC TEMPORAL SNAPSHOT (${now.toISOString().slice(0, 10)}):\n${vedicTemporalMd.trim().slice(0, 4200)}`
-    );
-  } else if (transitSummary) {
-    profileContextLines.push(
-      `\nVERIFIED CURRENT ${isWestern ? 'TROPICAL' : 'SIDEREAL GOCHAR'} TRANSITS (${now.toISOString().slice(0, 10)}):\n${transitSummary}`
-    );
-  }
-
-  const baseContext = `AUTHORITATIVE CURRENT DATE: ${dateStr}\n${profileContextLines.join('\n')}`;
-  const defaultRole = isWestern
-    ? 'You are Cosmic Council’s senior Western Tropical astrologer composing a focused editorial reading.'
-    : 'You are Cosmic Council’s senior Vedic & multi-system astrology analyst composing a focused editorial reading.';
-  const guardrail = isWestern ? EDITORIAL_APP_GUARDRAIL_WESTERN : EDITORIAL_APP_GUARDRAIL_VEDIC;
-  const customSys = typeof customPrompts?.systemOverride === 'string' ? customPrompts.systemOverride.trim() : '';
-  const enabledAppRules = Array.isArray(customPrompts?.rules)
-    ? customPrompts.rules
-        .filter((r) => r && r.enabled && (r.title?.trim() || r.body?.trim()))
-        .map((r, idx) => `RULE #${idx + 1} (${r.title.trim() || 'App Rule'}):\n${r.body.trim()}`)
-        .join('\n\n')
-    : '';
-  const systemParts = [defaultRole];
-  if (enabledAppRules) {
-    systemParts.push(`APP RULES STACK (Priority Order):\n${enabledAppRules}`);
-  }
-  if (customSys) {
-    systemParts.push(`ADMIN APP INSTRUCTIONS:\n${customSys}`);
-  }
-  systemParts.push(guardrail);
-  const system = systemParts.join('\n\n');
-
   const partnerWesternCtx =
     isWestern && partnerProfile?.chart_json
       ? formatChartForLLM(partnerProfile.chart_json, 'western').slice(0, 4200)
       : partnerProfile?.chart_text_context?.slice(0, 4200) || '';
 
-  // Extra authoritative structured blocks attached based on app mechanics
   const extraContextBlocks: string[] = [];
 
   if (slug === 'numerology') {
@@ -2273,6 +2207,7 @@ export function buildMiniAppPrompt(params: {
     inputs.relationshipIntent || 'Long-term partnership / marriage'
   ).trim();
 
+  let partnerSupplementText: string | null = null;
   if (slug === 'love-compatibility') {
     const userNum = formatPythagoreanNumerologyContext({
       fullName: profile?.name,
@@ -2282,8 +2217,7 @@ export function buildMiniAppPrompt(params: {
       fullName: partnerName,
       birthDate: partnerDob,
     });
-    extraContextBlocks.push(
-      `PARTNER DETAILS:
+    const block = `PARTNER DETAILS:
 Name: ${partnerName}
 Date of Birth: ${partnerDob || 'Not provided'}
 ${partnerWesternCtx ? `\nVERIFIED PARTNER NATAL CHART DATA (${modeLabel}):\n${partnerWesternCtx}` : ''}
@@ -2292,20 +2226,21 @@ PERSON A VERIFIED NUMEROLOGY:
 ${userNum || 'N/A'}
 
 PERSON B VERIFIED NUMEROLOGY:
-${partnerNum || 'N/A'}`
-    );
+${partnerNum || 'N/A'}`;
+    extraContextBlocks.push(block);
+    partnerSupplementText = block;
   }
 
   if (slug === 'birth-chart-matching') {
-    extraContextBlocks.push(
-      `PARTNER DETAILS FOR CHART MATCHING (${modeLabel}):
+    const block = `PARTNER DETAILS FOR CHART MATCHING (${modeLabel}):
 Name: ${partnerName}
 Date of Birth: ${partnerDob || 'Not provided'}
 ${partnerBirthTime ? `Birth Time: ${partnerBirthTime}` : ''}
 ${partnerBirthPlace ? `Birth Place: ${partnerBirthPlace}` : ''}
 Context / Goal: ${relationshipIntent}
-${partnerWesternCtx ? `\nVERIFIED PARTNER NATAL CHART DATA (${modeLabel}):\n${partnerWesternCtx}` : ''}`
-    );
+${partnerWesternCtx ? `\nVERIFIED PARTNER NATAL CHART DATA (${modeLabel}):\n${partnerWesternCtx}` : ''}`;
+    extraContextBlocks.push(block);
+    partnerSupplementText = block;
   }
 
   const domainId = String(inputs.domainId || 'gifts');
@@ -2401,6 +2336,181 @@ ${partnerWesternCtx ? `\nVERIFIED PARTNER NATAL CHART DATA (${modeLabel}):\n${pa
 ${vars.app_description ? `APP PURPOSE: ${vars.app_description}\n` : ''}${vars.user_inputs ? `USER INPUT / FOCUS:\n"{{user_inputs}}"\n` : ''}Include **({{mode}})** visibly at the start and organize with clear ### headings and actionable takeaways.`;
 
   const renderedTask = interpolatePromptTemplate(effectiveTemplate, vars);
+  const customSys = typeof customPrompts?.systemOverride === 'string' ? customPrompts.systemOverride.trim() : '';
+  const enabledAppRules = Array.isArray(customPrompts?.rules)
+    ? customPrompts.rules
+        .filter((r) => r && r.enabled && (r.title?.trim() || r.body?.trim()))
+        .map((r, idx) => `RULE #${idx + 1} (${r.title.trim() || 'App Rule'}):\n${r.body.trim()}`)
+        .join('\n\n')
+    : '';
+
+  return {
+    now,
+    dateStr,
+    modeLabel,
+    isWestern,
+    vars,
+    extraContextBlocks,
+    partnerSupplementText,
+    renderedTask,
+    customSys,
+    enabledAppRules,
+  };
+}
+
+/**
+ * Extracts structured inputs & subordinate mandate for the shared Vedic Experience Gateway
+ * (`runVedicExperience`) WITHOUT duplicating templates, rules, or quiz/matrix logic.
+ */
+export function buildMiniAppTaskBundle(
+  params: Parameters<typeof assembleMiniAppTaskParts>[0]
+): MiniAppTaskBundle {
+  const parts = assembleMiniAppTaskParts(params);
+  const mandateSections: string[] = [];
+  if (parts.enabledAppRules) {
+    mandateSections.push(`APP RULES STACK (Priority Order):\n${parts.enabledAppRules}`);
+  }
+  if (parts.customSys) {
+    mandateSections.push(`APP-SPECIFIC EDITORIAL INSTRUCTIONS:\n${parts.customSys}`);
+  }
+  mandateSections.push(parts.renderedTask);
+
+  const structuredParts: string[] = [
+    `APP: ${parts.vars.app_title} (${params.slug})`,
+    `AUTHORITATIVE CURRENT DATE: ${parts.dateStr}`,
+  ];
+  if (parts.extraContextBlocks.length > 0) {
+    structuredParts.push(...parts.extraContextBlocks);
+  }
+  if (parts.vars.answers_summary) {
+    structuredParts.push(`USER ASSESSMENT RESPONSES:\n${parts.vars.answers_summary}`);
+  }
+  if (parts.vars.user_inputs) {
+    structuredParts.push(`USER FOCUS / INPUT:\n${parts.vars.user_inputs}`);
+  }
+
+  return {
+    routingInquiryText: [parts.vars.app_title, parts.vars.app_description, parts.vars.user_inputs]
+      .filter(Boolean)
+      .join(' — ')
+      .slice(0, 600),
+    taskMandateText: mandateSections.join('\n\n'),
+    structuredSubjectText: structuredParts.join('\n\n'),
+    partnerSupplementText: parts.partnerSupplementText,
+  };
+}
+
+export function buildMiniAppPrompt(params: {
+  slug: string;
+  astrologyMode?: 'vedic' | 'western';
+  profile?: {
+    name: string;
+    birth_date: string;
+    birth_time?: string | null;
+    birth_city?: string | null;
+    birth_country?: string | null;
+    gender?: string | null;
+    current_city?: string | null;
+    current_country?: string | null;
+    chart_text_context?: string | null;
+    chart_json?: CompiledChartData | null;
+  } | null;
+  partnerProfile?: {
+    name: string;
+    birth_date: string;
+    chart_text_context?: string | null;
+    chart_json?: CompiledChartData | null;
+  } | null;
+  transitSummary?: string | null;
+  /** Optional pre-compiled 044 Vedic Micro natal markdown (strictly Vedic mode only). */
+  vedicMicroMd?: string | null;
+  /** Optional pre-compiled 044 Vedic temporal markdown (strictly Vedic mode only). */
+  vedicTemporalMd?: string | null;
+  inputs?: Record<string, unknown>;
+  customPrompts?: {
+    vedicPrompt?: string | null;
+    westernPrompt?: string | null;
+    systemOverride?: string | null;
+    rules?: MiniAppRuleItem[] | null;
+    title?: string | null;
+    description?: string | null;
+  } | null;
+}): { system: string; user: string } {
+  const {
+    astrologyMode = 'vedic',
+    profile,
+    transitSummary,
+    vedicMicroMd,
+    vedicTemporalMd,
+  } = params;
+  const parts = assembleMiniAppTaskParts(params);
+  const {
+    now,
+    dateStr,
+    modeLabel,
+    isWestern,
+    extraContextBlocks,
+    renderedTask,
+    customSys,
+    enabledAppRules,
+  } = parts;
+  const dasha = findActiveDashaSummary(profile?.chart_json);
+
+  const profileContextLines: string[] = [];
+  profileContextLines.push(
+    `SELECTED ASTROLOGY SYSTEM: ${isWestern ? 'Western Tropical (Placidus)' : 'Vedic Sidereal (Lahiri)'} — MUST be clearly labeled (${modeLabel}) in output.`
+  );
+
+  if (profile) {
+    profileContextLines.push(
+      `SUBJECT PROFILE: ${profile.name} | Born ${profile.birth_date}${profile.birth_time ? ` at ${profile.birth_time}` : ''}${profile.birth_city ? ` in ${profile.birth_city}${profile.birth_country ? `, ${profile.birth_country}` : ''}` : ''}${profile.gender ? ` | Gender: ${profile.gender}` : ''}${profile.current_city ? ` | Current location: ${profile.current_city}${profile.current_country ? `, ${profile.current_country}` : ''}` : ''}`
+    );
+    if (!isWestern && dasha.line) {
+      profileContextLines.push(`ACTIVE VIMSHOTTARI DASHA: ${dasha.line}`);
+    }
+    if (isWestern && profile.chart_json) {
+      const westernCtx = formatChartForLLM(profile.chart_json, 'western');
+      profileContextLines.push(
+        `\nVERIFIED WESTERN TROPICAL CHART DATA (Authoritative — cite these Tropical signs, Placidus houses & aspects):\n${westernCtx.slice(0, 6200)}`
+      );
+    } else if (!isWestern && vedicMicroMd && vedicMicroMd.trim()) {
+      profileContextLines.push(
+        `\nAUTHORITATIVE VEDIC MICRO SNAPSHOT (Pre-compiled Sidereal Observatory summary — cite these placements, never invent contrary degrees):\n${vedicMicroMd.trim().slice(0, 6200)}`
+      );
+    } else if (profile.chart_text_context) {
+      profileContextLines.push(
+        `\nVERIFIED NATAL CHART DATA (Authoritative — cite these placements, never invent contrary degrees):\n${profile.chart_text_context.slice(0, 6200)}`
+      );
+    }
+  } else {
+    profileContextLines.push('NO BIRTH PROFILE ATTACHED — provide grounded general astrology guidance.');
+  }
+
+  if (!isWestern && vedicTemporalMd && vedicTemporalMd.trim()) {
+    profileContextLines.push(
+      `\nAUTHORITATIVE VEDIC TEMPORAL SNAPSHOT (${now.toISOString().slice(0, 10)}):\n${vedicTemporalMd.trim().slice(0, 4200)}`
+    );
+  } else if (transitSummary) {
+    profileContextLines.push(
+      `\nVERIFIED CURRENT ${isWestern ? 'TROPICAL' : 'SIDEREAL GOCHAR'} TRANSITS (${now.toISOString().slice(0, 10)}):\n${transitSummary}`
+    );
+  }
+
+  const baseContext = `AUTHORITATIVE CURRENT DATE: ${dateStr}\n${profileContextLines.join('\n')}`;
+  const defaultRole = isWestern
+    ? 'You are Cosmic Council’s senior Western Tropical astrologer composing a focused editorial reading.'
+    : 'You are Cosmic Council’s senior Vedic & multi-system astrology analyst composing a focused editorial reading.';
+  const guardrail = isWestern ? EDITORIAL_APP_GUARDRAIL_WESTERN : EDITORIAL_APP_GUARDRAIL_VEDIC;
+  const systemParts = [defaultRole];
+  if (enabledAppRules) {
+    systemParts.push(`APP RULES STACK (Priority Order):\n${enabledAppRules}`);
+  }
+  if (customSys) {
+    systemParts.push(`ADMIN APP INSTRUCTIONS:\n${customSys}`);
+  }
+  systemParts.push(guardrail);
+  const system = systemParts.join('\n\n');
+
   const combinedSections = [baseContext, ...extraContextBlocks, renderedTask].filter(Boolean);
 
   return {
