@@ -33,7 +33,10 @@ import {
 import {
   computeConventionsHash,
   computeLifeContextHash,
+  extractExpectedChartFacts,
   getInterpretationAccessPolicy,
+  normalizeLanguageSlug,
+  normalizeOptionalIsoTimestamp,
   verifySubjectInterpretationContent,
 } from '../server/services/subjectInterpretations';
 
@@ -242,6 +245,98 @@ async function main() {
     );
   });
 
+  // 6b. Deterministic D1 chart-fact contradiction checks (zero false positives on D9/hypotheticals)
+  check('verifier catches D1 sign/house/lordship/dignity contradictions without D9 false positives', () => {
+    const chartFacts = extractExpectedChartFacts({
+      planets: [
+        { name: 'Ascendant', sign: 'Scorpio', signIndex: 7, house: 1 },
+        { name: 'Mars', sign: 'Libra', signIndex: 6, house: 12 },
+        { name: 'Jupiter', sign: 'Cancer', signIndex: 3, house: 9 },
+        { name: 'Saturn', sign: 'Capricorn', signIndex: 9, house: 3 },
+      ],
+    });
+    assert.ok(chartFacts);
+    assert.deepEqual(chartFacts.lordships.Jupiter, [2, 5]);
+    assert.deepEqual(chartFacts.lordships.Mars, [1, 6]);
+
+    // Grounded prose matching D1 + mentioning different D9 placement & hypothetical must PASS
+    const valid = verifySubjectInterpretationContent({
+      scope: 'natal',
+      canonicalSubjectKey: 'fact:planet:jupiter',
+      chartFacts,
+      contentMarkdown:
+        'Jupiter is placed in Cancer in the 9th house as the 5th lord and is exalted in Cancer, bringing deep philosophical discernment. In the Navamsa D9 chart, Jupiter shifts into Aries for inner resilience. If Saturn were in the 10th house instead, public pressure would feel heavier.',
+    });
+    assert.equal(valid.passed, true, valid.notes.join('; '));
+
+    // Wrong D1 sign
+    assert.equal(
+      verifySubjectInterpretationContent({
+        scope: 'natal',
+        canonicalSubjectKey: 'fact:planet:jupiter',
+        chartFacts,
+        contentMarkdown:
+          'Jupiter sits in Aries and brings strong momentum to your higher learning and mentorship themes across the birth chart.',
+      }).passed,
+      false
+    );
+
+    // Wrong D1 house
+    assert.equal(
+      verifySubjectInterpretationContent({
+        scope: 'natal',
+        canonicalSubjectKey: 'fact:planet:saturn',
+        chartFacts,
+        contentMarkdown:
+          'Saturn occupies the 10th house in your birth chart, creating a steady long-term emphasis on career responsibility and structure.',
+      }).passed,
+      false
+    );
+
+    // Wrong D1 lordship (Jupiter rules 2 & 5 for Scorpio Lagna, NOT 10)
+    assert.equal(
+      verifySubjectInterpretationContent({
+        scope: 'natal',
+        canonicalSubjectKey: 'fact:planet:jupiter',
+        chartFacts,
+        contentMarkdown:
+          'Jupiter is the 10th lord here, directing your core career ambitions toward teaching, ethics, and advisory leadership.',
+      }).passed,
+      false
+    );
+
+    // Classical dignity contradiction (Sun is exalted in Aries, NOT Libra)
+    assert.equal(
+      verifySubjectInterpretationContent({
+        scope: 'natal',
+        canonicalSubjectKey: 'fact:planet:sun',
+        chartFacts,
+        contentMarkdown:
+          'The Sun is exalted in Libra in classical Jyotish, which supposedly amplifies solar authority and personal visibility naturally.',
+      }).passed,
+      false
+    );
+  });
+
+  // 6c. Language slug normalization & optional ISO timestamp validation
+  check('language slug normalization and timestamp validation reject malformed inputs', () => {
+    assert.equal(normalizeLanguageSlug('English'), normalizeLanguageSlug('en'));
+    assert.equal(normalizeLanguageSlug('english'), normalizeLanguageSlug('en'));
+    assert.equal(normalizeLanguageSlug('Hindi'), normalizeLanguageSlug('hi'));
+    assert.notEqual(normalizeLanguageSlug('Hindi'), normalizeLanguageSlug('English'));
+
+    assert.equal(normalizeOptionalIsoTimestamp(null).ok, true);
+    assert.equal(normalizeOptionalIsoTimestamp('').ok, true);
+    const validDate = normalizeOptionalIsoTimestamp('2026-05-01');
+    assert.equal(validDate.ok, true);
+    const validIso = normalizeOptionalIsoTimestamp('2026-05-01T12:30:00Z');
+    assert.equal(validIso.ok, true);
+
+    assert.equal(normalizeOptionalIsoTimestamp('not-a-date').ok, false);
+    assert.equal(normalizeOptionalIsoTimestamp('2026-02-30').ok, false);
+    assert.equal(normalizeOptionalIsoTimestamp('2026/05/01').ok, false);
+  });
+
   // 7. Opt-in Adaptive CI prompt composer non-regression
   check('buildAdaptiveCiSystemPrompt preserves default Chat behavior and isolates What it means', () => {
     const mkPrompt = (slug: string, body: string) => ({
@@ -337,6 +432,24 @@ async function main() {
     assert.ok(sql.includes("'subject_interpretation'"));
     assert.ok(sql.includes("'life_portrait'")); // Migration 055 values preserved
     assert.ok(sql.includes('pg_advisory_xact_lock'));
+    assert.ok(sql.includes("'invalid_timestamp'"));
+    assert.ok(!sql.includes("NULLIF(p_meta ->> 'temporal_start', '')::timestamptz"));
+  });
+
+  // 9. Backend gap-fix invariants (profiles columns, checked updates, startup recovery)
+  check('service uses real profiles.chart_json, checks update errors, and server.ts hooks startup recovery', () => {
+    const svc = fs.readFileSync('server/services/subjectInterpretations.ts', 'utf8');
+    assert.ok(!svc.includes('chart_data_json'), 'Must not query nonexistent profiles.chart_data_json');
+    assert.ok(svc.includes('analytical_updated_at, chart_json'));
+    assert.ok(svc.includes('const { error: telemetryErr } = await supabaseAdmin'));
+    assert.ok(svc.includes('const { data: readyRow, error: readyErr } = await supabaseAdmin'));
+    assert.ok(svc.includes('const { error: trSaveErr } = await supabaseAdmin'));
+    assert.ok(svc.includes('const { error: trFailErr } = await supabaseAdmin'));
+    assert.ok(svc.includes('normalizeLanguageSlug(row.original_language)'));
+    assert.ok(svc.includes('normalizeOptionalIsoTimestamp(params.temporalStart)'));
+
+    const serverEntry = fs.readFileSync('server.ts', 'utf8');
+    assert.ok(serverEntry.includes('recoverStaleSubjectInterpretations'));
   });
 
   console.log(`\n[verifySubjectInterpretations] ALL ${passed} CHECKS PASSED.`);

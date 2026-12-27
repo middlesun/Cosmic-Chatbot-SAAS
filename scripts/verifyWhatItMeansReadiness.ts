@@ -28,6 +28,7 @@ import {
   verifySubjectInterpretationContent,
 } from '../server/services/subjectInterpretations';
 import { INTERNAL_UNITS_PER_USD } from '../lib/currency';
+import { isKnownApiPath } from '../server/lib/apiRoutesManifest';
 
 let passed = 0;
 
@@ -178,6 +179,15 @@ check('3. DB uniqueness (non-NULL sentinel), strict RLS, 403/409 isolation', () 
   assert.ok(serviceSrc.includes("'PROFILE_FORBIDDEN'"));
   assert.ok(serviceSrc.includes("'INTERPRETATION_FORBIDDEN'"));
   assert.ok(serviceSrc.includes("'CHART_VERSION_MISMATCH'"));
+
+  // Cloudflare Worker API manifest must allow /api/interpretations/*
+  assert.equal(isKnownApiPath('/api/interpretations/status'), true);
+  assert.equal(isKnownApiPath('/api/interpretations/generate'), true);
+  assert.equal(isKnownApiPath('/api/interpretations/00000000-0000-0000-0000-000000000001'), true);
+  assert.equal(
+    isKnownApiPath('/api/interpretations/00000000-0000-0000-0000-000000000001/translate'),
+    true
+  );
 
   // Natal & temporal keys validate strictly
   assert.equal(

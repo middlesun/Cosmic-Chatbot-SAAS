@@ -60,6 +60,9 @@ async function startServer() {
         m.startReportRecoveryInterval();
       })
       .catch(() => {});
+    void import('./server/services/subjectInterpretations')
+      .then((m) => m.recoverStaleSubjectInterpretations())
+      .catch(() => {});
   });
 
   const handleShutdown = (signal: string) => {

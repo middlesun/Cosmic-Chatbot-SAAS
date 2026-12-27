@@ -202,6 +202,9 @@ export function useSubjectInterpretationsBatch(params: {
     return out;
   }, [params.keys]);
 
+  const normalizedKeysRef = useRef(normalizedKeys);
+  normalizedKeysRef.current = normalizedKeys;
+
   const keysSignature = useMemo(
     () =>
       normalizedKeys
@@ -241,13 +244,14 @@ export function useSubjectInterpretationsBatch(params: {
           return;
         }
 
-        // Backend caps each batch at 60 keys; chunk cleanly if a host tab displays more.
-        const chunks: Array<typeof normalizedKeys> = [];
-        if (normalizedKeys.length === 0) {
+        // Keep GET URLs compact across CDNs/Workers (20 keys per request, parallelized).
+        const currentKeys = normalizedKeysRef.current;
+        const chunks: Array<typeof currentKeys> = [];
+        if (currentKeys.length === 0) {
           chunks.push([]);
         } else {
-          for (let i = 0; i < normalizedKeys.length; i += 60) {
-            chunks.push(normalizedKeys.slice(i, i + 60));
+          for (let i = 0; i < currentKeys.length; i += 20) {
+            chunks.push(currentKeys.slice(i, i + 20));
           }
         }
 
@@ -255,6 +259,7 @@ export function useSubjectInterpretationsBatch(params: {
         let resolvedPolicy: SubjectInterpretationPolicyClient | null = null;
         let resolvedVersion: string | null = null;
         let resolvedHash: string | null = null;
+        let sawSuccess = false;
 
         await Promise.all(
           chunks.map(async (chunk) => {
@@ -265,7 +270,13 @@ export function useSubjectInterpretationsBatch(params: {
             const res = await fetch(`/api/interpretations/status?${qs.toString()}`, {
               headers: { Authorization: `Bearer ${token}` },
             });
-            if (!res.ok) return;
+            if (!res.ok) {
+              if (isAdmin) {
+                const errBody = await res.json().catch(() => ({}));
+                console.warn('[WhatItMeans] Status lookup failed:', res.status, errBody);
+              }
+              return;
+            }
             const data = (await res.json().catch(() => ({}))) as {
               ok?: boolean;
               policy?: SubjectInterpretationPolicyClient;
@@ -273,6 +284,7 @@ export function useSubjectInterpretationsBatch(params: {
               conventionsHash?: string;
               items?: Record<string, SubjectInterpretationStatusItem>;
             };
+            sawSuccess = true;
             if (data.policy) resolvedPolicy = data.policy;
             if (data.chartVersion) resolvedVersion = data.chartVersion;
             if (data.conventionsHash) resolvedHash = data.conventionsHash;
@@ -283,12 +295,16 @@ export function useSubjectInterpretationsBatch(params: {
         );
 
         if (!active) return;
-        setPolicy(resolvedPolicy);
-        setChartVersion(resolvedVersion);
-        setConventionsHash(resolvedHash);
-        setItemsByKey((prev) => (profileChanged ? mergedItems : { ...prev, ...mergedItems }));
-      } catch {
-        // Silently degrade — host pages remain fully functional without interpretations.
+        if (sawSuccess) {
+          setPolicy(resolvedPolicy);
+          setChartVersion(resolvedVersion);
+          setConventionsHash(resolvedHash);
+          setItemsByKey((prev) => (profileChanged ? mergedItems : { ...prev, ...mergedItems }));
+        }
+      } catch (err) {
+        if (isAdmin) {
+          console.warn('[WhatItMeans] Status lookup error:', err);
+        }
       } finally {
         if (active) setIsLoading(false);
       }
@@ -297,7 +313,7 @@ export function useSubjectInterpretationsBatch(params: {
     return () => {
       active = false;
     };
-  }, [params.enabled, params.profileId, isPreviewMode, getAccessToken, keysSignature, normalizedKeys]);
+  }, [params.enabled, params.profileId, appUser?.id, isAdmin, isPreviewMode, getAccessToken, keysSignature]);
 
   const onStatusChange = useCallback((item: SubjectInterpretationStatusItem) => {
     const key = makeSubjectLookupKey({
@@ -312,7 +328,7 @@ export function useSubjectInterpretationsBatch(params: {
   const isVisible = useMemo(() => {
     if (isPreviewMode) return true;
     if (!policy) return false;
-    if (isAdmin) return policy.allowed;
+    if (isAdmin || policy.isAdminTestRun) return policy.allowed;
     return Boolean(policy.allowed && policy.enabled && !policy.adminOnlyTesting);
   }, [isPreviewMode, isAdmin, policy]);
 

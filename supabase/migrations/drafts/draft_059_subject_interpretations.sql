@@ -50,6 +50,7 @@ ALTER TABLE public.credit_transactions
       'report_order',
       'consultation',
       'life_portrait',
+      'life_portrait_unlock',
       'portable_export',
       'subject_interpretation',
       'referral_bonus',
@@ -293,10 +294,13 @@ DECLARE
   v_desc text;
   v_subject_label text := NULLIF(left(btrim(COALESCE(p_meta ->> 'subject_label', '')), 200), '');
   v_subject_summary text := NULLIF(left(btrim(COALESCE(p_meta ->> 'subject_summary', '')), 600), '');
-  v_temp_start timestamptz := NULLIF(p_meta ->> 'temporal_start', '')::timestamptz;
-  v_temp_end timestamptz := NULLIF(p_meta ->> 'temporal_end_excl', '')::timestamptz;
+  v_temp_start_raw text := NULLIF(btrim(COALESCE(p_meta ->> 'temporal_start', '')), '');
+  v_temp_end_raw text := NULLIF(btrim(COALESCE(p_meta ->> 'temporal_end_excl', '')), '');
+  v_temp_start timestamptz := NULL;
+  v_temp_end timestamptz := NULL;
   v_lc_hash text := NULLIF(btrim(COALESCE(p_meta ->> 'life_context_hash', '')), '');
-  v_lc_at timestamptz := NULLIF(p_meta ->> 'life_context_captured_at', '')::timestamptz;
+  v_lc_at_raw text := NULLIF(btrim(COALESCE(p_meta ->> 'life_context_captured_at', '')), '');
+  v_lc_at timestamptz := NULL;
 BEGIN
   IF p_user_id IS NULL OR p_profile_id IS NULL THEN
     RETURN jsonb_build_object('ok', false, 'outcome', 'invalid_identity', 'error', 'user_id and profile_id are required.');
@@ -312,6 +316,41 @@ BEGIN
   END IF;
   IF NULLIF(btrim(COALESCE(p_lease_token, '')), '') IS NULL THEN
     RETURN jsonb_build_object('ok', false, 'outcome', 'invalid_lease_token', 'error', 'Lease token is required.');
+  END IF;
+
+  -- Guarded timestamptz parsing so malformed client metadata returns a clean JSON error
+  IF v_temp_start_raw IS NOT NULL THEN
+    IF v_temp_start_raw !~ '^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:?\d{2})?)?$' THEN
+      RETURN jsonb_build_object('ok', false, 'outcome', 'invalid_timestamp', 'error', 'Invalid temporal_start timestamp format.');
+    END IF;
+    BEGIN
+      v_temp_start := v_temp_start_raw::timestamptz;
+    EXCEPTION WHEN others THEN
+      RETURN jsonb_build_object('ok', false, 'outcome', 'invalid_timestamp', 'error', 'Invalid temporal_start timestamp value.');
+    END;
+  END IF;
+  IF v_temp_end_raw IS NOT NULL THEN
+    IF v_temp_end_raw !~ '^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:?\d{2})?)?$' THEN
+      RETURN jsonb_build_object('ok', false, 'outcome', 'invalid_timestamp', 'error', 'Invalid temporal_end_excl timestamp format.');
+    END IF;
+    BEGIN
+      v_temp_end := v_temp_end_raw::timestamptz;
+    EXCEPTION WHEN others THEN
+      RETURN jsonb_build_object('ok', false, 'outcome', 'invalid_timestamp', 'error', 'Invalid temporal_end_excl timestamp value.');
+    END;
+  END IF;
+  IF v_temp_start IS NOT NULL AND v_temp_end IS NOT NULL AND v_temp_start >= v_temp_end THEN
+    RETURN jsonb_build_object('ok', false, 'outcome', 'invalid_timestamp', 'error', 'temporal_start must be earlier than temporal_end_excl.');
+  END IF;
+  IF v_lc_at_raw IS NOT NULL THEN
+    IF v_lc_at_raw !~ '^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:?\d{2})?)?$' THEN
+      RETURN jsonb_build_object('ok', false, 'outcome', 'invalid_timestamp', 'error', 'Invalid life_context_captured_at timestamp format.');
+    END IF;
+    BEGIN
+      v_lc_at := v_lc_at_raw::timestamptz;
+    EXCEPTION WHEN others THEN
+      RETURN jsonb_build_object('ok', false, 'outcome', 'invalid_timestamp', 'error', 'Invalid life_context_captured_at timestamp value.');
+    END;
   END IF;
 
   -- Ownership check
@@ -815,6 +854,9 @@ DECLARE
   v_ttl_sec integer := LEAST(GREATEST(COALESCE(p_lease_ttl_sec, 90), 20), 300);
   v_lease_expires timestamptz := v_now + make_interval(secs => v_ttl_sec);
   v_existing public.subject_interpretation_translations%ROWTYPE;
+  v_parent_user_id uuid;
+  v_parent_status text;
+  v_parent_revision integer;
   v_id uuid;
 BEGIN
   IF p_interpretation_id IS NULL OR p_user_id IS NULL OR v_lang = '' OR COALESCE(p_revision, 0) < 1 THEN
@@ -824,6 +866,28 @@ BEGIN
   PERFORM pg_advisory_xact_lock(
     hashtextextended('wim_tr:' || p_interpretation_id::text || '|' || p_revision::text || '|' || lower(v_lang), 0)
   );
+
+  SELECT user_id, status, revision
+  INTO v_parent_user_id, v_parent_status, v_parent_revision
+  FROM public.subject_interpretations
+  WHERE id = p_interpretation_id
+  FOR SHARE;
+
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('ok', false, 'outcome', 'not_found', 'error', 'Parent interpretation not found.');
+  END IF;
+
+  IF v_parent_user_id <> p_user_id THEN
+    RETURN jsonb_build_object('ok', false, 'outcome', 'forbidden', 'error', 'Access denied.');
+  END IF;
+
+  IF v_parent_status <> 'ready' THEN
+    RETURN jsonb_build_object('ok', false, 'outcome', 'not_ready', 'error', 'Interpretation is not ready for translation.');
+  END IF;
+
+  IF v_parent_revision <> p_revision THEN
+    RETURN jsonb_build_object('ok', false, 'outcome', 'revision_mismatch', 'error', 'Interpretation revision mismatch.');
+  END IF;
 
   SELECT * INTO v_existing
   FROM public.subject_interpretation_translations

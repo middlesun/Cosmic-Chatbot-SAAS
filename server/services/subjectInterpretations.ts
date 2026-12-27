@@ -295,15 +295,253 @@ export function buildInterpretationProvenanceModifiers(params: {
   return out;
 }
 
+const ZODIAC_SIGNS_CANONICAL = [
+  'Aries',
+  'Taurus',
+  'Gemini',
+  'Cancer',
+  'Leo',
+  'Virgo',
+  'Libra',
+  'Scorpio',
+  'Sagittarius',
+  'Capricorn',
+  'Aquarius',
+  'Pisces',
+] as const;
+
+const ZODIAC_SIGN_SET = new Map<string, string>(
+  ZODIAC_SIGNS_CANONICAL.map((s) => [s.toLowerCase(), s])
+);
+
+const SIGN_LORDS_BY_INDEX = [
+  'Mars',
+  'Venus',
+  'Mercury',
+  'Moon',
+  'Sun',
+  'Mercury',
+  'Venus',
+  'Mars',
+  'Jupiter',
+  'Saturn',
+  'Saturn',
+  'Jupiter',
+] as const;
+
+const CLASSICAL_EXALTATION_SIGN: Record<string, string> = {
+  Sun: 'Aries',
+  Moon: 'Taurus',
+  Mars: 'Capricorn',
+  Mercury: 'Virgo',
+  Jupiter: 'Cancer',
+  Venus: 'Pisces',
+  Saturn: 'Libra',
+};
+
+const CLASSICAL_DEBILITATION_SIGN: Record<string, string> = {
+  Sun: 'Libra',
+  Moon: 'Scorpio',
+  Mars: 'Cancer',
+  Mercury: 'Pisces',
+  Jupiter: 'Capricorn',
+  Venus: 'Virgo',
+  Saturn: 'Aries',
+};
+
+const PLANET_NAME_MAP = new Map<string, string>([
+  ['sun', 'Sun'],
+  ['moon', 'Moon'],
+  ['mars', 'Mars'],
+  ['mercury', 'Mercury'],
+  ['jupiter', 'Jupiter'],
+  ['venus', 'Venus'],
+  ['saturn', 'Saturn'],
+  ['rahu', 'Rahu'],
+  ['ketu', 'Ketu'],
+  ['ascendant', 'Ascendant'],
+]);
+
+const CLASSICAL_SEVEN_PLANETS = new Set([
+  'Sun',
+  'Moon',
+  'Mars',
+  'Mercury',
+  'Jupiter',
+  'Venus',
+  'Saturn',
+]);
+
+const SIGN_REGEX_GROUP = ZODIAC_SIGNS_CANONICAL.join('|');
+const PLANET_REGEX_GROUP = 'Sun|Moon|Mars|Mercury|Jupiter|Venus|Saturn|Rahu|Ketu|Ascendant';
+
+// Skip clauses referencing non-D1 vargas, alternate lagnas, transits, conditionals, or negations
+const NON_D1_OR_HYPOTHETICAL_CLAUSE_RE =
+  /\b(?:d-?(?:[2-9]|[1-5]\d|60)|navam[sś]a|dasam[sś]a|dasham[sś]a|drekkana|saptam[sś]a|dwadasam[sś]a|chaturtham[sś]a|varga|bhava\s+chalit|chalit|kp\b|placidus|moon\s+chart|chandra\s+lagna|sun\s+chart|surya\s+lagna|arudha|karakam[sś]a|transit(?:s|ing)?|gochara|if\b|were\b|would\b|hypothetically|imagine|contrary\s+to|rather\s+than|instead\s+of|not\s+(?:in|placed|posited|exalted|debilitated|lord|ruler)|never\s+in|neither)\b/i;
+
+const PLANET_IN_SIGN_RE = new RegExp(
+  `\\b(${PLANET_REGEX_GROUP})\\s+(?:(?:is|sits|stands|falls|resides|placed|posited)\\s+){0,3}in\\s+(?:the\\s+sign\\s+of\\s+|sign\\s+)?(${SIGN_REGEX_GROUP})\\b`,
+  'gi'
+);
+
+const PLANET_IN_HOUSE_RE = new RegExp(
+  `\\b(${PLANET_REGEX_GROUP})\\s+(?:(?:is|sits|stands|falls|resides|occupies|occupying|placed|posited)\\s+){0,3}(?:in\\s+)?(?:the\\s+)?(?:(1[0-2]|[1-9])(?:st|nd|rd|th)\\s+house|house\\s+(1[0-2]|[1-9]))\\b`,
+  'gi'
+);
+
+const PLANET_LORDSHIP_RE = new RegExp(
+  `\\b(Sun|Moon|Mars|Mercury|Jupiter|Venus|Saturn)\\s+(?:(?:as|is|being|acts\\s+as)\\s+)?(?:the\\s+)?(?:(1[0-2]|[1-9])(?:st|nd|rd|th)[\\s-]*(?:house\\s+)?lord|lord\\s+of\\s+(?:the\\s+)?(1[0-2]|[1-9])(?:st|nd|rd|th)\\s+house|rules\\s+(?:the\\s+)?(1[0-2]|[1-9])(?:st|nd|rd|th)\\s+house)\\b`,
+  'gi'
+);
+
+const PLANET_DIGNITY_SIGN_RE = new RegExp(
+  `\\b(Sun|Moon|Mars|Mercury|Jupiter|Venus|Saturn)\\s+(?:is\\s+|being\\s+)?(exalted|debilitated)\\s+in\\s+(?:the\\s+sign\\s+of\\s+|sign\\s+)?(${SIGN_REGEX_GROUP})\\b`,
+  'gi'
+);
+
+export interface ExpectedChartFacts {
+  placements: Record<string, { sign: string; signIndex: number; house: number }>;
+  lordships: Record<string, number[]>;
+}
+
+/**
+ * Pure helper extracting canonical D1 whole-sign planet placements and lordships
+ * from `profiles.chart_json` for deterministic post-generation verification.
+ */
+export function extractExpectedChartFacts(chartData: unknown): ExpectedChartFacts | null {
+  if (!chartData || typeof chartData !== 'object') return null;
+  const rawPlanets = (chartData as { planets?: unknown }).planets;
+  if (!Array.isArray(rawPlanets) || rawPlanets.length === 0) return null;
+
+  const placements: Record<string, { sign: string; signIndex: number; house: number }> = {};
+  let ascSignIndex: number | null = null;
+
+  for (const item of rawPlanets) {
+    if (!item || typeof item !== 'object') continue;
+    const p = item as {
+      name?: unknown;
+      sign?: unknown;
+      signIndex?: unknown;
+      house?: unknown;
+    };
+    const canonicalName =
+      typeof p.name === 'string' ? PLANET_NAME_MAP.get(p.name.trim().toLowerCase()) : undefined;
+    if (!canonicalName) continue;
+
+    let signIndex: number | null = null;
+    if (typeof p.signIndex === 'number' && Number.isInteger(p.signIndex) && p.signIndex >= 0 && p.signIndex <= 11) {
+      signIndex = p.signIndex;
+    } else if (typeof p.sign === 'string') {
+      const idx = ZODIAC_SIGNS_CANONICAL.findIndex(
+        (s) => s.toLowerCase() === p.sign!.toString().trim().toLowerCase()
+      );
+      if (idx >= 0) signIndex = idx;
+    }
+    if (signIndex === null) continue;
+
+    const sign = ZODIAC_SIGNS_CANONICAL[signIndex];
+    const house =
+      typeof p.house === 'number' && Number.isInteger(p.house) && p.house >= 1 && p.house <= 12
+        ? p.house
+        : null;
+
+    if (canonicalName === 'Ascendant') {
+      ascSignIndex = signIndex;
+    }
+    if (house !== null) {
+      placements[canonicalName] = { sign, signIndex, house };
+    }
+  }
+
+  // Recompute missing houses from whole-sign Ascendant if needed
+  if (ascSignIndex !== null) {
+    for (const item of rawPlanets) {
+      if (!item || typeof item !== 'object') continue;
+      const p = item as { name?: unknown; sign?: unknown; signIndex?: unknown };
+      const canonicalName =
+        typeof p.name === 'string' ? PLANET_NAME_MAP.get(p.name.trim().toLowerCase()) : undefined;
+      if (!canonicalName || placements[canonicalName]) continue;
+      let signIndex: number | null = null;
+      if (typeof p.signIndex === 'number' && Number.isInteger(p.signIndex) && p.signIndex >= 0 && p.signIndex <= 11) {
+        signIndex = p.signIndex;
+      } else if (typeof p.sign === 'string') {
+        const idx = ZODIAC_SIGNS_CANONICAL.findIndex(
+          (s) => s.toLowerCase() === p.sign!.toString().trim().toLowerCase()
+        );
+        if (idx >= 0) signIndex = idx;
+      }
+      if (signIndex !== null) {
+        const house = ((signIndex - ascSignIndex + 12) % 12) + 1;
+        placements[canonicalName] = { sign: ZODIAC_SIGNS_CANONICAL[signIndex], signIndex, house };
+      }
+    }
+  }
+
+  if (Object.keys(placements).length === 0) return null;
+
+  const lordships: Record<string, number[]> = {};
+  if (ascSignIndex !== null) {
+    for (let house = 1; house <= 12; house += 1) {
+      const signIndex = (ascSignIndex + house - 1) % 12;
+      const lord = SIGN_LORDS_BY_INDEX[signIndex];
+      if (!lordships[lord]) lordships[lord] = [];
+      lordships[lord].push(house);
+    }
+  }
+
+  return { placements, lordships };
+}
+
+/**
+ * Normalizes a language slug or display name (e.g. 'English', 'en', 'english')
+ * to a canonical lowercase slug for reliable equality checks.
+ */
+export function normalizeLanguageSlug(value: string | null | undefined): string {
+  const trimmed = String(value || '').trim();
+  if (!trimmed) return '';
+  const meta = resolveLanguageMeta(trimmed);
+  return (meta?.slug || trimmed).trim().toLowerCase();
+}
+
+/**
+ * Validates and normalizes an optional ISO/date timestamp string before passing it to SQL RPCs.
+ * Returns `null` when empty, or `{ ok: false }` when malformed.
+ */
+export function normalizeOptionalIsoTimestamp(
+  raw: string | null | undefined
+): { ok: true; value: string | null } | { ok: false; error: string } {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return { ok: true, value: null };
+  if (!/^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.test(trimmed)) {
+    return { ok: false, error: 'Timestamp must be a valid ISO-8601 date or timestamp.' };
+  }
+  const normalized = trimmed.includes(' ') ? trimmed.replace(' ', 'T') : trimmed;
+  const parseTarget = /^\d{4}-\d{2}-\d{2}$/.test(normalized) ? `${normalized}T00:00:00.000Z` : normalized;
+  const ms = Date.parse(parseTarget);
+  if (!Number.isFinite(ms)) {
+    return { ok: false, error: 'Timestamp is out of range or invalid.' };
+  }
+  // Verify calendar date round-trip for pure YYYY-MM-DD inputs (rejects e.g. 2026-02-30)
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    const dt = new Date(ms);
+    if (dt.toISOString().slice(0, 10) !== trimmed) {
+      return { ok: false, error: 'Calendar date does not exist.' };
+    }
+  }
+  return { ok: true, value: new Date(ms).toISOString() };
+}
+
 /**
  * Deterministic pre-persistence factual & epistemic safety gate.
  * Catches fabricated probabilities, composite scores, fatalism/fear-mongering,
- * dual-reading tag leaks, and Rahu/Ketu Shadbala numeric fabrication before marking `ready`.
+ * dual-reading tag leaks, Rahu/Ketu Shadbala numeric fabrication, and explicit
+ * D1 sign/house/lordship/exaltation/debilitation contradictions before marking `ready`.
  */
 export function verifySubjectInterpretationContent(params: {
   contentMarkdown: string;
   scope: SubjectInterpretationScope;
   canonicalSubjectKey: string;
+  chartFacts?: ExpectedChartFacts | null;
 }): VerificationResult {
   const text = String(params.contentMarkdown || '').trim();
   const notes: string[] = [];
@@ -352,6 +590,82 @@ export function verifySubjectInterpretationContent(params: {
   ) {
     notes.push('Output attributed a numeric classical Shadbala score to Rahu or Ketu.');
     return { passed: false, notes };
+  }
+
+  // Deterministic classical & D1 chart-fact contradiction checks (skip non-D1/hypothetical clauses)
+  const clauses = text.split(/[.!?;:\n]+/);
+  for (const rawClause of clauses) {
+    const clause = rawClause.trim();
+    if (!clause || NON_D1_OR_HYPOTHETICAL_CLAUSE_RE.test(clause)) continue;
+
+    // 1. Classical exaltation/debilitation sign contradictions (always valid regardless of chartFacts)
+    PLANET_DIGNITY_SIGN_RE.lastIndex = 0;
+    let m: RegExpExecArray | null;
+    while ((m = PLANET_DIGNITY_SIGN_RE.exec(clause)) !== null) {
+      const planet = PLANET_NAME_MAP.get(m[1].toLowerCase());
+      const dignity = m[2].toLowerCase();
+      const claimedSign = ZODIAC_SIGN_SET.get(m[3].toLowerCase());
+      if (!planet || !claimedSign || !CLASSICAL_SEVEN_PLANETS.has(planet)) continue;
+      const expected =
+        dignity === 'exalted'
+          ? CLASSICAL_EXALTATION_SIGN[planet]
+          : CLASSICAL_DEBILITATION_SIGN[planet];
+      if (expected && expected !== claimedSign) {
+        notes.push(
+          `Classical dignity mismatch: ${planet} is ${dignity} in ${expected}, not ${claimedSign}.`
+        );
+        return { passed: false, notes };
+      }
+    }
+
+    if (!params.chartFacts) continue;
+
+    // 2. D1 planet-in-sign contradiction
+    PLANET_IN_SIGN_RE.lastIndex = 0;
+    while ((m = PLANET_IN_SIGN_RE.exec(clause)) !== null) {
+      const planet = PLANET_NAME_MAP.get(m[1].toLowerCase());
+      const claimedSign = ZODIAC_SIGN_SET.get(m[2].toLowerCase());
+      if (!planet || !claimedSign) continue;
+      const expected = params.chartFacts.placements[planet];
+      if (expected && expected.sign !== claimedSign) {
+        notes.push(
+          `D1 sign mismatch: ${planet} is in ${expected.sign}, output claimed ${claimedSign}.`
+        );
+        return { passed: false, notes };
+      }
+    }
+
+    // 3. D1 planet-in-house contradiction
+    PLANET_IN_HOUSE_RE.lastIndex = 0;
+    while ((m = PLANET_IN_HOUSE_RE.exec(clause)) !== null) {
+      const planet = PLANET_NAME_MAP.get(m[1].toLowerCase());
+      const houseNum = Number(m[2] || m[3]);
+      if (!planet || !Number.isInteger(houseNum) || houseNum < 1 || houseNum > 12) continue;
+      const expected = params.chartFacts.placements[planet];
+      if (expected && expected.house !== houseNum) {
+        notes.push(
+          `D1 house mismatch: ${planet} is in house ${expected.house}, output claimed house ${houseNum}.`
+        );
+        return { passed: false, notes };
+      }
+    }
+
+    // 4. D1 classical lordship contradiction
+    if (!/\b(?:co-?lord|co-?ruler|dispositor|star\s+lord|sub\s+lord|nakshatra\s+lord)\b/i.test(clause)) {
+      PLANET_LORDSHIP_RE.lastIndex = 0;
+      while ((m = PLANET_LORDSHIP_RE.exec(clause)) !== null) {
+        const planet = PLANET_NAME_MAP.get(m[1].toLowerCase());
+        const claimedHouse = Number(m[2] || m[3] || m[4]);
+        if (!planet || !Number.isInteger(claimedHouse) || claimedHouse < 1 || claimedHouse > 12) continue;
+        const ruled = params.chartFacts.lordships[planet];
+        if (ruled && ruled.length > 0 && !ruled.includes(claimedHouse)) {
+          notes.push(
+            `D1 lordship mismatch: ${planet} rules house(s) ${ruled.join(', ')}, output claimed house ${claimedHouse}.`
+          );
+          return { passed: false, notes };
+        }
+      }
+    }
   }
 
   // Flag conversational follow-up endings softly (do not fail hard if otherwise solid)
@@ -412,19 +726,26 @@ async function loadOwnedProfile(userId: string, profileId: string) {
   const { data: profile, error } = await supabaseAdmin
     .from('profiles')
     .select(
-      'id, user_id, name, short_name, birth_date, birth_time, birth_city, birth_state, birth_country, current_city, current_state, current_country, life_context_json, is_activated, updated_at, analytical_updated_at, chart_version, chart_data_json'
+      'id, user_id, name, short_name, birth_date, birth_time, birth_city, birth_state, birth_country, current_city, current_state, current_country, life_context_json, is_activated, updated_at, analytical_updated_at, chart_json'
     )
     .eq('id', profileId)
     .maybeSingle();
 
-  if (error || !profile) {
+  if (error) {
+    logger.error('[subjectInterpretations] Failed to load profile', {
+      profileId,
+      error: error.message,
+    });
+    throw new SubjectInterpretationHttpError(500, 'Unable to load birth profile.', 'PROFILE_QUERY_FAILED');
+  }
+  if (!profile) {
     throw new SubjectInterpretationHttpError(404, 'Birth profile not found.', 'PROFILE_NOT_FOUND');
   }
   if (profile.user_id !== userId) {
     throw new SubjectInterpretationHttpError(403, 'Access denied for this birth profile.', 'PROFILE_FORBIDDEN');
   }
 
-  const chartDataRaw = (profile as Record<string, unknown>).chart_data_json as
+  const chartDataRaw = (profile as Record<string, unknown>).chart_json as
     | {
         meta?: { ayanamsha?: string; nodeType?: string; houseSystem?: string };
         vimshottari?: {
@@ -432,16 +753,19 @@ async function loadOwnedProfile(userId: string, profileId: string) {
           yearLengthDays?: number;
           dashaYearConventionDays?: number;
         };
+        planets?: unknown[];
       }
     | null
     | undefined;
   const meta = chartDataRaw?.meta;
 
+  // Use Migration 038 analytical_updated_at so metadata/life_context edits never falsely invalidate interpretations
   const chartVersion =
-    typeof (profile as Record<string, unknown>).chart_version === 'string' &&
-    String((profile as Record<string, unknown>).chart_version).trim()
-      ? String((profile as Record<string, unknown>).chart_version).trim()
-      : String(profile.updated_at || 'v1');
+    typeof profile.analytical_updated_at === 'string' && profile.analytical_updated_at.trim()
+      ? profile.analytical_updated_at.trim()
+      : typeof profile.updated_at === 'string' && profile.updated_at.trim()
+        ? profile.updated_at.trim()
+        : 'v1';
 
   const dashaYearDays = extractDashaYearDays(chartDataRaw);
 
@@ -452,6 +776,8 @@ async function loadOwnedProfile(userId: string, profileId: string) {
     dashaYearDays,
     houseSystem: meta?.houseSystem || 'whole_sign',
   });
+
+  const chartFacts = extractExpectedChartFacts(chartDataRaw);
 
   return {
     profile: profile as ConsultationProfileRecord & {
@@ -464,6 +790,7 @@ async function loadOwnedProfile(userId: string, profileId: string) {
     chartVersion,
     conventionsHash,
     dashaYearDays,
+    chartFacts,
   };
 }
 
@@ -677,16 +1004,17 @@ export async function getInterpretationById(params: {
     .filter((t) => t.status === 'ready')
     .map((t) => String(t.language_slug));
 
-  const targetLang = params.requestedLanguage?.trim() || null;
+  const targetLangSlug = normalizeLanguageSlug(params.requestedLanguage);
+  const originalLangSlug = normalizeLanguageSlug(rec.original_language);
   let activeContent = rec.content_markdown || null;
   let activeLanguage = rec.original_language;
   let activeDir: 'ltr' | 'rtl' = resolveLanguageMeta(rec.original_language)?.dir || 'ltr';
 
-  if (targetLang && targetLang.toLowerCase() !== rec.original_language.toLowerCase()) {
+  if (targetLangSlug && targetLangSlug !== originalLangSlug) {
     const hit = (trRows || []).find(
       (t) =>
         t.status === 'ready' &&
-        String(t.language_slug).toLowerCase() === targetLang.toLowerCase()
+        normalizeLanguageSlug(String(t.language_slug)) === targetLangSlug
     );
     if (hit && hit.translated_markdown) {
       activeContent = String(hit.translated_markdown);
@@ -721,6 +1049,7 @@ async function runInterpretationGenerationJob(params: {
   targetDateIso: string;
   dashaIdentity: DashaPeriodSubjectIdentity | null;
   dashaYearDays: string;
+  chartFacts?: ExpectedChartFacts | null;
   originalLanguage: string;
   outputFormat: SubjectInterpretationFormat;
   leaseToken: string;
@@ -885,6 +1214,7 @@ async function runInterpretationGenerationJob(params: {
             contentMarkdown: cleanedContent,
             scope: params.scope,
             canonicalSubjectKey: params.canonicalSubjectKey,
+            chartFacts: params.chartFacts ?? null,
           });
 
     const usage = completion.usage;
@@ -902,7 +1232,7 @@ async function runInterpretationGenerationJob(params: {
 
     if (!verification.passed) {
       // Persist cost telemetry BEFORE refunding atomically so cost data is never lost
-      await supabaseAdmin
+      const { error: telemetryErr } = await supabaseAdmin
         .from('subject_interpretations')
         .update({
           model_used: selectedModel,
@@ -929,18 +1259,31 @@ async function runInterpretationGenerationJob(params: {
         .eq('id', params.interpretationId)
         .eq('lease_token', params.leaseToken);
 
-      await supabaseAdmin.rpc('refund_subject_interpretation_atomic', {
+      if (telemetryErr) {
+        logger.warn('[subjectInterpretations] Failed to persist pre-refund telemetry', {
+          interpretationId: params.interpretationId,
+          error: telemetryErr.message,
+        });
+      }
+
+      const { error: refundErr } = await supabaseAdmin.rpc('refund_subject_interpretation_atomic', {
         p_interpretation_id: params.interpretationId,
         p_reason: verification.notes.join(' ').slice(0, 350),
         p_error_code: 'VERIFICATION_FAILED',
         p_expected_lease_token: params.leaseToken,
         p_expected_attempt_count: params.attemptCount,
       });
+      if (refundErr) {
+        logger.error('[subjectInterpretations] Atomic verification refund RPC failed', {
+          interpretationId: params.interpretationId,
+          error: refundErr.message,
+        });
+      }
       return;
     }
 
     const nowIso = new Date().toISOString();
-    await supabaseAdmin
+    const { data: readyRow, error: readyErr } = await supabaseAdmin
       .from('subject_interpretations')
       .update({
         status: 'ready',
@@ -995,7 +1338,22 @@ async function runInterpretationGenerationJob(params: {
         updated_at: nowIso,
       })
       .eq('id', params.interpretationId)
-      .eq('lease_token', params.leaseToken);
+      .eq('lease_token', params.leaseToken)
+      .select('id')
+      .maybeSingle();
+
+    if (readyErr) {
+      logger.error('[subjectInterpretations] Failed to persist ready interpretation', {
+        interpretationId: params.interpretationId,
+        error: readyErr.message,
+      });
+      throw new Error(`Failed to save interpretation: ${readyErr.message}`);
+    }
+    if (!readyRow) {
+      logger.warn('[subjectInterpretations] Lease reclaimed before completion write; skipping refund', {
+        interpretationId: params.interpretationId,
+      });
+    }
   } catch (err) {
     const safeMsg =
       err instanceof Error ? err.message.slice(0, 300) : 'Interpretation generation failed.';
@@ -1072,7 +1430,29 @@ export async function requestSubjectInterpretationGeneration(params: {
     );
   }
 
-  const { profile, chartVersion, conventionsHash, dashaYearDays } = await loadOwnedProfile(
+  let validatedTemporalStart: string | null = dashaIdentity ? dashaIdentity.temporalStart : null;
+  let validatedTemporalEndExcl: string | null = dashaIdentity ? dashaIdentity.temporalEndExcl : null;
+  if (!dashaIdentity) {
+    const startCheck = normalizeOptionalIsoTimestamp(params.temporalStart);
+    if (!startCheck.ok) {
+      throw new SubjectInterpretationHttpError(400, startCheck.error, 'INVALID_TIMESTAMP');
+    }
+    const endCheck = normalizeOptionalIsoTimestamp(params.temporalEndExcl);
+    if (!endCheck.ok) {
+      throw new SubjectInterpretationHttpError(400, endCheck.error, 'INVALID_TIMESTAMP');
+    }
+    if (startCheck.value && endCheck.value && Date.parse(startCheck.value) >= Date.parse(endCheck.value)) {
+      throw new SubjectInterpretationHttpError(
+        400,
+        'temporalStart must be earlier than temporalEndExcl.',
+        'INVALID_TIMESTAMP'
+      );
+    }
+    validatedTemporalStart = startCheck.value;
+    validatedTemporalEndExcl = endCheck.value;
+  }
+
+  const { profile, chartVersion, conventionsHash, dashaYearDays, chartFacts } = await loadOwnedProfile(
     params.userId,
     params.profileId
   );
@@ -1121,10 +1501,8 @@ export async function requestSubjectInterpretationGeneration(params: {
       p_meta: {
         subject_label: params.subjectLabel || dashaIdentity?.subjectLabel || null,
         subject_summary: params.subjectSummary || null,
-        temporal_start: dashaIdentity ? dashaIdentity.temporalStart : params.temporalStart || null,
-        temporal_end_excl: dashaIdentity
-          ? dashaIdentity.temporalEndExcl
-          : params.temporalEndExcl || null,
+        temporal_start: validatedTemporalStart,
+        temporal_end_excl: validatedTemporalEndExcl,
         life_context_hash: lcHash,
         life_context_captured_at: lcHash ? nowIso : null,
       },
@@ -1180,6 +1558,7 @@ export async function requestSubjectInterpretationGeneration(params: {
         targetDateIso,
         dashaIdentity,
         dashaYearDays,
+        chartFacts,
         originalLanguage: String(res.original_language || originalLanguage),
         outputFormat:
           res.output_format === 'structured_dossier' ? 'structured_dossier' : 'narrative',
@@ -1233,7 +1612,7 @@ export async function translateSubjectInterpretation(params: {
     );
   }
 
-  if (targetMeta.slug.toLowerCase() === String(row.original_language || '').toLowerCase()) {
+  if (targetMeta.slug.toLowerCase() === normalizeLanguageSlug(row.original_language)) {
     return {
       ok: true,
       outcome: 'original',
@@ -1300,7 +1679,7 @@ export async function translateSubjectInterpretation(params: {
       sourceLanguageSlugOrCode: String(row.original_language || 'English'),
     });
 
-    await supabaseAdmin
+    const { error: trSaveErr } = await supabaseAdmin
       .from('subject_interpretation_translations')
       .update({
         status: 'ready',
@@ -1322,6 +1701,15 @@ export async function translateSubjectInterpretation(params: {
       .eq('id', String(lock.id))
       .eq('lease_token', leaseToken);
 
+    if (trSaveErr) {
+      logger.error('[subjectInterpretations] Failed to persist ready translation', {
+        interpretationId: row.id,
+        languageSlug: targetMeta.slug,
+        error: trSaveErr.message,
+      });
+      throw new Error(`Failed to save translation: ${trSaveErr.message}`);
+    }
+
     return {
       ok: true,
       outcome: 'translated',
@@ -1331,7 +1719,7 @@ export async function translateSubjectInterpretation(params: {
     };
   } catch (err) {
     const safeMsg = err instanceof Error ? err.message.slice(0, 260) : 'Translation failed.';
-    await supabaseAdmin
+    const { error: trFailErr } = await supabaseAdmin
       .from('subject_interpretation_translations')
       .update({
         status: 'failed',
@@ -1342,6 +1730,14 @@ export async function translateSubjectInterpretation(params: {
       })
       .eq('id', String(lock.id))
       .eq('lease_token', leaseToken);
+
+    if (trFailErr) {
+      logger.warn('[subjectInterpretations] Failed to mark translation as failed', {
+        interpretationId: row.id,
+        languageSlug: targetMeta.slug,
+        error: trFailErr.message,
+      });
+    }
 
     throw new SubjectInterpretationHttpError(502, safeMsg, 'TRANSLATION_FAILED');
   }
