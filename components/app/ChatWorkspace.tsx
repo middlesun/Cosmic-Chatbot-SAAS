@@ -1115,14 +1115,16 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
   }, [activeTabId, tabs, isPreviewMode, embeddedPreview, workspaceStorageScope]);
 
   // Report live Chat streaming activity to persistent WorkspaceActivityContext (so Apps see live status)
+  const updateChatActivity = workspaceActivity?.updateChatActivity;
+  const markChatViewed = workspaceActivity?.markChatViewed;
   useEffect(() => {
-    if (embeddedPreview || !workspaceActivity) return;
+    if (embeddedPreview || !updateChatActivity) return;
     const activeLabel =
       activeConversation?.companion_persona_json?.name ||
       activeConversation?.title ||
       activeTab?.label ||
       'Chat';
-    workspaceActivity.updateChatActivity({
+    updateChatActivity({
       isStreaming,
       conversationId: activeConversation?.id || activeTab?.conversationId || null,
       label: activeLabel,
@@ -1137,13 +1139,13 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
     embeddedPreview,
     isStreaming,
     isWorkspaceVisible,
-    workspaceActivity,
+    updateChatActivity,
   ]);
 
   useEffect(() => {
-    if (embeddedPreview || !workspaceActivity || !isWorkspaceVisible) return;
-    workspaceActivity.markChatViewed();
-  }, [embeddedPreview, isWorkspaceVisible, workspaceActivity]);
+    if (embeddedPreview || !markChatViewed || !isWorkspaceVisible) return;
+    markChatViewed();
+  }, [embeddedPreview, isWorkspaceVisible, markChatViewed]);
 
   // Persist composer draft per conversation/tab across switches and page refreshes (account-scoped)
   const draftPersistKey = getDraftStorageKey(

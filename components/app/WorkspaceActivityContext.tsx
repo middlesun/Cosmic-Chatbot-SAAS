@@ -134,17 +134,29 @@ export const WorkspaceActivityProvider: React.FC<{ children: React.ReactNode }> 
           : next.isStreaming
           ? false
           : prev.completedUnread;
+        const nextLabel = next.label || prev.label || 'Chat';
+        const nextCompletedAt = justFinishedWhileAway
+          ? Date.now()
+          : next.isChatVisible
+          ? null
+          : prev.completedAt;
+
+        if (
+          prev.isStreaming === next.isStreaming &&
+          prev.conversationId === next.conversationId &&
+          prev.label === nextLabel &&
+          prev.completedUnread === completedUnread &&
+          prev.completedAt === nextCompletedAt
+        ) {
+          return prev;
+        }
 
         return {
           isStreaming: next.isStreaming,
           conversationId: next.conversationId,
-          label: next.label || prev.label || 'Chat',
+          label: nextLabel,
           completedUnread,
-          completedAt: justFinishedWhileAway
-            ? Date.now()
-            : next.isChatVisible
-            ? null
-            : prev.completedAt,
+          completedAt: nextCompletedAt,
         };
       });
     },
