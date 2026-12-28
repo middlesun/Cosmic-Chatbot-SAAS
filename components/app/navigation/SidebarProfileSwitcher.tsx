@@ -146,14 +146,14 @@ const SidebarProfileSwitcher: React.FC<SidebarProfileSwitcherProps> = ({
           : 'absolute left-0 right-0 top-full mt-1.5 z-50 rounded-2xl border shadow-xl overflow-hidden'
       } ${
         isDark
-          ? 'border-[#332E27] bg-[#24211D]'
+          ? 'border-[#2B2924] bg-[#191816]'
           : 'border-[#3D3830]/15 bg-[#FDFBF7]'
       }`}
     >
       <div
         className={`px-3 py-2 border-b flex items-center justify-between gap-2 ${
           isDark
-            ? 'border-[#2E2A24] bg-[#1B1916]/80'
+            ? 'border-[#242320] bg-[#111110]/80'
             : 'border-[#3D3830]/10 bg-[#F1ECE3]/75'
         }`}
       >
@@ -202,8 +202,8 @@ const SidebarProfileSwitcher: React.FC<SidebarProfileSwitcherProps> = ({
                 className={`w-full flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition-colors cursor-pointer ${
                   isDark
                     ? isSelected
-                      ? 'bg-[#302B24] text-[#F4EFE6]'
-                      : 'text-[#B0A799] hover:bg-[#2F2B24] hover:text-[#F4EFE6]'
+                      ? 'bg-[#272622] text-[#ECE7DE]'
+                      : 'text-[#B0A799] hover:bg-[#262521] hover:text-[#ECE7DE]'
                     : isSelected
                     ? 'bg-[#EAE3D7]/85 text-[#3D3830]'
                     : 'text-[#5C5449] hover:bg-[#F1ECE3]/80 hover:text-[#3D3830]'
@@ -212,7 +212,7 @@ const SidebarProfileSwitcher: React.FC<SidebarProfileSwitcherProps> = ({
                 <span
                   className={`h-7 w-7 rounded-full border flex items-center justify-center shrink-0 ${
                     isDark
-                      ? 'bg-[#1B1916] border-transparent text-[#B8965A]'
+                      ? 'bg-[#111110] border-transparent text-[#B8965A]'
                       : 'bg-[#EAE3D7] border-[#3D3830]/10 text-[#8B7355]'
                   }`}
                 >
@@ -221,7 +221,7 @@ const SidebarProfileSwitcher: React.FC<SidebarProfileSwitcherProps> = ({
                 <span className="min-w-0 flex-1">
                   <span
                     className={`block truncate text-xs font-semibold ${
-                      isDark ? 'text-[#F4EFE6]' : 'text-[#3D3830]'
+                      isDark ? 'text-[#ECE7DE]' : 'text-[#3D3830]'
                     }`}
                   >
                     {label}
@@ -246,7 +246,7 @@ const SidebarProfileSwitcher: React.FC<SidebarProfileSwitcherProps> = ({
       <div
         className={`border-t p-1.5 space-y-0.5 ${
           isDark
-            ? 'border-[#2E2A24] bg-[#1B1916]/80'
+            ? 'border-[#242320] bg-[#111110]/80'
             : 'border-[#3D3830]/10 bg-[#FAF7F2]'
         }`}
       >
@@ -255,7 +255,7 @@ const SidebarProfileSwitcher: React.FC<SidebarProfileSwitcherProps> = ({
           onClick={() => handleGoTo('/app/profiles?new=1')}
           className={`w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-semibold transition-colors cursor-pointer ${
             isDark
-              ? 'text-[#F4EFE6] hover:bg-[#2A2621]'
+              ? 'text-[#ECE7DE] hover:bg-[#21201D]'
               : 'text-[#3D3830] hover:bg-[#EAE3D7]/60'
           }`}
         >
@@ -267,7 +267,7 @@ const SidebarProfileSwitcher: React.FC<SidebarProfileSwitcherProps> = ({
           onClick={() => handleGoTo('/app/profiles')}
           className={`w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-medium transition-colors cursor-pointer ${
             isDark
-              ? 'text-[#B0A799] hover:bg-[#2A2621] hover:text-[#F4EFE6]'
+              ? 'text-[#B0A799] hover:bg-[#21201D] hover:text-[#ECE7DE]'
               : 'text-[#5C5449] hover:bg-[#EAE3D7]/60 hover:text-[#3D3830]'
           }`}
         >
@@ -291,8 +291,8 @@ const SidebarProfileSwitcher: React.FC<SidebarProfileSwitcherProps> = ({
             className={`h-10 w-10 rounded-xl border flex items-center justify-center transition-colors cursor-pointer ${
               isDark
                 ? isOpen
-                  ? 'bg-[#2E2922] border-transparent text-[#F4EFE6]'
-                  : 'bg-[#26231F] border-transparent text-[#B8965A] hover:bg-[#2F2B24]'
+                  ? 'bg-[#242320] border-transparent text-[#ECE7DE]'
+                  : 'bg-[#1C1B19] border-transparent text-[#B8965A] hover:bg-[#262521]'
                 : isOpen
                 ? 'bg-[#FDFBF7] border-[#3D3830]/25 text-[#3D3830] shadow-xs'
                 : 'bg-[#FDFBF7]/90 border-[#3D3830]/12 text-[#8B7355] hover:bg-[#FDFBF7] hover:text-[#3D3830]'
@@ -300,7 +300,7 @@ const SidebarProfileSwitcher: React.FC<SidebarProfileSwitcherProps> = ({
           >
             <span
               className={`h-7 w-7 rounded-full flex items-center justify-center ${
-                isDark ? 'bg-[#1B1916] text-[#B8965A]' : 'bg-[#EAE3D7] text-[#8B7355]'
+                isDark ? 'bg-[#111110] text-[#B8965A]' : 'bg-[#EAE3D7] text-[#8B7355]'
               }`}
             >
               <User className="h-3.5 w-3.5" />
@@ -323,8 +323,8 @@ const SidebarProfileSwitcher: React.FC<SidebarProfileSwitcherProps> = ({
         className={`w-full flex items-center gap-2.5 rounded-2xl border px-3 py-2.5 text-left transition-colors cursor-pointer ${
           isDark
             ? isOpen
-              ? 'bg-[#2E2922] border-transparent'
-              : 'bg-[#26231F] border-transparent hover:bg-[#2D2923]'
+              ? 'bg-[#242320] border-transparent'
+              : 'bg-[#1C1B19] border-transparent hover:bg-[#252420]'
             : isOpen
             ? 'bg-[#FDFBF7] border-[#3D3830]/22 shadow-xs'
             : 'bg-[#FDFBF7]/90 border-[#3D3830]/12 hover:bg-[#FDFBF7] hover:border-[#3D3830]/20'
@@ -333,7 +333,7 @@ const SidebarProfileSwitcher: React.FC<SidebarProfileSwitcherProps> = ({
         <span
           className={`h-8 w-8 rounded-full border flex items-center justify-center shrink-0 ${
             isDark
-              ? 'bg-[#1B1916] border-transparent text-[#B8965A]'
+              ? 'bg-[#111110] border-transparent text-[#B8965A]'
               : 'bg-[#EAE3D7] border-[#3D3830]/8 text-[#8B7355]'
           }`}
         >
@@ -343,7 +343,7 @@ const SidebarProfileSwitcher: React.FC<SidebarProfileSwitcherProps> = ({
         <span className="min-w-0 flex-1">
           <span
             className={`block truncate text-[13px] font-semibold leading-tight ${
-              isDark ? 'text-[#F4EFE6]' : 'text-[#3D3830]'
+              isDark ? 'text-[#ECE7DE]' : 'text-[#3D3830]'
             }`}
           >
             {displayName}

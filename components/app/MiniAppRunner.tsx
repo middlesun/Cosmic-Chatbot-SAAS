@@ -26,10 +26,15 @@ import { useOptionalWorkspaceDirectory } from './WorkspaceDirectoryContext';
 import { makeExperienceKey } from '../../lib/experienceDirectory';
 import { useSidebarTheme } from '../../lib/sidebarTheme';
 import {
+  READER_ATMOSPHERE_STORAGE_KEY,
   buildExperienceAmbientGradient,
   buildExperienceThemeStyle,
   buildExperienceWallpaperLayer,
+  hasExperienceAtmosphere,
+  resolveEffectiveBackdropMode,
+  type ReaderAtmospherePreference,
 } from '../../lib/experienceTheme';
+import { readScopedString, writeScopedString } from '../../lib/scopedStorage';
 import AstrologyModeToggle from './AstrologyModeToggle';
 import CustomSelect from './CustomSelect';
 import CustomDatePicker from './CustomDatePicker';
@@ -905,23 +910,57 @@ const MiniAppRunner: React.FC = () => {
   }, [profiles, selectedProfileId]);
 
   const appSidebarTheme = useSidebarTheme();
+  const appScopeKey = workspaceActivity?.scopeKey || (isPreviewMode ? 'preview' : 'anon');
+  const [readerAtmosphere, setReaderAtmosphere] = useState<ReaderAtmospherePreference>(() => {
+    const saved = readScopedString(READER_ATMOSPHERE_STORAGE_KEY, appScopeKey);
+    return saved === 'calm' ? 'calm' : 'on';
+  });
+  useEffect(() => {
+    const saved = readScopedString(READER_ATMOSPHERE_STORAGE_KEY, appScopeKey);
+    setReaderAtmosphere(saved === 'calm' ? 'calm' : 'on');
+  }, [appScopeKey]);
+  const handleToggleReaderAtmosphere = useCallback(() => {
+    setReaderAtmosphere((prev) => {
+      const next: ReaderAtmospherePreference = prev === 'calm' ? 'on' : 'calm';
+      writeScopedString(READER_ATMOSPHERE_STORAGE_KEY, appScopeKey, next);
+      return next;
+    });
+  }, [appScopeKey]);
+
   const appAppearance = appDef?.appearance || null;
+  const appHasAtmosphere = hasExperienceAtmosphere(appAppearance);
+  const effectiveAppBackdropMode = resolveEffectiveBackdropMode(appAppearance, readerAtmosphere);
   const hasCustomAppTheme =
+    readerAtmosphere === 'on' &&
     Boolean(appAppearance?.color_theme) &&
     appAppearance?.color_theme?.mode !== 'default' &&
     Boolean(appAppearance?.color_theme?.palette);
   const appThemeStyle = useMemo(
-    () => buildExperienceThemeStyle(appAppearance, null, appSidebarTheme),
-    [appAppearance, appSidebarTheme]
+    () => buildExperienceThemeStyle(appAppearance, null, appSidebarTheme, readerAtmosphere),
+    [appAppearance, appSidebarTheme, readerAtmosphere]
   );
   const appWallpaperLayer = useMemo(
-    () => buildExperienceWallpaperLayer(appAppearance),
-    [appAppearance]
+    () => buildExperienceWallpaperLayer(appAppearance, readerAtmosphere),
+    [appAppearance, readerAtmosphere]
   );
   const appAmbientGradient = useMemo(
-    () => buildExperienceAmbientGradient(appAppearance, null),
-    [appAppearance]
+    () => buildExperienceAmbientGradient(appAppearance, null, readerAtmosphere),
+    [appAppearance, readerAtmosphere]
   );
+
+  // Sync subtle active experience tint to WorkspaceSidebar (equality-guarded, zero loops)
+  const setActiveExperienceNav = workspaceActivity?.setActiveExperienceNav;
+  const appNavBgVar = (appThemeStyle as Record<string, string>)?.['--cc-exp-nav-bg'] || '';
+  const appNavInkVar = (appThemeStyle as Record<string, string>)?.['--cc-exp-nav-ink'] || '';
+  const appAccentVar = (appThemeStyle as Record<string, string>)?.['--cc-exp-accent'] || '';
+  useEffect(() => {
+    if (!setActiveExperienceNav) return;
+    if (hasCustomAppTheme && appNavBgVar) {
+      setActiveExperienceNav({ navBg: appNavBgVar, navInk: appNavInkVar, accent: appAccentVar });
+    } else {
+      setActiveExperienceNav(null);
+    }
+  }, [hasCustomAppTheme, appNavBgVar, appNavInkVar, appAccentVar, setActiveExperienceNav]);
 
   if (!appDef && !catalogLoaded) {
     return (
@@ -969,16 +1008,22 @@ const MiniAppRunner: React.FC = () => {
   return (
     <div
       data-experience-themed={hasCustomAppTheme ? 'custom' : 'default'}
+      data-backdrop-mode={effectiveAppBackdropMode}
       style={{
         ...appThemeStyle,
-        backgroundColor: hasCustomAppTheme ? 'var(--cc-exp-surface, #FAF7F2)' : undefined,
+        backgroundColor:
+          hasCustomAppTheme || effectiveAppBackdropMode === 'observatory'
+            ? 'var(--cc-exp-surface, #FAF7F2)'
+            : undefined,
         backgroundImage:
-          !appWallpaperLayer && appAmbientGradient && hasCustomAppTheme
+          !appWallpaperLayer && appAmbientGradient && (hasCustomAppTheme || effectiveAppBackdropMode === 'observatory')
             ? appAmbientGradient
             : undefined,
       }}
-      className={`relative isolate max-w-4xl mx-auto space-y-7 pb-12 rounded-3xl ${
-        hasCustomAppTheme || appWallpaperLayer ? 'p-4 sm:p-6' : ''
+      className={`relative isolate max-w-4xl mx-auto pb-12 rounded-3xl ${
+        hasCustomAppTheme || appWallpaperLayer || effectiveAppBackdropMode === 'observatory'
+          ? 'p-3 sm:p-5 md:p-6'
+          : ''
       }`}
     >
       {appWallpaperLayer && (
@@ -1004,17 +1049,27 @@ const MiniAppRunner: React.FC = () => {
           <div
             className="absolute inset-0"
             style={{
-              backgroundColor: `rgba(250, 247, 242, ${appWallpaperLayer.dim * 0.65})`,
+              backgroundColor: appWallpaperLayer.scrimRgba,
             }}
           />
         </div>
       )}
 
+      <div
+        className={`cc-exp-app-surface space-y-7 ${
+          effectiveAppBackdropMode === 'framed'
+            ? 'cc-exp-reading-sheet rounded-2xl p-4 sm:p-6'
+            : ''
+        }`}
+      >
       {/* Calm Top Navigation & Context Bar */}
       <header
-        className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[rgba(61,56,48,0.10)] pb-5"
+        className="cc-exp-header-bar relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[rgba(61,56,48,0.10)] pb-5 rounded-t-xl px-1"
         style={{
-          borderBottomColor: hasCustomAppTheme ? 'var(--cc-exp-accent)' : undefined,
+          borderBottomColor:
+            hasCustomAppTheme || effectiveAppBackdropMode === 'observatory'
+              ? 'var(--cc-exp-hairline, rgba(184, 150, 90, 0.28))'
+              : undefined,
         }}
       >
         <div className="flex items-start gap-3.5 min-w-0">
@@ -1058,6 +1113,32 @@ const MiniAppRunner: React.FC = () => {
                 surface="elevated"
               />
             </div>
+          )}
+          {appHasAtmosphere && (
+            <button
+              type="button"
+              onClick={handleToggleReaderAtmosphere}
+              title={
+                readerAtmosphere === 'calm'
+                  ? 'Show wallpaper & smoked glass atmosphere'
+                  : 'Switch to Calm Paper ivory reading'
+              }
+              aria-label={
+                readerAtmosphere === 'calm'
+                  ? 'Enable backdrop atmosphere'
+                  : 'Switch to Calm Paper mode'
+              }
+              className={`h-10 inline-flex items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold shadow-[var(--cc-shadow-xs)] transition-colors cursor-pointer shrink-0 ${
+                readerAtmosphere === 'on'
+                  ? 'border-[#B8965A]/55 bg-[#121210] text-[#ECE7DE]'
+                  : 'border-[#3D3830]/12 bg-[#FFFFFF] text-[#5C5449] hover:text-[#3D3830] hover:bg-[#EFEAE0]/70'
+              }`}
+            >
+              <Sparkles className="h-3.5 w-3.5 text-[#B8965A]" />
+              <span className="hidden sm:inline">
+                {readerAtmosphere === 'on' ? 'Atmosphere' : 'Calm Paper'}
+              </span>
+            </button>
           )}
           <button
             type="button"
@@ -2552,6 +2633,7 @@ const MiniAppRunner: React.FC = () => {
           )}
         </>
       )}
+      </div>
     </div>
   );
 };

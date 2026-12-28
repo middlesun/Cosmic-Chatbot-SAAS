@@ -2121,6 +2121,218 @@
             max-width: 100%;
             overflow-x: clip;
         }
+
+        /* ============================================================
+           EXPERIENCE ATMOSPHERE — FRAMED & OBSERVATORY BACKDROP MODES
+           Restrained Obsidian Charcoal + Matte Antique Gold (zero #000000)
+           ============================================================ */
+        [data-backdrop-mode="framed"] .cc-exp-reading-sheet {
+            background-color: var(--cc-exp-surface-card, rgba(250, 247, 242, 0.94));
+            border: 1px solid var(--cc-exp-surface-card-border, rgba(61, 56, 48, 0.12));
+            box-shadow: 0 18px 44px -20px rgba(18, 18, 16, 0.42);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+        }
+
+        [data-backdrop-mode="framed"] .cc-exp-header-bar {
+            background-color: var(--cc-exp-header-bg, rgba(250, 247, 242, 0.88)) !important;
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+        }
+
+        [data-backdrop-mode="observatory"] {
+            color: var(--cc-exp-surface-ink, #ECE7DE);
+        }
+
+        [data-backdrop-mode="observatory"] .cc-exp-header-bar {
+            background-color: var(--cc-exp-header-bg, rgba(16, 16, 14, 0.72)) !important;
+            border-bottom-color: var(--cc-exp-hairline, rgba(184, 150, 90, 0.28)) !important;
+            color: var(--cc-exp-header-ink, #ECE7DE);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+        }
+
+        [data-backdrop-mode="observatory"] .cc-exp-header-bar :is(h1, h2, h3, p, span, button, a) {
+            color: inherit;
+        }
+
+        [data-backdrop-mode="observatory"] .cc-exp-header-bar :is(button, a) {
+            border-color: rgba(236, 231, 222, 0.14);
+        }
+
+        [data-backdrop-mode="observatory"] .cc-exp-header-bar :is(button.bg-\[\#FAF7F2\], button.bg-\[\#FFFFFF\], a.bg-\[\#FFFFFF\]) {
+            background-color: rgba(22, 22, 20, 0.65) !important;
+            color: #ECE7DE !important;
+            border-color: rgba(236, 231, 222, 0.16) !important;
+        }
+
+        [data-backdrop-mode="observatory"] .cc-exp-header-bar :is(button:hover, a:hover) {
+            background-color: rgba(34, 33, 30, 0.78) !important;
+        }
+
+        /* Smoked obsidian cards & reading prose inside Observatory mode (never gold body text) */
+        [data-backdrop-mode="observatory"] .cc-exp-thread-surface :is(
+            [class*="bg-[#FFFFFF]"],
+            [class*="bg-[#FDFBF7]"],
+            [class*="bg-[#FAF7F2]"],
+            [class*="bg-[#F1ECE3]"],
+            [class*="bg-[#EAE3D7]"]
+        ) {
+            background-color: var(--cc-exp-surface-card, rgba(18, 19, 17, 0.78));
+            border-color: rgba(236, 231, 222, 0.12);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+        }
+
+        [data-backdrop-mode="observatory"] .cc-exp-thread-surface [data-user-bubble] > div {
+            background-color: var(--cc-exp-user-bubble-bg, rgba(35, 34, 31, 0.88)) !important;
+            color: var(--cc-exp-user-bubble-ink, #ECE7DE) !important;
+            border-color: var(--cc-exp-user-bubble-border, rgba(184, 150, 90, 0.30)) !important;
+        }
+
+        [data-backdrop-mode="observatory"] .cc-exp-thread-surface :is(
+            [class*="text-[#3D3830]"],
+            [class*="text-[#2A251F]"],
+            [class*="text-[#4A453D]"],
+            [class*="text-[#5C5449]"]
+        ) {
+            color: var(--cc-exp-surface-ink, #ECE7DE);
+        }
+
+        [data-backdrop-mode="observatory"] .cc-exp-thread-surface :is(
+            [class*="text-[#6E665B]"],
+            [class*="text-[#8B8275]"],
+            [class*="text-[#7F776A]"]
+        ) {
+            color: var(--cc-exp-surface-muted, #B2ABA0);
+        }
+
+        [data-backdrop-mode="observatory"] .cc-exp-thread-surface :is(
+            [class*="border-[#3D3830]"],
+            [class*="border-[rgba(61,56,48"]
+        ) {
+            border-color: rgba(236, 231, 222, 0.14);
+        }
+
+        [data-backdrop-mode="observatory"] .cc-exp-thread-surface :is(
+            [class*="hover:bg-[#F1ECE3]"],
+            [class*="hover:bg-[#EAE3D7]"],
+            [class*="hover:bg-[#EFEAE0]"]
+        ):hover {
+            background-color: rgba(236, 231, 222, 0.10);
+        }
+
+        /* Smoked glass floating composer dock in Observatory mode */
+        [data-backdrop-mode="observatory"] .cc-exp-composer-dock {
+            background-color: var(--cc-exp-composer-bg, rgba(18, 19, 17, 0.78)) !important;
+            border-color: var(--cc-exp-composer-border, rgba(184, 150, 90, 0.26)) !important;
+            color: #ECE7DE;
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            box-shadow: 0 18px 42px -14px rgba(10, 10, 9, 0.65);
+        }
+
+        [data-backdrop-mode="observatory"] .cc-exp-composer-dock :is(textarea, input) {
+            color: #ECE7DE !important;
+            caret-color: var(--cc-exp-accent, #B8965A);
+        }
+
+        [data-backdrop-mode="observatory"] .cc-exp-composer-dock :is(textarea, input)::placeholder {
+            color: #A8A196 !important;
+        }
+
+        [data-backdrop-mode="observatory"] .cc-exp-composer-dock :is(
+            [class*="bg-[#FDFBF7]"],
+            [class*="bg-[#FAF7F2]"],
+            [class*="bg-[#F1ECE3]"],
+            [class*="bg-[#EFEAE0]"],
+            [class*="bg-[#EAE3D7]"]
+        ) {
+            background-color: rgba(26, 26, 23, 0.74);
+            border-color: rgba(236, 231, 222, 0.12);
+        }
+
+        [data-backdrop-mode="observatory"] .cc-exp-composer-dock :is(
+            [class*="text-[#3D3830]"],
+            [class*="text-[#5C5449]"]
+        ) {
+            color: #ECE7DE;
+        }
+
+        [data-backdrop-mode="observatory"] .cc-exp-composer-dock :is(
+            [class*="text-[#8B8275]"],
+            [class*="text-[#6E665B]"]
+        ) {
+            color: #B2ABA0;
+        }
+
+        /* Keep inline Settings trigger crisp & legible on dark Observatory headers */
+        [data-backdrop-mode="observatory"] #cc-chat-settings-drawer {
+            background-color: rgba(20, 20, 18, 0.94);
+            border-color: rgba(184, 150, 90, 0.24);
+            color: #ECE7DE;
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+        }
+
+        [data-backdrop-mode="observatory"] #cc-chat-settings-drawer :is(
+            [class*="bg-[#FDFBF7]"],
+            [class*="bg-[#FAF7F2]"],
+            [class*="bg-[#F1ECE3]"]
+        ) {
+            background-color: rgba(30, 29, 26, 0.85);
+            border-color: rgba(236, 231, 222, 0.12);
+        }
+
+        [data-backdrop-mode="observatory"] #cc-chat-settings-drawer :is(
+            [class*="text-[#3D3830]"],
+            [class*="text-[#5C5449]"]
+        ) {
+            color: #ECE7DE;
+        }
+
+        [data-backdrop-mode="observatory"] #cc-chat-settings-drawer :is(
+            [class*="text-[#8B8275]"],
+            [class*="text-[#6E665B]"]
+        ) {
+            color: #B2ABA0;
+        }
+
+        /* Keep observatory Mini-App cards, headings, and inputs crisp & restful */
+        [data-backdrop-mode="observatory"] .cc-exp-app-surface :is(
+            [class*="bg-[#FFFFFF]"],
+            [class*="bg-[#FDFBF7]"],
+            [class*="bg-[#FAF7F2]"],
+            [class*="bg-[#F1ECE3]"]
+        ) {
+            background-color: var(--cc-exp-surface-card, rgba(18, 19, 17, 0.80));
+            border-color: rgba(236, 231, 222, 0.12);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+        }
+
+        [data-backdrop-mode="observatory"] .cc-exp-app-surface :is(
+            [class*="text-[#3D3830]"],
+            [class*="text-[#2A251F]"],
+            [class*="text-[#4A453D]"],
+            [class*="text-[#5C5449]"]
+        ) {
+            color: var(--cc-exp-surface-ink, #ECE7DE);
+        }
+
+        [data-backdrop-mode="observatory"] .cc-exp-app-surface :is(
+            [class*="text-[#6E665B]"],
+            [class*="text-[#8B8275]"]
+        ) {
+            color: var(--cc-exp-surface-muted, #B2ABA0);
+        }
+
+        [data-backdrop-mode="observatory"] .cc-exp-app-surface :is(
+            [class*="border-[#3D3830]"],
+            [class*="border-[rgba(61,56,48"]
+        ) {
+            border-color: rgba(236, 231, 222, 0.14);
+        }
     </style>
 </head>
 <body>

@@ -33,9 +33,12 @@ import {
   buildExperienceWallpaperLayer,
   extractPaletteFromImageUrlClientSide,
   normalizeHexColor,
+  resolveEffectiveBackdropMode,
   validateSafeWallpaperUrl,
   type ExperienceAppearanceConfig,
+  type ExperienceBackdropMode,
   type ExperienceColourThemeMode,
+  type ExperienceScrimTone,
   type ExperienceThemePalette,
 } from '../../../lib/experienceTheme';
 import {
@@ -101,6 +104,11 @@ const CompanionPublicProfileTab: React.FC<CompanionPublicProfileTabProps> = ({
     typeof appearance?.wallpaper?.blur === 'number'
       ? appearance.wallpaper.blur
       : DEFAULT_WALLPAPER_BLUR;
+  const wallpaperBackdropMode: ExperienceBackdropMode =
+    resolveEffectiveBackdropMode(appearance, 'on');
+  const wallpaperScrimTone: ExperienceScrimTone =
+    appearance?.wallpaper?.scrim_tone || 'auto';
+  const wallpaperLuminance = appearance?.wallpaper?.luminance;
   const colorThemeMode: ExperienceColourThemeMode =
     appearance?.color_theme?.mode || 'default';
   const themePalette: ExperienceThemePalette = appearance?.color_theme?.palette || {};
@@ -161,11 +169,14 @@ const CompanionPublicProfileTab: React.FC<CompanionPublicProfileTabProps> = ({
         return;
       }
       updateAppearance((prev) => ({
-        wallpaper: prev?.wallpaper || {
-          url: check.url,
-          opacity: wallpaperOpacity,
-          dim: wallpaperDim,
-          blur: wallpaperBlur,
+        wallpaper: {
+          url: prev?.wallpaper?.url || check.url,
+          opacity: typeof prev?.wallpaper?.opacity === 'number' ? prev.wallpaper.opacity : wallpaperOpacity,
+          dim: typeof prev?.wallpaper?.dim === 'number' ? prev.wallpaper.dim : wallpaperDim,
+          blur: typeof prev?.wallpaper?.blur === 'number' ? prev.wallpaper.blur : wallpaperBlur,
+          backdrop_mode: prev?.wallpaper?.backdrop_mode || (result.avgLuminance < 0.35 ? 'observatory' : 'framed'),
+          scrim_tone: prev?.wallpaper?.scrim_tone || 'auto',
+          luminance: result.avgLuminance,
         },
         color_theme: {
           mode: 'auto',
@@ -927,6 +938,9 @@ const CompanionPublicProfileTab: React.FC<CompanionPublicProfileTabProps> = ({
                       opacity: wallpaperOpacity,
                       dim: wallpaperDim,
                       blur: wallpaperBlur,
+                      backdrop_mode: appearance?.wallpaper?.backdrop_mode,
+                      scrim_tone: wallpaperScrimTone,
+                      ...(wallpaperLuminance !== undefined ? { luminance: wallpaperLuminance } : {}),
                     },
                   }));
                 }}
@@ -951,6 +965,11 @@ const CompanionPublicProfileTab: React.FC<CompanionPublicProfileTabProps> = ({
                     opacity: wallpaperOpacity,
                     dim: wallpaperDim,
                     blur: wallpaperBlur,
+                    backdrop_mode: prev?.wallpaper?.backdrop_mode,
+                    scrim_tone: wallpaperScrimTone,
+                    ...(nextUrl.trim() === wallpaperUrl.trim() && wallpaperLuminance !== undefined
+                      ? { luminance: wallpaperLuminance }
+                      : {}),
                   },
                 }));
               }}
@@ -996,6 +1015,100 @@ const CompanionPublicProfileTab: React.FC<CompanionPublicProfileTabProps> = ({
             </div>
           )}
 
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+            <div className="space-y-1.5">
+              <span className="block text-[11px] font-medium text-[#5C5449]">
+                Backdrop Mode
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    { id: 'monograph', label: 'Monograph' },
+                    { id: 'framed', label: 'Framed' },
+                    { id: 'observatory', label: 'Observatory' },
+                  ] as Array<{ id: ExperienceBackdropMode; label: string }>
+                ).map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() =>
+                      updateAppearance((prev) => ({
+                        ...(prev || {}),
+                        wallpaper: {
+                          url: prev?.wallpaper?.url || null,
+                          opacity: wallpaperOpacity,
+                          dim: wallpaperDim,
+                          blur: wallpaperBlur,
+                          backdrop_mode: m.id,
+                          scrim_tone: wallpaperScrimTone,
+                          ...(wallpaperLuminance !== undefined ? { luminance: wallpaperLuminance } : {}),
+                        },
+                      }))
+                    }
+                    className={`rounded-full px-3 py-1 text-[11px] font-semibold border transition-colors cursor-pointer ${
+                      wallpaperBackdropMode === m.id
+                        ? 'border-[#B8965A] bg-[#121210] text-[#ECE7DE]'
+                        : 'border-[rgba(61,56,48,0.14)] bg-[#FAF7F2] text-[#5C5449] hover:text-[#3D3830]'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+              <p className="text-[10.5px] text-[#6E665B]">
+                {wallpaperBackdropMode === 'observatory'
+                  ? 'Full-bleed dark smoked glass with soft warm-ivory text and matte gold hairlines.'
+                  : wallpaperBackdropMode === 'framed'
+                    ? 'Rich wallpaper behind a crisp floating warm-ivory reading sheet.'
+                    : 'Calm warm-ivory paper canvas with subtle ambient tone.'}
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <span className="block text-[11px] font-medium text-[#5C5449]">
+                Scrim Polarity
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    { id: 'auto', label: 'Auto' },
+                    { id: 'dark', label: 'Dark Smoked' },
+                    { id: 'light', label: 'Light Ivory' },
+                  ] as Array<{ id: ExperienceScrimTone; label: string }>
+                ).map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() =>
+                      updateAppearance((prev) => ({
+                        ...(prev || {}),
+                        wallpaper: {
+                          url: prev?.wallpaper?.url || null,
+                          opacity: wallpaperOpacity,
+                          dim: wallpaperDim,
+                          blur: wallpaperBlur,
+                          backdrop_mode: wallpaperBackdropMode,
+                          scrim_tone: s.id,
+                          ...(wallpaperLuminance !== undefined ? { luminance: wallpaperLuminance } : {}),
+                        },
+                      }))
+                    }
+                    className={`rounded-full px-3 py-1 text-[11px] font-semibold border transition-colors cursor-pointer ${
+                      wallpaperScrimTone === s.id
+                        ? 'border-[#B8965A] bg-[#121210] text-[#ECE7DE]'
+                        : 'border-[rgba(61,56,48,0.14)] bg-[#FAF7F2] text-[#5C5449] hover:text-[#3D3830]'
+                    }`}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+              <p className="text-[10.5px] text-[#6E665B]">
+                Auto uses dark smoked veil on moody wallpapers so colours stay rich.
+              </p>
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
             <label className="space-y-1">
               <div className="flex items-center justify-between text-[11px] text-[#5C5449]">
@@ -1005,7 +1118,7 @@ const CompanionPublicProfileTab: React.FC<CompanionPublicProfileTabProps> = ({
               <input
                 type="range"
                 min={0}
-                max={0.45}
+                max={1}
                 step={0.01}
                 value={wallpaperOpacity}
                 onChange={(e) => {
@@ -1017,6 +1130,9 @@ const CompanionPublicProfileTab: React.FC<CompanionPublicProfileTabProps> = ({
                       opacity: val,
                       dim: wallpaperDim,
                       blur: wallpaperBlur,
+                      backdrop_mode: wallpaperBackdropMode,
+                      scrim_tone: wallpaperScrimTone,
+                      ...(wallpaperLuminance !== undefined ? { luminance: wallpaperLuminance } : {}),
                     },
                   }));
                 }}
@@ -1044,6 +1160,9 @@ const CompanionPublicProfileTab: React.FC<CompanionPublicProfileTabProps> = ({
                       opacity: wallpaperOpacity,
                       dim: val,
                       blur: wallpaperBlur,
+                      backdrop_mode: wallpaperBackdropMode,
+                      scrim_tone: wallpaperScrimTone,
+                      ...(wallpaperLuminance !== undefined ? { luminance: wallpaperLuminance } : {}),
                     },
                   }));
                 }}
@@ -1071,6 +1190,9 @@ const CompanionPublicProfileTab: React.FC<CompanionPublicProfileTabProps> = ({
                       opacity: wallpaperOpacity,
                       dim: wallpaperDim,
                       blur: val,
+                      backdrop_mode: wallpaperBackdropMode,
+                      scrim_tone: wallpaperScrimTone,
+                      ...(wallpaperLuminance !== undefined ? { luminance: wallpaperLuminance } : {}),
                     },
                   }));
                 }}
@@ -1255,26 +1377,46 @@ const CompanionPublicProfileTab: React.FC<CompanionPublicProfileTabProps> = ({
                       aria-hidden="true"
                       className="pointer-events-none absolute inset-0"
                       style={{
-                        backgroundColor: `rgba(250, 247, 242, ${previewWallpaperLayer.dim * 0.65})`,
+                        backgroundColor: previewWallpaperLayer.scrimRgba,
                       }}
                     />
                   </>
                 )}
 
-                <div className="relative z-10 flex justify-end">
-                  <div
-                    className="rounded-2xl rounded-br-sm border px-3 py-1.5 text-[11px] max-w-[78%]"
-                    style={{
-                      backgroundColor: 'var(--cc-exp-user-bubble-bg)',
-                      color: 'var(--cc-exp-user-bubble-ink)',
-                      borderColor: 'var(--cc-exp-user-bubble-border)',
-                    }}
-                  >
-                    What feels strongest in my timing this month?
+                <div
+                  className="relative z-10 space-y-2.5 rounded-xl p-3"
+                  style={
+                    wallpaperBackdropMode === 'framed'
+                      ? {
+                          backgroundColor: 'var(--cc-exp-surface-card)',
+                          border: '1px solid var(--cc-exp-surface-card-border)',
+                          color: 'var(--cc-exp-surface-ink)',
+                        }
+                      : wallpaperBackdropMode === 'observatory'
+                        ? {
+                            backgroundColor: 'var(--cc-exp-surface-card)',
+                            border: '1px solid var(--cc-exp-hairline)',
+                            color: 'var(--cc-exp-surface-ink)',
+                            backdropFilter: 'blur(12px)',
+                          }
+                        : undefined
+                  }
+                >
+                  <div className="flex justify-end">
+                    <div
+                      className="rounded-2xl rounded-br-sm border px-3 py-1.5 text-[11px] max-w-[78%]"
+                      style={{
+                        backgroundColor: 'var(--cc-exp-user-bubble-bg)',
+                        color: 'var(--cc-exp-user-bubble-ink)',
+                        borderColor: 'var(--cc-exp-user-bubble-border)',
+                      }}
+                    >
+                      What feels strongest in my timing this month?
+                    </div>
                   </div>
-                </div>
-                <div className="relative z-10 text-[11px] leading-relaxed opacity-90 max-w-[85%]">
-                  A calm, readable surface preserved for long-form insight, with subtle identity accents around the frame.
+                  <div className="text-[11px] leading-relaxed opacity-95 max-w-[88%]">
+                    A calm, readable surface preserved for long-form insight, with restrained matte antique gold hairlines around the frame.
+                  </div>
                 </div>
               </div>
             </div>

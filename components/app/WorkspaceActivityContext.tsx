@@ -50,6 +50,12 @@ export interface StartMiniAppRunParams {
   creditCost?: number;
 }
 
+export interface ExperienceNavTint {
+  navBg: string;
+  navInk: string;
+  accent: string;
+}
+
 interface WorkspaceActivityContextValue {
   scopeKey: string;
   chatActivity: ChatActivityState;
@@ -60,6 +66,8 @@ interface WorkspaceActivityContextValue {
     isChatVisible: boolean;
   }) => void;
   markChatViewed: () => void;
+  activeExperienceNav: ExperienceNavTint | null;
+  setActiveExperienceNav: (next: ExperienceNavTint | null) => void;
   appRuns: BackgroundAppRun[];
   startMiniAppRun: (params: StartMiniAppRunParams) => Promise<BackgroundAppRun>;
   getRunForContext: (
@@ -102,6 +110,7 @@ export const WorkspaceActivityProvider: React.FC<{ children: React.ReactNode }> 
   scopeRef.current = scopeKey;
 
   const [chatActivity, setChatActivity] = useState<ChatActivityState>(DEFAULT_CHAT_ACTIVITY);
+  const [activeExperienceNav, setActiveExperienceNavState] = useState<ExperienceNavTint | null>(null);
   const [appRunsMap, setAppRunsMap] = useState<Record<string, BackgroundAppRun>>({});
   const inFlightPromisesRef = useRef<Record<string, Promise<BackgroundAppRun>>>({});
   const prevStreamingRef = useRef<boolean>(false);
@@ -109,10 +118,27 @@ export const WorkspaceActivityProvider: React.FC<{ children: React.ReactNode }> 
   // Completely clear cross-route activity state on logout or account switch
   useEffect(() => {
     setChatActivity(DEFAULT_CHAT_ACTIVITY);
+    setActiveExperienceNavState(null);
     setAppRunsMap({});
     inFlightPromisesRef.current = {};
     prevStreamingRef.current = false;
   }, [scopeKey]);
+
+  const setActiveExperienceNav = useCallback((next: ExperienceNavTint | null) => {
+    setActiveExperienceNavState((prev) => {
+      if (!prev && !next) return prev;
+      if (
+        prev &&
+        next &&
+        prev.navBg === next.navBg &&
+        prev.navInk === next.navInk &&
+        prev.accent === next.accent
+      ) {
+        return prev;
+      }
+      return next;
+    });
+  }, []);
 
   const updateChatActivity = useCallback(
     (next: {
@@ -374,6 +400,8 @@ export const WorkspaceActivityProvider: React.FC<{ children: React.ReactNode }> 
       chatActivity,
       updateChatActivity,
       markChatViewed,
+      activeExperienceNav,
+      setActiveExperienceNav,
       appRuns,
       startMiniAppRun,
       getRunForContext,
@@ -385,6 +413,8 @@ export const WorkspaceActivityProvider: React.FC<{ children: React.ReactNode }> 
       chatActivity,
       updateChatActivity,
       markChatViewed,
+      activeExperienceNav,
+      setActiveExperienceNav,
       appRuns,
       startMiniAppRun,
       getRunForContext,

@@ -22,6 +22,7 @@ import {
 } from './chatTypes';
 import type { ChatFontSize, UserNumericFontChoice } from './ChatSettingsModal';
 import type { ReadingMode } from '../../lib/dualReading';
+import type { ReaderAtmospherePreference } from '../../lib/experienceTheme';
 
 interface ChatSettingsDrawerProps {
   isOpen: boolean;
@@ -53,6 +54,9 @@ interface ChatSettingsDrawerProps {
   onToggleSuggestionsExpanded: (nextExpanded: boolean) => void;
   onToggleMemory: () => void;
   onOpenMemoryInspector?: () => void;
+  hasExperienceAtmosphere?: boolean;
+  readerAtmosphere?: ReaderAtmospherePreference;
+  onToggleReaderAtmosphere?: () => void;
 }
 
 const FONT_SIZE_OPTIONS: Array<{ id: ChatFontSize; label: string; px: string }> = [
@@ -113,6 +117,9 @@ const ChatSettingsDrawer: React.FC<ChatSettingsDrawerProps> = ({
   onToggleSuggestionsExpanded,
   onToggleMemory,
   onOpenMemoryInspector,
+  hasExperienceAtmosphere = false,
+  readerAtmosphere = 'on',
+  onToggleReaderAtmosphere,
 }) => {
   const handleRef = useRef<HTMLButtonElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -557,6 +564,38 @@ const ChatSettingsDrawer: React.FC<ChatSettingsDrawerProps> = ({
                 )}
               </div>
             </section>
+
+            {hasExperienceAtmosphere && onToggleReaderAtmosphere && (
+              <section className="pt-0.5">
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2] px-3 py-2.5">
+                  <div className="min-w-0">
+                    <p className="text-[11.5px] font-bold text-[#3D3830] leading-tight">
+                      Backdrop Atmosphere
+                    </p>
+                    <p className="text-[10.5px] text-[#8B8275] leading-tight mt-0.5">
+                      {readerAtmosphere === 'calm'
+                        ? 'Calm Paper — distraction-free warm ivory reading'
+                        : 'Rich wallpaper and adaptive smoked glass enabled'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={readerAtmosphere === 'on'}
+                    aria-label="Toggle backdrop atmosphere"
+                    onClick={onToggleReaderAtmosphere}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors shrink-0 cursor-pointer cc-focus-ring ${
+                      readerAtmosphere === 'on'
+                        ? 'border-[#B8965A]/55 bg-[#121210] text-[#ECE7DE]'
+                        : 'border-[#3D3830]/15 bg-[#F1ECE3] text-[#5C5449]'
+                    }`}
+                  >
+                    <Sparkles className="h-3 w-3 text-[#B8965A]" aria-hidden="true" />
+                    <span>{readerAtmosphere === 'on' ? 'On' : 'Calm'}</span>
+                  </button>
+                </div>
+              </section>
+            )}
           </div>
 
           {/* Subtle swipe-up grip bar at bottom edge (mobile & touch friendly) */}

@@ -1059,7 +1059,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
           }}
           onDragLeave={() => setIsDraggingOver(false)}
           onDrop={handleDrop}
-          className={`relative rounded-2xl border shadow-[0_12px_36px_-14px_rgba(31,34,41,0.22)] transition-colors ${
+          className={`cc-exp-composer-dock relative rounded-2xl border shadow-[0_12px_36px_-14px_rgba(31,34,41,0.22)] transition-colors ${
             isDraggingOver
               ? 'border-[#B8965A] bg-[#FBF6EC]'
               : 'border-[#3D3830]/[0.18] bg-[#FDFBF7] focus-within:border-[#3D3830]/35'

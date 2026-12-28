@@ -31,9 +31,13 @@ import { useOptionalWorkspaceActivity } from './WorkspaceActivityContext';
 import { useOptionalWorkspaceDirectory } from './WorkspaceDirectoryContext';
 import { useSidebarTheme } from '../../lib/sidebarTheme';
 import {
+  READER_ATMOSPHERE_STORAGE_KEY,
   buildExperienceAmbientGradient,
   buildExperienceThemeStyle,
   buildExperienceWallpaperLayer,
+  hasExperienceAtmosphere,
+  resolveEffectiveBackdropMode,
+  type ReaderAtmospherePreference,
 } from '../../lib/experienceTheme';
 import {
   normalizeStorageScope,
@@ -926,6 +930,21 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
   const [showChatSettings, setShowChatSettings] = useState(false);
   const [showAccountCard, setShowAccountCard] = useState(false);
   const [isComposerMinimized, setIsComposerMinimized] = useState(false);
+  const [readerAtmosphere, setReaderAtmosphere] = useState<ReaderAtmospherePreference>(() => {
+    const saved = readScopedString(READER_ATMOSPHERE_STORAGE_KEY, workspaceStorageScope);
+    return saved === 'calm' ? 'calm' : 'on';
+  });
+  useEffect(() => {
+    const saved = readScopedString(READER_ATMOSPHERE_STORAGE_KEY, workspaceStorageScope);
+    setReaderAtmosphere(saved === 'calm' ? 'calm' : 'on');
+  }, [workspaceStorageScope]);
+  const handleToggleReaderAtmosphere = useCallback(() => {
+    setReaderAtmosphere((prev) => {
+      const next: ReaderAtmospherePreference = prev === 'calm' ? 'on' : 'calm';
+      writeScopedString(READER_ATMOSPHERE_STORAGE_KEY, workspaceStorageScope, next);
+      return next;
+    });
+  }, [workspaceStorageScope]);
   const accountBtnRef = useRef<HTMLButtonElement | null>(null);
   const [showMemoryInspector, setShowMemoryInspector] = useState(false);
   const [showHeaderThreadMenu, setShowHeaderThreadMenu] = useState(false);
@@ -6965,7 +6984,14 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
     activePillar === 'companion'
       ? activeCompanionCard?.monogram_palette ?? activeCompanionPersona?.monogram_palette ?? null
       : null;
+  const companionHasAtmosphere =
+    activePillar === 'companion' && hasExperienceAtmosphere(activeExperienceAppearance);
+  const effectiveBackdropMode =
+    activePillar === 'companion'
+      ? resolveEffectiveBackdropMode(activeExperienceAppearance, readerAtmosphere)
+      : 'monograph';
   const hasCustomExperienceTheme =
+    readerAtmosphere === 'on' &&
     Boolean(activeExperienceAppearance?.color_theme) &&
     activeExperienceAppearance?.color_theme?.mode !== 'default' &&
     Boolean(activeExperienceAppearance?.color_theme?.palette);
@@ -6975,25 +7001,60 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
         ? buildExperienceThemeStyle(
             activeExperienceAppearance,
             activeExperiencePalette,
-            activeSidebarTheme
+            activeSidebarTheme,
+            readerAtmosphere
           )
         : undefined,
-    [activePillar, activeExperienceAppearance, activeExperiencePalette, activeSidebarTheme]
+    [activePillar, activeExperienceAppearance, activeExperiencePalette, activeSidebarTheme, readerAtmosphere]
   );
   const experienceWallpaperLayer = useMemo(
     () =>
       activePillar === 'companion'
-        ? buildExperienceWallpaperLayer(activeExperienceAppearance)
+        ? buildExperienceWallpaperLayer(activeExperienceAppearance, readerAtmosphere)
         : null,
-    [activePillar, activeExperienceAppearance]
+    [activePillar, activeExperienceAppearance, readerAtmosphere]
   );
   const experienceAmbientGradient = useMemo(
     () =>
       activePillar === 'companion'
-        ? buildExperienceAmbientGradient(activeExperienceAppearance, activeExperiencePalette)
+        ? buildExperienceAmbientGradient(
+            activeExperienceAppearance,
+            activeExperiencePalette,
+            readerAtmosphere
+          )
         : null,
-    [activePillar, activeExperienceAppearance, activeExperiencePalette]
+    [activePillar, activeExperienceAppearance, activeExperiencePalette, readerAtmosphere]
   );
+
+  // Gently tint the sidebar rail with the active companion's extracted palette (equality-guarded, zero loops)
+  const setActiveExperienceNav = workspaceActivity?.setActiveExperienceNav;
+  const activeNavBgVar = (experienceThemeStyle as Record<string, string> | undefined)?.['--cc-exp-nav-bg'] || '';
+  const activeNavInkVar = (experienceThemeStyle as Record<string, string> | undefined)?.['--cc-exp-nav-ink'] || '';
+  const activeAccentVar = (experienceThemeStyle as Record<string, string> | undefined)?.['--cc-exp-accent'] || '';
+  useEffect(() => {
+    if (embeddedPreview || !setActiveExperienceNav) return;
+    if (isWorkspaceVisible && activePillar === 'companion' && hasCustomExperienceTheme && activeNavBgVar) {
+      setActiveExperienceNav({
+        navBg: activeNavBgVar,
+        navInk: activeNavInkVar,
+        accent: activeAccentVar,
+      });
+    } else if (isWorkspaceVisible) {
+      setActiveExperienceNav(null);
+    }
+    return () => {
+      // Cleared cleanly by next mounted workspace view
+    };
+  }, [
+    embeddedPreview,
+    isWorkspaceVisible,
+    activePillar,
+    hasCustomExperienceTheme,
+    activeNavBgVar,
+    activeNavInkVar,
+    activeAccentVar,
+    setActiveExperienceNav,
+  ]);
 
   return (
     <div className="flex-1 min-h-0 flex w-full max-w-full overflow-hidden bg-[#FAF7F2]">
@@ -7045,6 +7106,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
       {/* Main Consultation Studio Pane (scoped CSS custom properties isolate each experience cleanly) */}
       <div
         data-experience-themed={hasCustomExperienceTheme ? 'custom' : 'default'}
+        data-backdrop-mode={effectiveBackdropMode}
         style={{
           ...experienceThemeStyle,
           backgroundColor: 'var(--cc-exp-surface, #FAF7F2)',
@@ -7055,7 +7117,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
         }}
         className="relative isolate flex-1 flex flex-col min-w-0 h-full overflow-hidden"
       >
-        {/* Lightweight static wallpaper + dim scrim (zero GPU jank, pointer-events-none) */}
+        {/* Lightweight static wallpaper + smart scrim (dark smoked or warm ivory, pointer-events-none) */}
         {experienceWallpaperLayer && (
           <div
             aria-hidden="true"
@@ -7079,7 +7141,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
             <div
               className="absolute inset-0"
               style={{
-                backgroundColor: `rgba(250, 247, 242, ${experienceWallpaperLayer.dim * 0.65})`,
+                backgroundColor: experienceWallpaperLayer.scrimRgba,
               }}
             />
           </div>
@@ -7088,10 +7150,13 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
         {/* Slim Single-Line Pillar-Aware Header Strip + Flush Pull-Down Settings Drawer */}
         <div className="relative z-40 shrink-0">
         <div
-          className="relative z-40 flex items-center justify-between gap-1.5 sm:gap-3 border-b border-[rgba(61,56,48,0.10)] px-2.5 sm:px-4 md:px-6 py-2"
+          className="cc-exp-header-bar relative z-40 flex items-center justify-between gap-1.5 sm:gap-3 border-b border-[rgba(61,56,48,0.10)] px-2.5 sm:px-4 md:px-6 py-2"
           style={{
             backgroundColor: 'var(--cc-exp-header-bg, #FAF7F2)',
-            borderBottomColor: hasCustomExperienceTheme ? 'var(--cc-exp-accent)' : undefined,
+            borderBottomColor:
+              hasCustomExperienceTheme || effectiveBackdropMode === 'observatory'
+                ? 'var(--cc-exp-hairline, rgba(184, 150, 90, 0.28))'
+                : undefined,
           }}
         >
           <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 flex-1">
@@ -7901,6 +7966,9 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
           onToggleSuggestionsExpanded={handleToggleSuggestionsExpanded}
           onToggleMemory={handleToggleMemory}
           onOpenMemoryInspector={() => setShowMemoryInspector(true)}
+          hasExperienceAtmosphere={companionHasAtmosphere}
+          readerAtmosphere={readerAtmosphere}
+          onToggleReaderAtmosphere={handleToggleReaderAtmosphere}
         />
         </div>
 
@@ -8003,6 +8071,20 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
             onCatalogLoaded={(cards) => setCompanionCatalog(cards)}
           />
         ) : (
+          <div
+            className={`cc-exp-thread-surface flex-1 min-h-0 flex flex-col w-full ${
+              effectiveBackdropMode === 'framed'
+                ? 'px-2 sm:px-4 md:px-6 pt-2.5 pb-1'
+                : ''
+            }`}
+          >
+          <div
+            className={
+              effectiveBackdropMode === 'framed'
+                ? 'cc-exp-reading-sheet flex-1 min-h-0 flex flex-col w-full max-w-4xl mx-auto rounded-2xl overflow-hidden'
+                : 'flex-1 min-h-0 flex flex-col w-full'
+            }
+          >
           <MessageThread
             activePillar={activePillar}
             activeCompanionPersona={activeCompanionPersona}
@@ -8214,6 +8296,8 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
               isComposerMinimized ? 'bottom-14 sm:bottom-16' : 'bottom-32 sm:bottom-36'
             }
           />
+          </div>
+          </div>
         )}
 
         {/* Question Index Overlay (opened from floating right reading rail — available from 1st question) */}

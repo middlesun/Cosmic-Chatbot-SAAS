@@ -74,7 +74,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
   const navigate = useNavigate();
   const location = useLocation();
   const activeProfileCtx = useOptionalActiveProfile();
-  const { chatActivity, appRuns } = useWorkspaceActivity();
+  const { chatActivity, appRuns, activeExperienceNav } = useWorkspaceActivity();
 
   const {
     entries,
@@ -234,24 +234,24 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
 
   // Theme tokens using explicit hex/rgba (safe for Tailwind Play CDN v3)
   const shellBg = isDark
-    ? 'bg-[#1D1A17] text-[#F4EFE6] border-[#2C2822]'
+    ? 'bg-[#141413] text-[#ECE7DE] border-[#23221F]'
     : 'bg-[#F3EFE7] text-[#3D3830] border-[rgba(61,56,48,0.12)]';
-  const divider = isDark ? 'border-[#2C2822]' : 'border-[rgba(61,56,48,0.10)]';
+  const divider = isDark ? 'border-[#23221F]' : 'border-[rgba(61,56,48,0.10)]';
   const mutedText = isDark ? 'text-[#A69E91]' : 'text-[#6E665B]';
   const activeRowClass = isDark
-    ? 'bg-[#2F2A23] text-[#F4EFE6] border border-[#453D32]'
+    ? 'bg-[#252420] text-[#ECE7DE] border border-[#3B362C]'
     : 'bg-[#FFFFFF] text-[#3D3830] border border-[rgba(61,56,48,0.14)] shadow-[0_1px_2px_rgba(61,56,48,0.06)]';
   const idleRowClass = isDark
-    ? 'text-[#DED7CB] border border-transparent hover:bg-[#27231E]'
+    ? 'text-[#DED7CB] border border-transparent hover:bg-[#1D1C1A]'
     : 'text-[#3D3830] border border-transparent hover:bg-[rgba(255,255,255,0.65)]';
   const trackBg = isDark
-    ? 'bg-[#151310] border border-[#2C2822]'
+    ? 'bg-[#0F0F0E] border border-[#23221F]'
     : 'bg-[#E8E1D4] border border-[rgba(61,56,48,0.10)]';
   const pillSelected = isDark
-    ? 'bg-[#332E27] text-[#F4EFE6] border border-[#4B4337]'
+    ? 'bg-[#2B2924] text-[#ECE7DE] border border-[#403B30]'
     : 'bg-[#FFFFFF] text-[#3D3830] border border-[rgba(61,56,48,0.14)] shadow-[0_1px_2px_rgba(61,56,48,0.07)]';
   const pillIdle = isDark
-    ? 'text-[#A69E91] hover:text-[#F4EFE6]'
+    ? 'text-[#A69E91] hover:text-[#ECE7DE]'
     : 'text-[#5C5449] hover:text-[#3D3830]';
 
   const renderExperienceRow = (entry: ExperienceEntry, showTypeHint = false) => {
@@ -309,7 +309,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
                 {entry.title}
               </span>
               {entry.publishStatus === 'admin_preview' && (
-                <span className="shrink-0 rounded px-1 py-0.5 text-[9px] font-bold uppercase tracking-wider bg-[#B8965A] text-[#1B1916]">
+                <span className="shrink-0 rounded px-1 py-0.5 text-[9px] font-bold uppercase tracking-wider bg-[#B8965A] text-[#111110]">
                   Draft
                 </span>
               )}
@@ -332,7 +332,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
             fav
               ? 'text-[#C26D5C] opacity-100'
               : isDark
-              ? 'text-[#7F776A] opacity-60 group-hover:opacity-100 hover:bg-[#332E27] hover:text-[#E8C5B8]'
+              ? 'text-[#7F776A] opacity-60 group-hover:opacity-100 hover:bg-[#2B2924] hover:text-[#E8C5B8]'
               : 'text-[#8B8275] opacity-60 group-hover:opacity-100 hover:bg-[#EFEAE0] hover:text-[#B85A47]'
           }`}
         >
@@ -376,7 +376,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
           <div
             className={`rounded-xl border px-3 py-4 text-center space-y-2 ${
               isDark
-                ? 'bg-[#25211C] border-[#332E27]'
+                ? 'bg-[#1A1917] border-[#2B2924]'
                 : 'bg-[#FAF7F2] border-[rgba(61,56,48,0.12)]'
             }`}
           >
@@ -389,7 +389,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
                 onClick={() => setSearchScope(crossScopeHint.type === 'chat' ? 'chat' : 'apps')}
                 className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition-colors cursor-pointer ${
                   isDark
-                    ? 'bg-[#332D24] text-[#DFC592] hover:bg-[#3F372C]'
+                    ? 'bg-[#2B2720] text-[#DFC592] hover:bg-[#353026]'
                     : 'bg-[#EFEAE0] text-[#5C4A2C] hover:bg-[#E5DCCB]'
                 }`}
               >
@@ -414,7 +414,16 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
     <aside
       aria-label="Chat and Apps workspace sidebar"
       data-sidebar-theme={sidebarTheme}
-      className={`flex h-full flex-col border-r shrink-0 ${
+      style={
+        activeExperienceNav
+          ? {
+              backgroundColor: activeExperienceNav.navBg,
+              borderRightColor: isDark ? 'rgba(184, 150, 90, 0.16)' : undefined,
+              ['--cc-exp-accent' as string]: activeExperienceNav.accent,
+            }
+          : undefined
+      }
+      className={`flex h-full flex-col border-r shrink-0 transition-[background-color,border-color] duration-300 motion-reduce:transition-none ${
         inMobileDrawer ? 'w-full border-r-0' : 'w-[288px]'
       } ${shellBg}`}
     >
@@ -429,7 +438,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
           onClick={handleNewChat}
           className={`w-full inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-bold transition-colors cursor-pointer ${
             isDark
-              ? 'bg-[#F4EFE6] text-[#1B1916] hover:bg-[#FFFFFF]'
+              ? 'bg-[#ECE7DE] text-[#111110] hover:bg-[#FFFFFF]'
               : 'bg-[#4A453D] text-[#FAF7F2] hover:bg-[#38342E]'
           }`}
         >
@@ -472,7 +481,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
           }}
           className={`w-full flex items-center justify-between gap-2 rounded-xl border px-3 py-1.5 text-[11.5px] font-semibold transition-colors cursor-pointer ${
             isDark
-              ? 'border-[#332E27] bg-[#24201B] text-[#E6DEC9] hover:bg-[#2E2922]'
+              ? 'border-[#2B2924] bg-[#191816] text-[#E6DEC9] hover:bg-[#242320]'
               : 'border-[rgba(61,56,48,0.12)] bg-[#FAF7F2] text-[#3D3830] hover:bg-[#FFFFFF]'
           }`}
         >
@@ -507,7 +516,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
               aria-label="Search workspace directory"
               className={`w-full rounded-xl border pl-8 pr-7 py-1.5 text-xs focus:outline-none ${
                 isDark
-                  ? 'bg-[#151310] border-[#2E2922] text-[#F4EFE6] placeholder:text-[#7E7668] focus:border-[#B8965A]'
+                  ? 'bg-[#0F0F0E] border-[#242320] text-[#ECE7DE] placeholder:text-[#7E7668] focus:border-[#B8965A]'
                   : 'bg-[#FFFFFF] border-[rgba(61,56,48,0.12)] text-[#3D3830] placeholder:text-[#8B8275] focus:border-[#8B7355]'
               }`}
             />
@@ -542,10 +551,10 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
                     className={`rounded-lg px-2 py-0.5 text-[10.5px] font-semibold transition-colors cursor-pointer ${
                       selected
                         ? isDark
-                          ? 'bg-[#363026] text-[#F4EFE6] border border-[#524839]'
+                          ? 'bg-[#363026] text-[#ECE7DE] border border-[#524839]'
                           : 'bg-[#4A453D] text-[#FAF7F2] border border-[#4A453D]'
                         : isDark
-                        ? 'text-[#A69E91] border border-[#2F2A23] hover:text-[#F4EFE6]'
+                        ? 'text-[#A69E91] border border-[#252420] hover:text-[#ECE7DE]'
                         : 'text-[#6E665B] border border-[rgba(61,56,48,0.12)] hover:text-[#3D3830]'
                     }`}
                   >
@@ -709,12 +718,12 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
               <div
                 className={`rounded-xl border px-3 py-5 text-center space-y-2.5 ${
                   isDark
-                    ? 'bg-[#25211C] border-[#332E27]'
+                    ? 'bg-[#1A1917] border-[#2B2924]'
                     : 'bg-[#FAF7F2] border-[rgba(61,56,48,0.12)]'
                 }`}
               >
                 <Heart className="mx-auto h-5 w-5 text-[#B8965A]" />
-                <p className={`text-xs font-semibold ${isDark ? 'text-[#F4EFE6]' : 'text-[#3D3830]'}`}>
+                <p className={`text-xs font-semibold ${isDark ? 'text-[#ECE7DE]' : 'text-[#3D3830]'}`}>
                   No pinned favourites yet
                 </p>
                 <p className={`text-[11px] leading-relaxed ${mutedText}`}>
@@ -728,7 +737,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
                   }}
                   className={`inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-[11px] font-bold cursor-pointer ${
                     isDark
-                      ? 'bg-[#F4EFE6] text-[#1B1916]'
+                      ? 'bg-[#ECE7DE] text-[#111110]'
                       : 'bg-[#4A453D] text-[#FAF7F2]'
                   }`}
                 >
@@ -868,7 +877,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
                         navigate('/app/chat');
                       }}
                       className={`w-full rounded-xl px-2 py-1.5 text-[11px] font-semibold text-left cursor-pointer ${
-                        isDark ? 'text-[#DFC592] hover:bg-[#27231E]' : 'text-[#7A613A] hover:bg-[#EAE3D7]'
+                        isDark ? 'text-[#DFC592] hover:bg-[#1D1C1A]' : 'text-[#7A613A] hover:bg-[#EAE3D7]'
                       }`}
                     >
                       Open all folders in Chat →
@@ -897,10 +906,10 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
                     className={`shrink-0 whitespace-nowrap rounded-lg px-2 py-1 text-[10.5px] font-semibold transition-colors cursor-pointer ${
                       selected
                         ? isDark
-                          ? 'bg-[#363026] text-[#F4EFE6] border border-[#524839]'
+                          ? 'bg-[#363026] text-[#ECE7DE] border border-[#524839]'
                           : 'bg-[#4A453D] text-[#FAF7F2] border border-[#4A453D]'
                         : isDark
-                        ? 'text-[#A69E91] border border-[#2F2A23] hover:text-[#F4EFE6]'
+                        ? 'text-[#A69E91] border border-[#252420] hover:text-[#ECE7DE]'
                         : 'text-[#6E665B] border border-[rgba(61,56,48,0.12)] hover:text-[#3D3830]'
                     }`}
                   >

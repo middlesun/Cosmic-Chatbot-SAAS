@@ -388,10 +388,10 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
         className={`group flex items-start justify-between gap-1.5 rounded-xl px-2.5 py-2 text-left transition-all ${
           isActive
             ? isDark
-              ? 'bg-[#2E2922] text-[#F4EFE6] shadow-xs border border-transparent'
+              ? 'bg-[#242320] text-[#ECE7DE] shadow-xs border border-transparent'
               : 'bg-[#FAF7F2] text-[#3D3830] shadow-xs border border-[#3D3830]/12'
             : isDark
-              ? 'text-[#B0A799] hover:bg-[#2A2621] border border-transparent'
+              ? 'text-[#B0A799] hover:bg-[#21201D] border border-transparent'
               : 'text-[#5C5449] hover:bg-[#FAF7F2]/60'
         }`}
       >
@@ -417,7 +417,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
               aria-label={`Rename ${displayTitle}`}
               className={`w-full rounded-lg border px-2 py-1 text-xs font-medium focus:outline-none ${
                 isDark
-                  ? 'border-[#B8965A]/65 bg-[#1B1916] text-[#F4EFE6]'
+                  ? 'border-[#B8965A]/65 bg-[#111110] text-[#ECE7DE]'
                   : 'border-[#B8965A]/65 bg-[#FDFBF7] text-[#3D3830]'
               }`}
             />
@@ -452,7 +452,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
             ) : conv.pillar === 'clarity' ? (
               <span
                 className={`w-7 h-7 rounded-full shrink-0 flex items-center justify-center ${
-                  isDark ? 'bg-[#2E2922] text-[#D4B47A]' : 'bg-[#F1ECE3] text-[#B8965A]'
+                  isDark ? 'bg-[#242320] text-[#D4B47A]' : 'bg-[#F1ECE3] text-[#B8965A]'
                 }`}
                 style={{
                   backgroundImage: isDark
@@ -486,7 +486,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                 )}
                 <span
                   className={`truncate text-[14px] leading-snug font-medium ${
-                    isDark ? 'text-[#F4EFE6]' : 'text-[#3D3830]'
+                    isDark ? 'text-[#ECE7DE]' : 'text-[#3D3830]'
                   }`}
                 >
                   {displayTitle}
@@ -535,7 +535,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                   }}
                   className={`rounded px-1.5 py-0.5 text-[10px] font-medium cursor-pointer ${
                     isDark
-                      ? 'text-[#B0A799] hover:text-[#F4EFE6] hover:bg-[#F4EFE6]/10'
+                      ? 'text-[#B0A799] hover:text-[#ECE7DE] hover:bg-[#ECE7DE]/10'
                       : 'text-[#5C5449] hover:text-[#3D3830] hover:bg-[#3D3830]/10'
                   }`}
                 >
@@ -574,12 +574,12 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                 }}
                 className={`inline-flex h-6 w-6 items-center justify-center rounded-lg transition-opacity cursor-pointer ${
                   isDark
-                    ? 'text-[#B0A799] hover:text-[#F4EFE6] hover:bg-[#F4EFE6]/10'
+                    ? 'text-[#B0A799] hover:text-[#ECE7DE] hover:bg-[#ECE7DE]/10'
                     : 'text-[#5C5449] hover:text-[#3D3830] hover:bg-[#3D3830]/10'
                 } ${
                   openRowMenu?.rowId === rowId
                     ? isDark
-                      ? 'opacity-100 bg-[#F4EFE6]/10 text-[#F4EFE6]'
+                      ? 'opacity-100 bg-[#ECE7DE]/10 text-[#ECE7DE]'
                       : 'opacity-100 bg-[#3D3830]/10 text-[#3D3830]'
                     : 'opacity-55 sm:opacity-35 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100'
                 }`}
@@ -598,10 +598,10 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
       data-sidebar-theme={sidebarTheme}
       className={
         embeddedInWorkspaceSidebar
-          ? `flex w-full flex-col ${isDark ? 'text-[#F4EFE6]' : 'text-[#3D3830]'}`
+          ? `flex w-full flex-col ${isDark ? 'text-[#ECE7DE]' : 'text-[#3D3830]'}`
           : `flex h-full w-full flex-col border-r transition-colors duration-200 ${
               isDark
-                ? 'bg-[#211E1A] border-[#2E2A24] text-[#F4EFE6]'
+                ? 'bg-[#211E1A] border-[#242320] text-[#ECE7DE]'
                 : 'bg-[#F1ECE3] border-[#3D3830]/10'
             }`
       }
@@ -610,7 +610,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
       {!embeddedInWorkspaceSidebar && (
       <div
         className={`flex items-center justify-between gap-2 px-4 py-3.5 border-b ${
-          isDark ? 'border-[#2E2A24]' : 'border-[#3D3830]/10'
+          isDark ? 'border-[#242320]' : 'border-[#3D3830]/10'
         }`}
       >
         <div ref={newMenuRef} className="relative flex-1 min-w-0">
@@ -621,7 +621,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
             aria-haspopup="menu"
             className={`w-full inline-flex items-center justify-center gap-2 rounded-full px-3.5 py-2 text-xs font-bold active:scale-[0.98] transition-all cursor-pointer ${
               isDark
-                ? 'bg-[#F4EFE6] text-[#1B1916] hover:bg-[#FFFFFF]'
+                ? 'bg-[#ECE7DE] text-[#111110] hover:bg-[#FFFFFF]'
                 : 'bg-[#4A453D] text-[#FAF7F2] hover:bg-[#38342E]'
             }`}
           >
@@ -635,7 +635,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
               aria-label="Create new conversation"
               className={`animate-cc-dropdown-down absolute left-0 right-0 top-11 z-30 rounded-2xl border shadow-lg p-2 space-y-1 max-h-80 overflow-y-auto ${
                 isDark
-                  ? 'bg-[#26231F] border-[#332E27]'
+                  ? 'bg-[#1C1B19] border-[#2B2924]'
                   : 'bg-[#FDFBF7] border-[#3D3830]/15'
               }`}
             >
@@ -649,7 +649,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                 }}
                 className={`w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold cursor-pointer ${
                   isDark
-                    ? 'text-[#F4EFE6] hover:bg-[#312D27]'
+                    ? 'text-[#ECE7DE] hover:bg-[#312D27]'
                     : 'text-[#3D3830] hover:bg-[#F1ECE3]'
                 }`}
               >
@@ -666,7 +666,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                 }}
                 className={`w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold cursor-pointer ${
                   isDark
-                    ? 'text-[#F4EFE6] hover:bg-[#312D27]'
+                    ? 'text-[#ECE7DE] hover:bg-[#312D27]'
                     : 'text-[#3D3830] hover:bg-[#F1ECE3]'
                 }`}
               >
@@ -683,7 +683,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                 }}
                 className={`w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold cursor-pointer ${
                   isDark
-                    ? 'text-[#F4EFE6] hover:bg-[#312D27]'
+                    ? 'text-[#ECE7DE] hover:bg-[#312D27]'
                     : 'text-[#3D3830] hover:bg-[#F1ECE3]'
                 }`}
               >
@@ -700,7 +700,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                 }}
                 className={`w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold cursor-pointer ${
                   isDark
-                    ? 'text-[#F4EFE6] hover:bg-[#312D27]'
+                    ? 'text-[#ECE7DE] hover:bg-[#312D27]'
                     : 'text-[#3D3830] hover:bg-[#F1ECE3]'
                 }`}
               >
@@ -710,7 +710,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
               {profiles.length > 0 && (
                 <div
                   className={`border-t my-1 pt-1 space-y-0.5 ${
-                    isDark ? 'border-[#332E27]' : 'border-[#3D3830]/10'
+                    isDark ? 'border-[#2B2924]' : 'border-[#3D3830]/10'
                   }`}
                 >
                   <p
@@ -732,7 +732,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                       }}
                       className={`w-full flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold cursor-pointer ${
                         isDark
-                          ? 'text-[#F4EFE6] hover:bg-[#312D27]'
+                          ? 'text-[#ECE7DE] hover:bg-[#312D27]'
                           : 'text-[#3D3830] hover:bg-[#F1ECE3]'
                       }`}
                     >
@@ -745,7 +745,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
               )}
               <div
                 className={`border-t my-1 pt-1 ${
-                  isDark ? 'border-[#332E27]' : 'border-[#3D3830]/10'
+                  isDark ? 'border-[#2B2924]' : 'border-[#3D3830]/10'
                 }`}
               >
                 {onOpenAddChartModal ? (
@@ -759,7 +759,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                     }}
                     className={`w-full min-h-[40px] flex items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold transition-colors cursor-pointer ${
                       isDark
-                        ? 'text-[#F4EFE6] bg-[#2F2B24] hover:bg-[#3A352C]'
+                        ? 'text-[#ECE7DE] bg-[#262521] hover:bg-[#3A352C]'
                         : 'text-[#3D3830] bg-[#F1ECE3]/75 hover:bg-[#EAE3D7]'
                     }`}
                   >
@@ -776,7 +776,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                     }}
                     className={`w-full min-h-[40px] flex items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold transition-colors cursor-pointer ${
                       isDark
-                        ? 'text-[#F4EFE6] bg-[#2F2B24] hover:bg-[#3A352C]'
+                        ? 'text-[#ECE7DE] bg-[#262521] hover:bg-[#3A352C]'
                         : 'text-[#3D3830] bg-[#F1ECE3]/75 hover:bg-[#EAE3D7]'
                     }`}
                   >
@@ -796,10 +796,10 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
           className={`hidden lg:inline-flex p-2 rounded-xl border transition-colors ${
             isLocked
               ? isDark
-                ? 'border-transparent bg-[#332D24] text-[#DFC592]'
+                ? 'border-transparent bg-[#2B2720] text-[#DFC592]'
                 : 'border-[#3D3830]/25 bg-[#FAF7F2] text-[#3D3830]'
               : isDark
-                ? 'border-transparent text-[#B0A799] hover:bg-[#F4EFE6]/10 hover:text-[#F4EFE6]'
+                ? 'border-transparent text-[#B0A799] hover:bg-[#ECE7DE]/10 hover:text-[#ECE7DE]'
                 : 'border-transparent text-[#8B8275] hover:bg-[#EAE3D7] hover:text-[#3D3830]'
           }`}
         >
@@ -813,7 +813,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
             aria-label="Collapse sidebar"
             className={`hidden lg:inline-flex p-2 rounded-xl transition-colors ${
               isDark
-                ? 'text-[#B0A799] hover:bg-[#F4EFE6]/10 hover:text-[#F4EFE6]'
+                ? 'text-[#B0A799] hover:bg-[#ECE7DE]/10 hover:text-[#ECE7DE]'
                 : 'text-[#8B8275] hover:bg-[#EAE3D7] hover:text-[#3D3830]'
             }`}
           >
@@ -827,7 +827,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
             onClick={onCloseMobileDrawer}
             className={`lg:hidden p-2 rounded-xl ${
               isDark
-                ? 'text-[#B0A799] hover:bg-[#F4EFE6]/10 hover:text-[#F4EFE6]'
+                ? 'text-[#B0A799] hover:bg-[#ECE7DE]/10 hover:text-[#ECE7DE]'
                 : 'text-[#8B8275] hover:text-[#3D3830]'
             }`}
             aria-label="Close sidebar"
@@ -846,10 +846,10 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
           className={`flex-1 rounded-xl py-1.5 text-xs font-bold transition-colors cursor-pointer ${
             sidebarTab === 'folders'
               ? isDark
-                ? 'bg-[#302B24] text-[#F4EFE6] border border-transparent'
+                ? 'bg-[#272622] text-[#ECE7DE] border border-transparent'
                 : 'bg-[#FAF7F2] text-[#3D3830] border border-[#3D3830]/10'
               : isDark
-                ? 'text-[#B0A799] hover:text-[#F4EFE6]'
+                ? 'text-[#B0A799] hover:text-[#ECE7DE]'
                 : 'text-[#8B8275] hover:text-[#3D3830]'
           }`}
         >
@@ -861,10 +861,10 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
           className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl py-1.5 text-xs font-bold transition-colors cursor-pointer ${
             sidebarTab === 'favorites'
               ? isDark
-                ? 'bg-[#302B24] text-[#F4EFE6] border border-transparent'
+                ? 'bg-[#272622] text-[#ECE7DE] border border-transparent'
                 : 'bg-[#FAF7F2] text-[#3D3830] border border-[#3D3830]/10'
               : isDark
-                ? 'text-[#B0A799] hover:text-[#F4EFE6]'
+                ? 'text-[#B0A799] hover:text-[#ECE7DE]'
                 : 'text-[#8B8275] hover:text-[#3D3830]'
           }`}
         >
@@ -878,7 +878,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
           {/* Pillar Filter + Search & Sort Strip */}
           <div
             className={`px-4 pb-3 space-y-2 border-b ${
-              isDark ? 'border-[#2E2A24]' : 'border-[#3D3830]/10'
+              isDark ? 'border-[#242320]' : 'border-[#3D3830]/10'
             }`}
           >
             {/* Segmented All | Council | Companion Toggle */}
@@ -903,10 +903,10 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                   className={`flex-1 rounded-lg py-1 text-[11px] font-bold transition-colors cursor-pointer ${
                     pillarFilter === seg.id
                       ? isDark
-                        ? 'bg-[#302B24] text-[#F4EFE6] shadow-xs border border-transparent'
+                        ? 'bg-[#272622] text-[#ECE7DE] shadow-xs border border-transparent'
                         : 'bg-[#FAF7F2] text-[#3D3830] shadow-xs border border-[#3D3830]/10'
                       : isDark
-                        ? 'text-[#B0A799] hover:text-[#F4EFE6]'
+                        ? 'text-[#B0A799] hover:text-[#ECE7DE]'
                         : 'text-[#5C5449] hover:text-[#3D3830]'
                   }`}
                 >
@@ -928,7 +928,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                 placeholder="Search threads..."
                 className={`w-full rounded-xl border pl-8 pr-3 py-1.5 text-xs focus:outline-none ${
                   isDark
-                    ? 'border-transparent bg-[#181613] text-[#F4EFE6] placeholder:text-[#8A8174] focus:border-[#B8965A]/45'
+                    ? 'border-transparent bg-[#181613] text-[#ECE7DE] placeholder:text-[#8A8174] focus:border-[#B8965A]/45'
                     : 'border-[#3D3830]/12 bg-[#FAF7F2] text-[#3D3830] placeholder:text-[#8B8275] focus:border-[#3D3830]/35'
                 }`}
               />
@@ -947,10 +947,10 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                   className={`transition-colors cursor-pointer ${
                     sortBy === 'newest'
                       ? isDark
-                        ? 'text-[#F4EFE6] font-medium underline underline-offset-4'
+                        ? 'text-[#ECE7DE] font-medium underline underline-offset-4'
                         : 'text-[#3D3830] font-medium underline underline-offset-4'
                       : isDark
-                        ? 'hover:text-[#F4EFE6]'
+                        ? 'hover:text-[#ECE7DE]'
                         : 'hover:text-[#3D3830]'
                   }`}
                 >
@@ -963,10 +963,10 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                   className={`transition-colors cursor-pointer ${
                     sortBy === 'longest'
                       ? isDark
-                        ? 'text-[#F4EFE6] font-medium underline underline-offset-4'
+                        ? 'text-[#ECE7DE] font-medium underline underline-offset-4'
                         : 'text-[#3D3830] font-medium underline underline-offset-4'
                       : isDark
-                        ? 'hover:text-[#F4EFE6]'
+                        ? 'hover:text-[#ECE7DE]'
                         : 'hover:text-[#3D3830]'
                   }`}
                 >
@@ -986,7 +986,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                   onClick={() => toggleFolder('recent')}
                   className={`flex items-center gap-1.5 w-full px-1.5 py-0.5 text-left text-[11px] font-semibold uppercase tracking-[0.08em] cursor-pointer ${
                     isDark
-                      ? 'text-[#8A8174] hover:text-[#F4EFE6]'
+                      ? 'text-[#8A8174] hover:text-[#ECE7DE]'
                       : 'text-[#8B8275] hover:text-[#3D3830]'
                   }`}
                 >
@@ -1013,7 +1013,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
               <div
                 className={`rounded-2xl border p-2 space-y-1.5 ${
                   isDark
-                    ? 'bg-[#1B1916]/65 border-transparent'
+                    ? 'bg-[#111110]/65 border-transparent'
                     : 'bg-[#EAE3D7]/60 border-[#3D3830]/10'
                 }`}
               >
@@ -1023,7 +1023,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                     onClick={() => toggleFolder('companions')}
                     className={`flex items-center gap-1.5 text-left min-w-0 flex-1 py-1 text-xs font-bold cursor-pointer ${
                       isDark
-                        ? 'text-[#F4EFE6] hover:text-[#DFC592]'
+                        ? 'text-[#ECE7DE] hover:text-[#DFC592]'
                         : 'text-[#3D3830] hover:text-[#5C5449]'
                     }`}
                   >
@@ -1048,7 +1048,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                       aria-label={`Browse all ${COMPANION_LABEL_PLURAL.toLowerCase()}`}
                       className={`p-1 rounded cursor-pointer ${
                         isDark
-                          ? 'text-[#8A8174] hover:text-[#F4EFE6]'
+                          ? 'text-[#8A8174] hover:text-[#ECE7DE]'
                           : 'text-[#8B8275] hover:text-[#3D3830]'
                       }`}
                     >
@@ -1072,7 +1072,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                           }}
                           className={`w-full rounded-xl border px-3 py-1.5 text-[11px] font-medium transition-colors cursor-pointer ${
                             isDark
-                              ? 'border-transparent bg-[#26231F] text-[#F4EFE6] hover:bg-[#302B24]'
+                              ? 'border-transparent bg-[#1C1B19] text-[#ECE7DE] hover:bg-[#272622]'
                               : 'border-[#3D3830]/15 bg-[#FDFBF7] text-[#3D3830] hover:bg-[#FAF7F2]'
                           }`}
                         >
@@ -1149,7 +1149,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                                 }))
                               }
                               className={`flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1 text-left transition-colors cursor-pointer ${
-                                isDark ? 'hover:bg-[#2A2621]' : 'hover:bg-[#FAF7F2]/60'
+                                isDark ? 'hover:bg-[#21201D]' : 'hover:bg-[#FAF7F2]/60'
                               }`}
                             >
                               <div className="flex items-center gap-2 min-w-0">
@@ -1163,7 +1163,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                                 <div className="min-w-0 flex items-center gap-1.5">
                                   <span
                                     className={`truncate text-[11px] font-bold ${
-                                      isDark ? 'text-[#F4EFE6]' : 'text-[#3D3830]'
+                                      isDark ? 'text-[#ECE7DE]' : 'text-[#3D3830]'
                                     }`}
                                   >
                                     {group.name}
@@ -1196,7 +1196,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                             {isOpen && (
                               <div
                                 className={`space-y-1 pl-2.5 ml-3 border-l ${
-                                  isDark ? 'border-[#2E2A24]' : 'border-[#3D3830]/10'
+                                  isDark ? 'border-[#242320]' : 'border-[#3D3830]/10'
                                 }`}
                               >
                                 {group.items.map((conv) =>
@@ -1220,7 +1220,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                         }}
                         className={`w-full flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-medium transition-colors cursor-pointer ${
                           isDark
-                            ? 'border-transparent bg-[#26231F]/80 text-[#B0A799] hover:bg-[#302B24] hover:text-[#F4EFE6]'
+                            ? 'border-transparent bg-[#1C1B19]/80 text-[#B0A799] hover:bg-[#272622] hover:text-[#ECE7DE]'
                             : 'border-[#3D3830]/12 bg-[#FAF7F2]/80 text-[#5C5449] hover:bg-[#FDFBF7] hover:text-[#3D3830]'
                         }`}
                       >
@@ -1241,11 +1241,11 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                   <div
                     className={`rounded-2xl border p-3.5 space-y-2.5 ${
                       isDark
-                        ? 'bg-[#1B1916] border-transparent'
+                        ? 'bg-[#111110] border-transparent'
                         : 'bg-[#FDFBF7] border-[#3D3830]/12'
                     }`}
                   >
-                    <p className={`text-xs font-medium ${isDark ? 'text-[#F4EFE6]' : 'text-[#3D3830]'}`}>
+                    <p className={`text-xs font-medium ${isDark ? 'text-[#ECE7DE]' : 'text-[#3D3830]'}`}>
                       No birth chart saved yet
                     </p>
                     <p className={`text-[11px] leading-relaxed ${isDark ? 'text-[#B0A799]' : 'text-[#5C5449]'}`}>
@@ -1260,7 +1260,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                         }}
                         className={`w-full min-h-[42px] inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-xs font-medium transition-colors cursor-pointer ${
                           isDark
-                            ? 'bg-[#F4EFE6] text-[#1B1916] hover:bg-[#FFFFFF]'
+                            ? 'bg-[#ECE7DE] text-[#111110] hover:bg-[#FFFFFF]'
                             : 'bg-[#4A453D] text-[#FAF7F2] hover:bg-[#38342E]'
                         }`}
                       >
@@ -1273,7 +1273,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                         onClick={onCloseMobileDrawer}
                         className={`w-full min-h-[42px] inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-xs font-medium transition-colors ${
                           isDark
-                            ? 'bg-[#F4EFE6] text-[#1B1916] hover:bg-[#FFFFFF]'
+                            ? 'bg-[#ECE7DE] text-[#111110] hover:bg-[#FFFFFF]'
                             : 'bg-[#4A453D] text-[#FAF7F2] hover:bg-[#38342E]'
                         }`}
                       >
@@ -1295,7 +1295,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                       key={profile.id}
                       className={`rounded-2xl border p-2 space-y-1.5 ${
                         isDark
-                          ? 'bg-[#1B1916]/65 border-transparent'
+                          ? 'bg-[#111110]/65 border-transparent'
                           : 'bg-[#EAE3D7]/60 border-[#3D3830]/10'
                       }`}
                     >
@@ -1305,7 +1305,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                           onClick={() => toggleFolder(profile.id)}
                           className={`flex items-center gap-1.5 text-left min-w-0 flex-1 py-1 text-xs font-bold cursor-pointer ${
                             isDark
-                              ? 'text-[#F4EFE6] hover:text-[#DFC592]'
+                              ? 'text-[#ECE7DE] hover:text-[#DFC592]'
                               : 'text-[#3D3830] hover:text-[#5C5449]'
                           }`}
                         >
@@ -1328,7 +1328,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                           aria-label={`New consultation for ${displayLabel}`}
                           className={`p-1 rounded cursor-pointer ${
                             isDark
-                              ? 'text-[#8A8174] hover:text-[#F4EFE6]'
+                              ? 'text-[#8A8174] hover:text-[#ECE7DE]'
                               : 'text-[#8B8275] hover:text-[#3D3830]'
                           }`}
                         >
@@ -1355,7 +1355,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                 <div
                   className={`rounded-2xl border p-2 space-y-1.5 ${
                     isDark
-                      ? 'bg-[#1B1916]/65 border-transparent'
+                      ? 'bg-[#111110]/65 border-transparent'
                       : 'bg-[#EAE3D7]/60 border-[#3D3830]/10'
                   }`}
                 >
@@ -1365,7 +1365,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                       onClick={() => toggleFolder('general')}
                       className={`flex items-center gap-1.5 text-left min-w-0 flex-1 py-1 text-xs font-bold cursor-pointer ${
                         isDark
-                          ? 'text-[#F4EFE6] hover:text-[#DFC592]'
+                          ? 'text-[#ECE7DE] hover:text-[#DFC592]'
                           : 'text-[#3D3830] hover:text-[#5C5449]'
                       }`}
                     >
@@ -1388,7 +1388,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                       aria-label="New general conversation"
                       className={`p-1 rounded cursor-pointer ${
                         isDark
-                          ? 'text-[#8A8174] hover:text-[#F4EFE6]'
+                          ? 'text-[#8A8174] hover:text-[#ECE7DE]'
                           : 'text-[#8B8275] hover:text-[#3D3830]'
                       }`}
                     >
@@ -1419,7 +1419,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
         <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
           <div
             className={`px-4 pb-3 border-b ${
-              isDark ? 'border-[#2E2A24]' : 'border-[#3D3830]/10'
+              isDark ? 'border-[#242320]' : 'border-[#3D3830]/10'
             }`}
           >
             <CustomSelect
@@ -1464,7 +1464,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                   }}
                   className={`w-full rounded-2xl border p-3 text-left transition-colors ${
                     isDark
-                      ? 'bg-[#1B1916] border-transparent hover:bg-[#26231F]'
+                      ? 'bg-[#111110] border-transparent hover:bg-[#1C1B19]'
                       : 'bg-[#FAF7F2] border-[#3D3830]/10 hover:border-[#3D3830]/25'
                   }`}
                 >
@@ -1475,7 +1475,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                   >
                     <span
                       className={`truncate font-medium ${
-                        isDark ? 'text-[#F4EFE6]' : 'text-[#3D3830]'
+                        isDark ? 'text-[#ECE7DE]' : 'text-[#3D3830]'
                       }`}
                     >
                       {fav.conversation_title}
@@ -1552,7 +1552,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
               }}
               className={`z-[240] rounded-xl border p-1 shadow-xl space-y-0.5 ${
                 isDark
-                  ? 'border-[#332E27] bg-[#26231F] text-[#F4EFE6]'
+                  ? 'border-[#2B2924] bg-[#1C1B19] text-[#ECE7DE]'
                   : 'border-[#3D3830]/15 bg-[#FDFBF7]'
               }`}
               onClick={(e) => e.stopPropagation()}
@@ -1570,7 +1570,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                       ? 'text-[#DFC592] bg-[#B8965A]/20 hover:bg-[#B8965A]/30'
                       : 'text-[#B8965A] bg-[#B8965A]/12 hover:bg-[#B8965A]/18'
                     : isDark
-                      ? 'text-[#F4EFE6] hover:bg-[#312D27]'
+                      ? 'text-[#ECE7DE] hover:bg-[#312D27]'
                       : 'text-[#3D3830] hover:bg-[#F1ECE3]'
                 }`}
               >
@@ -1590,7 +1590,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                   }}
                   className={`w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium transition-colors cursor-pointer ${
                     isDark
-                      ? 'text-[#F4EFE6] hover:bg-[#312D27]'
+                      ? 'text-[#ECE7DE] hover:bg-[#312D27]'
                       : 'text-[#3D3830] hover:bg-[#F1ECE3]'
                   }`}
                 >
@@ -1613,7 +1613,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                         ? 'text-[#86C9A5] hover:bg-[#312D27]'
                         : 'text-[#2D6A4F] hover:bg-[#F1ECE3]'
                       : isDark
-                        ? 'text-[#F4EFE6] hover:bg-[#312D27]'
+                        ? 'text-[#ECE7DE] hover:bg-[#312D27]'
                         : 'text-[#3D3830] hover:bg-[#F1ECE3]'
                   }`}
                 >
@@ -1641,7 +1641,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                       ? 'text-[#DFC592] hover:bg-[#312D27]'
                       : 'text-[#8B7355] hover:bg-[#F1ECE3]'
                     : isDark
-                      ? 'text-[#F4EFE6] hover:bg-[#312D27]'
+                      ? 'text-[#ECE7DE] hover:bg-[#312D27]'
                       : 'text-[#3D3830] hover:bg-[#F1ECE3]'
                 }`}
               >
@@ -1657,7 +1657,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                 <span>{conv.is_bookmarked ? 'Remove bookmark' : 'Pin to top'}</span>
               </button>
 
-              <div className={`my-1 border-t ${isDark ? 'border-[#332E27]' : 'border-[#3D3830]/10'}`} />
+              <div className={`my-1 border-t ${isDark ? 'border-[#2B2924]' : 'border-[#3D3830]/10'}`} />
 
               <button
                 type="button"

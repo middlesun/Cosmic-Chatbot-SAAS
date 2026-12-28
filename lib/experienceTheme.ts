@@ -1,15 +1,27 @@
 import type { CSSProperties } from 'react';
 import type { SidebarTheme } from './sidebarTheme';
 
+export type ExperienceBackdropMode = 'monograph' | 'framed' | 'observatory';
+export type ExperienceScrimTone = 'auto' | 'dark' | 'light';
+export type ReaderAtmospherePreference = 'on' | 'calm';
+
+export const READER_ATMOSPHERE_STORAGE_KEY = 'cc_reader_atmosphere_v1';
+
 export interface ExperienceWallpaperConfig {
   /** Safe `https://` or single-slash relative `/...` URL only. */
   url: string | null;
-  /** Subtle background image opacity clamped to [0, 0.45]. */
+  /** Background image opacity clamped to [0, 1]. */
   opacity?: number;
   /** Scrim overlay darkness clamped to [0, 0.85]. */
   dim?: number;
   /** Optional static blur radius in px clamped to [0, 16]. */
   blur?: number;
+  /** Reading backdrop mode: Monograph (ivory), Framed (rich wallpaper + floating sheet), or Observatory (full-bleed dark smoked glass). */
+  backdrop_mode?: ExperienceBackdropMode;
+  /** Scrim overlay polarity. 'auto' adapts to backdrop mode and wallpaper luminance. */
+  scrim_tone?: ExperienceScrimTone;
+  /** Optional 0..1 average image luminance cached during Admin browser extraction. */
+  luminance?: number;
 }
 
 export type ExperienceColourThemeMode = 'default' | 'auto' | 'custom';
@@ -44,9 +56,11 @@ export interface ExperienceMonogramLike {
   ink?: string;
 }
 
-export const DEFAULT_WALLPAPER_OPACITY = 0.14;
-export const DEFAULT_WALLPAPER_DIM = 0.18;
+export const DEFAULT_WALLPAPER_OPACITY = 0.78;
+export const DEFAULT_WALLPAPER_DIM = 0.34;
 export const DEFAULT_WALLPAPER_BLUR = 0;
+export const DEFAULT_BACKDROP_MODE: ExperienceBackdropMode = 'monograph';
+export const DEFAULT_SCRIM_TONE: ExperienceScrimTone = 'auto';
 
 export const DEFAULT_EXPERIENCE_APPEARANCE: ExperienceAppearanceConfig = {
   wallpaper: {
@@ -54,6 +68,8 @@ export const DEFAULT_EXPERIENCE_APPEARANCE: ExperienceAppearanceConfig = {
     opacity: DEFAULT_WALLPAPER_OPACITY,
     dim: DEFAULT_WALLPAPER_DIM,
     blur: DEFAULT_WALLPAPER_BLUR,
+    backdrop_mode: DEFAULT_BACKDROP_MODE,
+    scrim_tone: DEFAULT_SCRIM_TONE,
   },
   color_theme: {
     mode: 'default',
@@ -63,12 +79,17 @@ export const DEFAULT_EXPERIENCE_APPEARANCE: ExperienceAppearanceConfig = {
 
 export const COSMIC_CANVAS_DEFAULT = '#FAF7F2';
 export const COSMIC_SURFACE_INK_DEFAULT = '#3D3830';
+export const COSMIC_SURFACE_MUTED_DEFAULT = '#6E665B';
 export const COSMIC_BUBBLE_DEFAULT_BG = '#EAE3D7';
 export const COSMIC_BUBBLE_EDITORIAL_BG = '#F1ECE3';
-export const COSMIC_OBSIDIAN_NAV_BG = '#1B1916';
-export const COSMIC_OBSIDIAN_NAV_INK = '#F4EFE6';
+export const COSMIC_OBSIDIAN_SURFACE_DEFAULT = '#141412';
+export const COSMIC_OBSIDIAN_INK_DEFAULT = '#ECE7DE';
+export const COSMIC_OBSIDIAN_MUTED_DEFAULT = '#B2ABA0';
+export const COSMIC_OBSIDIAN_NAV_BG = '#121210';
+export const COSMIC_OBSIDIAN_NAV_INK = '#ECE7DE';
 export const COSMIC_PARCHMENT_NAV_BG = '#EFEAE0';
 export const COSMIC_ACCENT_BRASS = '#B8965A';
+export const COSMIC_ACCENT_BRASS_SOFT = '#C4A265';
 
 const HEX_COLOR_RE = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 
@@ -84,7 +105,7 @@ export function normalizeHexColor(raw: unknown): string | undefined {
       : digits;
   const upper = `#${full.toUpperCase()}`;
   // Never emit pure #000000 per CosmicCouncil design constitution.
-  return upper === '#000000' ? '#1B1916' : upper;
+  return upper === '#000000' ? COSMIC_OBSIDIAN_NAV_BG : upper;
 }
 
 export function clampNumber(raw: unknown, min: number, max: number, fallback: number): number {
@@ -180,16 +201,41 @@ export function normalizeExperienceAppearance(
     const w = obj.wallpaper as Record<string, unknown>;
     const urlCheck = validateSafeWallpaperUrl(w.url);
     const url = urlCheck.valid ? urlCheck.url : null;
-    const opacity = clampNumber(w.opacity, 0, 0.45, DEFAULT_WALLPAPER_OPACITY);
+    const opacity = clampNumber(w.opacity, 0, 1, DEFAULT_WALLPAPER_OPACITY);
     const dim = clampNumber(w.dim, 0, 0.85, DEFAULT_WALLPAPER_DIM);
     const blur = clampNumber(w.blur, 0, 16, DEFAULT_WALLPAPER_BLUR);
+    const rawBackdrop = typeof w.backdrop_mode === 'string' ? w.backdrop_mode.trim().toLowerCase() : '';
+    const backdrop_mode: ExperienceBackdropMode | undefined =
+      rawBackdrop === 'monograph' || rawBackdrop === 'framed' || rawBackdrop === 'observatory'
+        ? rawBackdrop
+        : undefined;
+    const rawScrim = typeof w.scrim_tone === 'string' ? w.scrim_tone.trim().toLowerCase() : '';
+    const scrim_tone: ExperienceScrimTone | undefined =
+      rawScrim === 'auto' || rawScrim === 'dark' || rawScrim === 'light'
+        ? rawScrim
+        : undefined;
+    const luminance =
+      typeof w.luminance === 'number' && Number.isFinite(w.luminance)
+        ? clampNumber(w.luminance, 0, 1, 0.5)
+        : undefined;
     if (
       url ||
       opacity !== DEFAULT_WALLPAPER_OPACITY ||
       dim !== DEFAULT_WALLPAPER_DIM ||
-      blur !== DEFAULT_WALLPAPER_BLUR
+      blur !== DEFAULT_WALLPAPER_BLUR ||
+      backdrop_mode !== undefined ||
+      scrim_tone !== undefined ||
+      luminance !== undefined
     ) {
-      wallpaper = { url, opacity, dim, blur };
+      wallpaper = {
+        url,
+        opacity,
+        dim,
+        blur,
+        ...(backdrop_mode ? { backdrop_mode } : {}),
+        ...(scrim_tone ? { scrim_tone } : {}),
+        ...(luminance !== undefined ? { luminance } : {}),
+      };
     }
   }
 
@@ -228,7 +274,7 @@ export function rgbToHex(r: number, g: number, b: number): string {
       .map((v) => v.toString(16).padStart(2, '0'))
       .join('')
       .toUpperCase();
-  return hex === '#000000' ? '#1B1916' : hex;
+  return hex === '#000000' ? COSMIC_OBSIDIAN_NAV_BG : hex;
 }
 
 export function hexToRgba(hex: string, alpha: number): string {
@@ -299,24 +345,108 @@ export function clampReadableBubbleHex(hex: string): string {
   return mixHex(COSMIC_CANVAS_DEFAULT, hex, 0.55);
 }
 
+export function resolveEffectiveBackdropMode(
+  appearance?: ExperienceAppearanceConfig | null,
+  readerAtmosphere: ReaderAtmospherePreference = 'on'
+): ExperienceBackdropMode {
+  if (readerAtmosphere === 'calm') return 'monograph';
+  const explicit = appearance?.wallpaper?.backdrop_mode;
+  if (explicit === 'monograph' || explicit === 'framed' || explicit === 'observatory') {
+    return explicit;
+  }
+  const urlCheck = validateSafeWallpaperUrl(appearance?.wallpaper?.url);
+  if (urlCheck.valid && urlCheck.url) {
+    const lum = appearance?.wallpaper?.luminance;
+    // Legacy configs saved before backdrop_mode existed get rich Framed / Observatory rendering instead of washed-out grey.
+    if (typeof lum === 'number' && lum < 0.35) {
+      return 'observatory';
+    }
+    return 'framed';
+  }
+  return 'monograph';
+}
+
+export function resolveEffectiveScrimTone(
+  appearance: ExperienceAppearanceConfig | null | undefined,
+  effectiveMode: ExperienceBackdropMode
+): 'dark' | 'light' {
+  const explicit = appearance?.wallpaper?.scrim_tone;
+  if (explicit === 'dark' || explicit === 'light') return explicit;
+  if (effectiveMode === 'observatory') return 'dark';
+  const lum = appearance?.wallpaper?.luminance;
+  if (typeof lum === 'number' && Number.isFinite(lum)) {
+    return lum < 0.48 ? 'dark' : 'light';
+  }
+  const palette = sanitizeExperiencePalette(appearance?.color_theme?.palette);
+  const sampleHex = palette?.dominant || palette?.deep;
+  if (sampleHex) {
+    return relativeLuminance(sampleHex) < 0.48 ? 'dark' : 'light';
+  }
+  // Default dark smoked scrim preserves depth on moody wallpapers rather than washing them into pale grey.
+  return 'dark';
+}
+
+export function resolveScrimRgba(scrimTone: 'dark' | 'light', dim: number): string {
+  const alpha = Math.max(0, Math.min(0.85, dim));
+  return scrimTone === 'dark'
+    ? `rgba(14, 14, 13, ${alpha})`
+    : `rgba(250, 247, 242, ${alpha})`;
+}
+
+export function hasExperienceAtmosphere(appearance?: ExperienceAppearanceConfig | null): boolean {
+  const urlCheck = validateSafeWallpaperUrl(appearance?.wallpaper?.url);
+  if (urlCheck.valid && urlCheck.url) return true;
+  if (appearance?.wallpaper?.backdrop_mode === 'observatory') return true;
+  return (appearance?.color_theme?.mode || 'default') !== 'default';
+}
+
 export function buildExperienceWallpaperLayer(
-  appearance?: ExperienceAppearanceConfig | null
-): { url: string; opacity: number; dim: number; blur: number } | null {
+  appearance?: ExperienceAppearanceConfig | null,
+  readerAtmosphere: ReaderAtmospherePreference = 'on'
+): {
+  url: string;
+  opacity: number;
+  dim: number;
+  blur: number;
+  backdropMode: ExperienceBackdropMode;
+  scrimTone: 'dark' | 'light';
+  scrimRgba: string;
+} | null {
+  if (readerAtmosphere === 'calm') return null;
   const check = validateSafeWallpaperUrl(appearance?.wallpaper?.url);
   if (!check.valid || !check.url) return null;
+  const backdropMode = resolveEffectiveBackdropMode(appearance, readerAtmosphere);
+  const opacity = clampNumber(appearance?.wallpaper?.opacity, 0, 1, DEFAULT_WALLPAPER_OPACITY);
+  const dim = clampNumber(appearance?.wallpaper?.dim, 0, 0.85, DEFAULT_WALLPAPER_DIM);
+  const blur = clampNumber(appearance?.wallpaper?.blur, 0, 16, DEFAULT_WALLPAPER_BLUR);
+  const scrimTone = resolveEffectiveScrimTone(appearance, backdropMode);
+  const scrimAlpha = backdropMode === 'observatory' ? Math.max(0.28, dim) : dim * 0.72;
   return {
     url: check.url,
-    opacity: clampNumber(appearance?.wallpaper?.opacity, 0, 0.45, DEFAULT_WALLPAPER_OPACITY),
-    dim: clampNumber(appearance?.wallpaper?.dim, 0, 0.85, DEFAULT_WALLPAPER_DIM),
-    blur: clampNumber(appearance?.wallpaper?.blur, 0, 16, DEFAULT_WALLPAPER_BLUR),
+    opacity,
+    dim,
+    blur,
+    backdropMode,
+    scrimTone,
+    scrimRgba: resolveScrimRgba(scrimTone, scrimAlpha),
   };
 }
 
 export function buildExperienceAmbientGradient(
   appearance?: ExperienceAppearanceConfig | null,
-  monogramPalette?: ExperienceMonogramLike | null
+  monogramPalette?: ExperienceMonogramLike | null,
+  readerAtmosphere: ReaderAtmospherePreference = 'on'
 ): string | null {
-  const mode = appearance?.color_theme?.mode || 'default';
+  const effectiveMode = resolveEffectiveBackdropMode(appearance, readerAtmosphere);
+  if (effectiveMode === 'observatory') {
+    const palette = sanitizeExperiencePalette(appearance?.color_theme?.palette);
+    const primary =
+      normalizeHexColor(palette?.accent) ||
+      normalizeHexColor(palette?.dominant) ||
+      COSMIC_ACCENT_BRASS;
+    return `radial-gradient(65% 48% at 86% 6%, ${hexToRgba(primary, 0.14)} 0%, rgba(18, 18, 16, 0) 72%), radial-gradient(50% 42% at 10% 0%, ${hexToRgba(COSMIC_ACCENT_BRASS, 0.08)} 0%, rgba(18, 18, 16, 0) 70%)`;
+  }
+  const mode = readerAtmosphere === 'calm' ? 'default' : appearance?.color_theme?.mode || 'default';
   const palette = mode !== 'default' ? sanitizeExperiencePalette(appearance?.color_theme?.palette) : null;
   const primary =
     normalizeHexColor(palette?.accent) ||
@@ -329,74 +459,118 @@ export function buildExperienceAmbientGradient(
     normalizeHexColor(monogramPalette?.bg) ||
     null;
   if (!primary && !wash) return null;
-  const pRgba = hexToRgba(primary || COSMIC_ACCENT_BRASS, mode === 'default' ? 0.08 : 0.12);
-  const wRgba = hexToRgba(wash || '#EAE3D7', mode === 'default' ? 0.18 : 0.22);
+  const pRgba = hexToRgba(primary || COSMIC_ACCENT_BRASS, mode === 'default' ? 0.07 : 0.12);
+  const wRgba = hexToRgba(wash || '#EAE3D7', mode === 'default' ? 0.16 : 0.22);
   return `radial-gradient(60% 45% at 88% 8%, ${wRgba} 0%, rgba(250,247,242,0) 70%), radial-gradient(45% 40% at 12% 0%, ${pRgba} 0%, rgba(250,247,242,0) 72%)`;
 }
 
 /**
  * Generates scoped CSS custom properties for an active Chat companion or Mini-App.
- * Strictly returns default CosmicCouncil variables when absent or `mode === 'default'`.
+ * Strictly returns restrained CosmicCouncil defaults when absent or in Calm Paper mode.
  * Never touches analytical chart, planetary, or semantic status colors.
  */
 export function buildExperienceThemeStyle(
   appearance?: ExperienceAppearanceConfig | null,
   monogramPalette?: ExperienceMonogramLike | null,
-  sidebarTheme: SidebarTheme = 'dark_obsidian'
+  sidebarTheme: SidebarTheme = 'dark_obsidian',
+  readerAtmosphere: ReaderAtmospherePreference = 'on'
 ): CSSProperties {
-  const mode = appearance?.color_theme?.mode || 'default';
-  const palette = mode !== 'default' ? sanitizeExperiencePalette(appearance?.color_theme?.palette) : null;
+  const effectiveMode = resolveEffectiveBackdropMode(appearance, readerAtmosphere);
+  const isObservatory = effectiveMode === 'observatory';
+  const isFramed = effectiveMode === 'framed';
+  const colorMode = readerAtmosphere === 'calm' ? 'default' : appearance?.color_theme?.mode || 'default';
+  const palette =
+    colorMode !== 'default' ? sanitizeExperiencePalette(appearance?.color_theme?.palette) : null;
 
   const defaultNavBg =
     sidebarTheme === 'dark_obsidian' ? COSMIC_OBSIDIAN_NAV_BG : COSMIC_PARCHMENT_NAV_BG;
   const defaultNavInk =
     sidebarTheme === 'dark_obsidian' ? COSMIC_OBSIDIAN_NAV_INK : COSMIC_SURFACE_INK_DEFAULT;
 
-  if (!palette) {
-    const subtleAccent =
-      normalizeHexColor(monogramPalette?.ring) || COSMIC_ACCENT_BRASS;
+  const rawAccent =
+    palette?.accent ||
+    palette?.dominant ||
+    normalizeHexColor(monogramPalette?.ring) ||
+    COSMIC_ACCENT_BRASS;
+
+  // Keep antique gold restrained when color mode is default, or honor calm extracted accent.
+  const accent = colorMode === 'default' ? COSMIC_ACCENT_BRASS : rawAccent;
+  const accentSoft = mixHex(accent, '#ECE7DE', 0.22);
+  const secondary = palette?.secondary || mixHex(isObservatory ? '#1D1D1A' : COSMIC_CANVAS_DEFAULT, accent, 0.16);
+  const highlight = palette?.highlight || mixHex(isObservatory ? '#252421' : '#FAF7F2', secondary, 0.24);
+
+  const navBg = palette?.navBg
+    ? (sidebarTheme === 'dark_obsidian' ? mixHex(COSMIC_OBSIDIAN_NAV_BG, palette.navBg, 0.45) : palette.navBg)
+    : palette
+      ? sidebarTheme === 'dark_obsidian'
+        ? mixHex(COSMIC_OBSIDIAN_NAV_BG, palette.deep || accent, 0.22)
+        : mixHex(COSMIC_PARCHMENT_NAV_BG, accent, 0.10)
+      : defaultNavBg;
+  const navInk = pickReadableInk(navBg, palette?.navInk, COSMIC_OBSIDIAN_NAV_INK, '#2A251F');
+
+  if (isObservatory) {
+    const baseDark = palette?.deep
+      ? mixHex(COSMIC_OBSIDIAN_SURFACE_DEFAULT, palette.deep, 0.35)
+      : COSMIC_OBSIDIAN_SURFACE_DEFAULT;
+    const surfaceInk = pickReadableInk(baseDark, undefined, COSMIC_OBSIDIAN_INK_DEFAULT, '#2A251F');
+    const userBubbleBase = mixHex('#23221F', accent, 0.18);
+    const userBubbleInk = pickReadableInk(userBubbleBase, undefined, COSMIC_OBSIDIAN_INK_DEFAULT, '#2A251F');
     return {
-      '--cc-exp-accent': subtleAccent,
-      '--cc-exp-secondary': normalizeHexColor(monogramPalette?.bg) || '#EAE3D7',
-      '--cc-exp-highlight': '#F7F1E5',
-      '--cc-exp-surface': COSMIC_CANVAS_DEFAULT,
-      '--cc-exp-surface-ink': COSMIC_SURFACE_INK_DEFAULT,
-      '--cc-exp-nav-bg': defaultNavBg,
-      '--cc-exp-nav-ink': defaultNavInk,
-      '--cc-exp-header-bg': 'rgba(250, 247, 242, 0.90)',
-      '--cc-exp-user-bubble-bg': COSMIC_BUBBLE_DEFAULT_BG,
-      '--cc-exp-user-bubble-editorial-bg': COSMIC_BUBBLE_EDITORIAL_BG,
-      '--cc-exp-user-bubble-ink': COSMIC_SURFACE_INK_DEFAULT,
-      '--cc-exp-user-bubble-border': 'rgba(61, 56, 48, 0.12)',
+      '--cc-exp-backdrop-mode': effectiveMode,
+      '--cc-exp-accent': accent,
+      '--cc-exp-accent-soft': accentSoft,
+      '--cc-exp-hairline': hexToRgba(accent, 0.28),
+      '--cc-exp-secondary': secondary,
+      '--cc-exp-highlight': highlight,
+      '--cc-exp-surface': baseDark,
+      '--cc-exp-surface-card': hexToRgba(mixHex(baseDark, '#181816', 0.4), 0.78),
+      '--cc-exp-surface-card-border': hexToRgba(accent, 0.22),
+      '--cc-exp-surface-ink': surfaceInk,
+      '--cc-exp-surface-muted': COSMIC_OBSIDIAN_MUTED_DEFAULT,
+      '--cc-exp-nav-bg': navBg,
+      '--cc-exp-nav-ink': navInk,
+      '--cc-exp-header-bg': hexToRgba(mixHex(baseDark, '#121210', 0.45), 0.70),
+      '--cc-exp-header-ink': surfaceInk,
+      '--cc-exp-composer-bg': hexToRgba(mixHex(baseDark, '#141412', 0.4), 0.76),
+      '--cc-exp-composer-border': hexToRgba(accent, 0.26),
+      '--cc-exp-user-bubble-bg': hexToRgba(userBubbleBase, 0.88),
+      '--cc-exp-user-bubble-editorial-bg': hexToRgba(userBubbleBase, 0.78),
+      '--cc-exp-user-bubble-ink': userBubbleInk,
+      '--cc-exp-user-bubble-border': hexToRgba(accent, 0.30),
     } as CSSProperties;
   }
 
-  const accent = palette.accent || palette.dominant || normalizeHexColor(monogramPalette?.ring) || COSMIC_ACCENT_BRASS;
-  const secondary = palette.secondary || mixHex(COSMIC_CANVAS_DEFAULT, accent, 0.18);
-  const highlight = palette.highlight || mixHex('#FAF7F2', secondary, 0.25);
-
-  const surfaceBg = palette.surfaceBg ? clampCalmSurfaceHex(palette.surfaceBg) : COSMIC_CANVAS_DEFAULT;
-  const surfaceInk = pickReadableInk(surfaceBg, palette.surfaceInk, '#F4EFE6', '#2A251F');
-
-  const navBg = palette.navBg || (sidebarTheme === 'dark_obsidian' ? mixHex(COSMIC_OBSIDIAN_NAV_BG, palette.deep || accent, 0.26) : mixHex(COSMIC_PARCHMENT_NAV_BG, accent, 0.12));
-  const navInk = pickReadableInk(navBg, palette.navInk, '#F4EFE6', '#2A251F');
-
-  const userBubbleBg = palette.userBubbleBg
+  const surfaceBg = palette?.surfaceBg ? clampCalmSurfaceHex(palette.surfaceBg) : COSMIC_CANVAS_DEFAULT;
+  const surfaceInk = pickReadableInk(surfaceBg, palette?.surfaceInk, COSMIC_OBSIDIAN_INK_DEFAULT, '#2A251F');
+  const userBubbleBg = palette?.userBubbleBg
     ? clampReadableBubbleHex(palette.userBubbleBg)
-    : mixHex(COSMIC_BUBBLE_DEFAULT_BG, accent, 0.16);
-  const userBubbleInk = pickReadableInk(userBubbleBg, palette.userBubbleInk, '#F4EFE6', '#2A251F');
-  const userBubbleEditorialBg = mixHex(surfaceBg, userBubbleBg, 0.72);
-  const userBubbleBorder = hexToRgba(accent, 0.28);
+    : palette
+      ? mixHex(COSMIC_BUBBLE_DEFAULT_BG, accent, 0.14)
+      : COSMIC_BUBBLE_DEFAULT_BG;
+  const userBubbleInk = pickReadableInk(userBubbleBg, palette?.userBubbleInk, COSMIC_OBSIDIAN_INK_DEFAULT, '#2A251F');
+  const userBubbleEditorialBg = palette
+    ? mixHex(surfaceBg, userBubbleBg, 0.72)
+    : COSMIC_BUBBLE_EDITORIAL_BG;
+  const userBubbleBorder = palette ? hexToRgba(accent, 0.28) : 'rgba(61, 56, 48, 0.12)';
 
   return {
+    '--cc-exp-backdrop-mode': effectiveMode,
     '--cc-exp-accent': accent,
+    '--cc-exp-accent-soft': accentSoft,
+    '--cc-exp-hairline': hexToRgba(accent, isFramed ? 0.24 : 0.18),
     '--cc-exp-secondary': secondary,
     '--cc-exp-highlight': highlight,
     '--cc-exp-surface': surfaceBg,
+    '--cc-exp-surface-card': isFramed ? hexToRgba(surfaceBg, 0.94) : hexToRgba(surfaceBg, 0.98),
+    '--cc-exp-surface-card-border': isFramed ? 'rgba(61, 56, 48, 0.12)' : 'rgba(61, 56, 48, 0.08)',
     '--cc-exp-surface-ink': surfaceInk,
+    '--cc-exp-surface-muted': COSMIC_SURFACE_MUTED_DEFAULT,
     '--cc-exp-nav-bg': navBg,
     '--cc-exp-nav-ink': navInk,
-    '--cc-exp-header-bg': hexToRgba(surfaceBg, 0.88),
+    '--cc-exp-header-bg': hexToRgba(surfaceBg, isFramed ? 0.86 : 0.92),
+    '--cc-exp-header-ink': surfaceInk,
+    '--cc-exp-composer-bg': hexToRgba(surfaceBg, isFramed ? 0.93 : 0.98),
+    '--cc-exp-composer-border': isFramed ? 'rgba(61, 56, 48, 0.16)' : 'rgba(61, 56, 48, 0.12)',
     '--cc-exp-user-bubble-bg': userBubbleBg,
     '--cc-exp-user-bubble-editorial-bg': userBubbleEditorialBg,
     '--cc-exp-user-bubble-ink': userBubbleInk,
@@ -411,6 +585,7 @@ export type PaletteExtractionResult =
       ok: true;
       palette: ExperienceThemePalette;
       sampledPixels: number;
+      avgLuminance: number;
     }
   | {
       ok: false;
@@ -557,7 +732,9 @@ export async function extractPaletteFromImageUrlClientSide(
     .sort((a, b) => b.sat * Math.sqrt(b.count) - a.sat * Math.sqrt(a.count));
 
   const dominant = byCount[0]?.hex || '#8B7355';
-  const deep = mixHex('#1B1916', byLumAsc[0]?.hex || '#25221E', 0.45);
+  const totalLumWeight = clusters.reduce((sum, c) => sum + c.lum * c.count, 0);
+  const avgLuminance = Math.round((totalLumWeight / sampledPixels) * 100) / 100;
+  const deep = mixHex(COSMIC_OBSIDIAN_NAV_BG, byLumAsc[0]?.hex || '#1C1B19', 0.45);
   const accent = byAccentScore[0]?.hex || mixHex(dominant, COSMIC_ACCENT_BRASS, 0.35);
   const secondary =
     byCount.find((c) => c.hex !== dominant && contrastRatio(c.hex, dominant) > 1.25)?.hex ||
@@ -565,15 +742,16 @@ export async function extractPaletteFromImageUrlClientSide(
   const highlight = mixHex(COSMIC_CANVAS_DEFAULT, byLumDesc[0]?.hex || '#F7F1E5', 0.4);
 
   const surfaceBg = clampCalmSurfaceHex(highlight);
-  const surfaceInk = pickReadableInk(surfaceBg, undefined, '#F4EFE6', '#2A251F');
-  const navBg = mixHex('#1B1916', deep, 0.48);
-  const navInk = pickReadableInk(navBg, undefined, '#F4EFE6', '#2A251F');
+  const surfaceInk = pickReadableInk(surfaceBg, undefined, COSMIC_OBSIDIAN_INK_DEFAULT, '#2A251F');
+  const navBg = mixHex(COSMIC_OBSIDIAN_NAV_BG, deep, 0.42);
+  const navInk = pickReadableInk(navBg, undefined, COSMIC_OBSIDIAN_INK_DEFAULT, '#2A251F');
   const userBubbleBg = clampReadableBubbleHex(mixHex(COSMIC_BUBBLE_DEFAULT_BG, accent, 0.24));
-  const userBubbleInk = pickReadableInk(userBubbleBg, undefined, '#F4EFE6', '#2A251F');
+  const userBubbleInk = pickReadableInk(userBubbleBg, undefined, COSMIC_OBSIDIAN_INK_DEFAULT, '#2A251F');
 
   return {
     ok: true,
     sampledPixels,
+    avgLuminance,
     palette: {
       deep,
       dominant,
