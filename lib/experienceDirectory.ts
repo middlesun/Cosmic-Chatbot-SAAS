@@ -71,6 +71,10 @@ export interface RecentExperienceVisit {
 export interface WorkspaceSidebarUiState {
   mode: ExperienceMode;
   view: WorkspaceSidebarView;
+  viewByMode?: {
+    chat: WorkspaceSidebarView;
+    apps: WorkspaceSidebarView;
+  };
   chatSearch: string;
   appsSearch: string;
   searchScope: ExperienceSearchScope | null;
@@ -90,6 +94,7 @@ export const MAX_RECENT_EXPERIENCES = 15;
 export const DEFAULT_WORKSPACE_SIDEBAR_STATE: WorkspaceSidebarUiState = {
   mode: 'chat',
   view: 'all',
+  viewByMode: { chat: 'all', apps: 'all' },
   chatSearch: '',
   appsSearch: '',
   searchScope: null,
@@ -603,53 +608,167 @@ export function groupAppExperiences(entries: ExperienceEntry[]): ExperienceGroup
   return groups;
 }
 
-function expandQueryTokens(rawQuery: string): string[] {
-  const baseTokens = rawQuery
-    .toLowerCase()
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean);
-  const expanded = new Set<string>(baseTokens);
-  for (const token of baseTokens) {
-    const directAliases = EXPERIENCE_SEARCH_ALIASES[token];
-    if (directAliases) {
-      for (const a of directAliases) expanded.add(a.toLowerCase());
-    }
-    for (const [key, list] of Object.entries(EXPERIENCE_SEARCH_ALIASES)) {
-      if (key.startsWith(token) && token.length >= 3) {
-        for (const a of list) expanded.add(a.toLowerCase());
-      }
-    }
-  }
-  return Array.from(expanded);
+export interface GroupableLightConversation {
+  id: string;
+  title: string;
+  pillar: 'council' | 'companion' | 'clarity';
+  profile_id: string | null;
+  mode_type?: 'reading' | 'learn_astrology' | 'report_followup' | null;
+  companion_slug?: string | null;
+  companion_name?: string | null;
+  updated_at: string;
+  is_bookmarked?: boolean;
 }
 
-function scoreExperienceMatch(entry: ExperienceEntry, rawQuery: string, expandedTokens: string[]): number {
+export interface GroupedLightConversations<T extends GroupableLightConversation> {
+  byProfile: Record<string, T[]>;
+  learning: T[];
+  general: T[];
+}
+
+function sortGroupedConversations<T extends GroupableLightConversation>(items: T[]): T[] {
+  return [...items].sort((a, b) => {
+    const bmDiff = Number(Boolean(b.is_bookmarked)) - Number(Boolean(a.is_bookmarked));
+    if (bmDiff !== 0) return bmDiff;
+    return Date.parse(b.updated_at || '') - Date.parse(a.updated_at || '');
+  });
+}
+
+/**
+ * Pure conversation grouping matching ChatSidebar semantics:
+ * - Excludes off-record Clarity threads
+ * - Chart-linked threads group under `byProfile[profile_id]`
+ * - Unlinked learning threads (`mode_type === 'learn_astrology'`) group under `learning`
+ * - Remaining unlinked threads group under `general`
+ */
+export function groupLightConversations<T extends GroupableLightConversation>(
+  conversations: T[],
+  knownProfileIds?: readonly string[]
+): GroupedLightConversations<T> {
+  const knownSet = knownProfileIds && knownProfileIds.length > 0 ? new Set(knownProfileIds) : null;
+  const byProfile: Record<string, T[]> = {};
+  const learning: T[] = [];
+  const general: T[] = [];
+
+  for (const conv of conversations) {
+    if (conv.pillar === 'clarity') continue;
+
+    if (conv.profile_id && (!knownSet || knownSet.has(conv.profile_id))) {
+      if (!byProfile[conv.profile_id]) byProfile[conv.profile_id] = [];
+      byProfile[conv.profile_id].push(conv);
+      continue;
+    }
+
+    if (conv.mode_type === 'learn_astrology') {
+      learning.push(conv);
+    } else {
+      general.push(conv);
+    }
+  }
+
+  for (const key of Object.keys(byProfile)) {
+    byProfile[key] = sortGroupedConversations(byProfile[key]);
+  }
+
+  return {
+    byProfile,
+    learning: sortGroupedConversations(learning),
+    general: sortGroupedConversations(general),
+  };
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function matchesWordBoundary(haystack: string, token: string, allowPrefix: boolean): boolean {
+  if (!haystack || !token) return false;
+  const escaped = escapeRegExp(token);
+  const pattern = allowPrefix
+    ? `(?:^|[^a-z0-9])${escaped}`
+    : `(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`;
+  return new RegExp(pattern, 'i').test(haystack);
+}
+
+function scoreFieldToken(
+  token: string,
+  title: string,
+  slug: string,
+  categoryLabel: string,
+  tags: string[],
+  subtitle: string
+): number {
+  const allowPrefix = token.length >= 4;
+  let score = 0;
+
+  if (title === token) score += 120;
+  else if (matchesWordBoundary(title, token, allowPrefix)) score += 75;
+  else if (token.length >= 4 && title.includes(token)) score += 55;
+
+  if (slug === token) score += 60;
+  else if (matchesWordBoundary(slug, token, allowPrefix)) score += 45;
+
+  if (categoryLabel === token) score += 40;
+  else if (matchesWordBoundary(categoryLabel, token, allowPrefix)) score += 30;
+
+  if (tags.some((tag) => tag === token || matchesWordBoundary(tag, token, false))) score += 30;
+  else if (allowPrefix && tags.some((tag) => matchesWordBoundary(tag, token, true))) score += 20;
+
+  if (matchesWordBoundary(subtitle, token, token.length >= 5)) score += 18;
+
+  return score;
+}
+
+function scoreExperienceMatch(entry: ExperienceEntry, rawQuery: string): number {
   const q = rawQuery.toLowerCase().trim();
   if (!q) return 0;
-  const title = entry.title.toLowerCase();
-  const subtitle = entry.subtitle.toLowerCase();
-  const cat = `${entry.category} ${entry.categoryLabel}`.toLowerCase();
-  const tags = entry.tags.join(' ').toLowerCase();
-  const aliases = entry.aliases.join(' ').toLowerCase();
 
+  const title = entry.title.toLowerCase();
+  const slug = entry.slug.toLowerCase();
+  const categoryLabel = entry.categoryLabel.toLowerCase();
+  const tags = entry.tags.map((t) => t.toLowerCase());
+  const subtitle = entry.subtitle.toLowerCase();
+
+  const exactPhraseMatch =
+    title.includes(q) ||
+    slug.includes(q) ||
+    categoryLabel.includes(q) ||
+    tags.some((tag) => tag.includes(q)) ||
+    matchesWordBoundary(subtitle, q, q.length >= 5);
+
+  const tokens = q.split(/\s+/).filter(Boolean);
   let score = 0;
+
   if (title === q) score += 120;
   else if (title.startsWith(q)) score += 90;
-  else if (title.includes(q)) score += 70;
+  else if (exactPhraseMatch && title.includes(q)) score += 70;
 
-  if (entry.slug.toLowerCase().includes(q)) score += 50;
-  if (subtitle.includes(q)) score += 35;
-  if (cat.includes(q)) score += 30;
-  if (tags.includes(q)) score += 28;
-  if (aliases.includes(q)) score += 26;
+  if (slug === q) score += 60;
+  else if (slug.includes(q)) score += 45;
 
-  // Expanded synonym matches
-  for (const tok of expandedTokens) {
-    if (tok === q) continue;
-    if (title.includes(tok)) score += 22;
-    else if (aliases.includes(tok) || tags.includes(tok)) score += 14;
-    else if (subtitle.includes(tok) || cat.includes(tok)) score += 10;
+  if (categoryLabel === q) score += 38;
+  else if (categoryLabel.includes(q)) score += 28;
+
+  if (tags.some((tag) => tag === q)) score += 32;
+  else if (tags.some((tag) => tag.includes(q))) score += 24;
+
+  if (matchesWordBoundary(subtitle, q, q.length >= 5)) score += 20;
+
+  if (tokens.length > 1) {
+    let allMatched = true;
+    let tokenScore = 0;
+    for (const tok of tokens) {
+      const s = scoreFieldToken(tok, title, slug, categoryLabel, tags, subtitle);
+      if (s === 0) {
+        allMatched = false;
+        break;
+      }
+      tokenScore += s;
+    }
+    if (!exactPhraseMatch && !allMatched) return 0;
+    if (allMatched) score += Math.round(tokenScore / tokens.length);
+  } else if (score === 0) {
+    score = scoreFieldToken(q, title, slug, categoryLabel, tags, subtitle);
   }
 
   if (score > 0 && entry.featured) score += 4;
@@ -680,9 +799,8 @@ export function searchExperienceDirectory(
       crossScopeHint: null,
     };
   }
-  const expandedTokens = expandQueryTokens(query);
   const scored = entries
-    .map((entry) => ({ entry, score: scoreExperienceMatch(entry, query, expandedTokens) }))
+    .map((entry) => ({ entry, score: scoreExperienceMatch(entry, query) }))
     .filter((row) => row.score > 0)
     .sort((a, b) => b.score - a.score || a.entry.title.localeCompare(b.entry.title));
 
@@ -742,16 +860,35 @@ export function pushScopedRecentExperience(
   return next;
 }
 
+function normalizeSidebarView(value: unknown, fallback: WorkspaceSidebarView): WorkspaceSidebarView {
+  return value === 'recent' || value === 'favourites' || value === 'all' ? value : fallback;
+}
+
 export function loadScopedSidebarUiState(scope: string): WorkspaceSidebarUiState {
   const raw = readScopedJson<Partial<WorkspaceSidebarUiState> | null>(
     WORKSPACE_SIDEBAR_STATE_KEY,
     scope,
     null
   );
-  if (!raw || typeof raw !== 'object') return { ...DEFAULT_WORKSPACE_SIDEBAR_STATE };
+  if (!raw || typeof raw !== 'object') {
+    return {
+      ...DEFAULT_WORKSPACE_SIDEBAR_STATE,
+      viewByMode: { chat: 'all', apps: 'all' },
+      scrollTopByMode: { chat: 0, apps: 0 },
+    };
+  }
+  const mode: ExperienceMode = raw.mode === 'apps' ? 'apps' : 'chat';
+  const legacyView = normalizeSidebarView(raw.view, 'all');
+  const rawViewByMode =
+    raw.viewByMode && typeof raw.viewByMode === 'object' ? raw.viewByMode : undefined;
+  const viewByMode = {
+    chat: normalizeSidebarView(rawViewByMode?.chat, legacyView),
+    apps: normalizeSidebarView(rawViewByMode?.apps, legacyView),
+  };
   return {
-    mode: raw.mode === 'apps' ? 'apps' : 'chat',
-    view: raw.view === 'recent' || raw.view === 'favourites' ? raw.view : 'all',
+    mode,
+    view: viewByMode[mode],
+    viewByMode,
     chatSearch: typeof raw.chatSearch === 'string' ? raw.chatSearch : '',
     appsSearch: typeof raw.appsSearch === 'string' ? raw.appsSearch : '',
     searchScope:

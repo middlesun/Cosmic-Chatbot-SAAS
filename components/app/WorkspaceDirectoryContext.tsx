@@ -84,6 +84,7 @@ export interface LightConversationSummary {
   title: string;
   pillar: 'council' | 'companion' | 'clarity';
   profile_id: string | null;
+  mode_type?: 'reading' | 'learn_astrology' | 'report_followup' | null;
   companion_slug?: string | null;
   companion_name?: string | null;
   updated_at: string;
@@ -202,7 +203,14 @@ export const WorkspaceDirectoryProvider: React.FC<{ children: React.ReactNode }>
     if (!inferred) return;
     setSidebarState((prev) => {
       if (prev.mode === inferred) return prev;
-      const next = { ...prev, mode: inferred, searchScope: null };
+      const viewByMode = prev.viewByMode ?? { chat: prev.view, apps: prev.view };
+      const next = {
+        ...prev,
+        mode: inferred,
+        view: viewByMode[inferred],
+        viewByMode,
+        searchScope: null,
+      };
       saveScopedSidebarUiState(scopeKey, next);
       return next;
     });
@@ -242,6 +250,7 @@ export const WorkspaceDirectoryProvider: React.FC<{ children: React.ReactNode }>
           title: c.title,
           pillar: c.pillar || 'council',
           profile_id: c.profile_id || null,
+          mode_type: c.mode_type || 'reading',
           companion_slug: c.companion_slug || null,
           companion_name: c.companion_persona_json?.name || null,
           updated_at: c.updated_at,
@@ -364,6 +373,7 @@ export const WorkspaceDirectoryProvider: React.FC<{ children: React.ReactNode }>
                 title: c.title || 'Consultation',
                 pillar: c.pillar || 'council',
                 profile_id: c.profile_id || null,
+                mode_type: c.mode_type || 'reading',
                 companion_slug: c.companion_slug || c.companion_persona_json?.slug || null,
                 companion_name: c.companion_persona_json?.name || null,
                 updated_at: c.updated_at || c.created_at,
@@ -555,18 +565,33 @@ export const WorkspaceDirectoryProvider: React.FC<{ children: React.ReactNode }>
 
   const setMode = useCallback(
     (mode: ExperienceMode) => {
-      updateSidebarState((prev) => ({
-        ...prev,
-        mode,
-        searchScope: null,
-      }));
+      updateSidebarState((prev) => {
+        const viewByMode = prev.viewByMode ?? { chat: prev.view, apps: prev.view };
+        return {
+          ...prev,
+          mode,
+          view: viewByMode[mode],
+          viewByMode,
+          searchScope: null,
+        };
+      });
     },
     [updateSidebarState]
   );
 
   const setView = useCallback(
     (view: WorkspaceSidebarView) => {
-      updateSidebarState((prev) => ({ ...prev, view }));
+      updateSidebarState((prev) => {
+        const currentByMode = prev.viewByMode ?? { chat: prev.view, apps: prev.view };
+        return {
+          ...prev,
+          view,
+          viewByMode: {
+            ...currentByMode,
+            [prev.mode]: view,
+          },
+        };
+      });
     },
     [updateSidebarState]
   );
@@ -642,6 +667,7 @@ export const WorkspaceDirectoryProvider: React.FC<{ children: React.ReactNode }>
           title: c.title || 'Consultation',
           pillar: c.pillar || 'council',
           profile_id: c.profile_id || null,
+          mode_type: c.mode_type || 'reading',
           companion_slug: c.companion_slug || c.companion_persona_json?.slug || null,
           companion_name: c.companion_persona_json?.name || null,
           updated_at: c.updated_at || c.created_at,
@@ -656,6 +682,7 @@ export const WorkspaceDirectoryProvider: React.FC<{ children: React.ReactNode }>
           title: c.title,
           pillar: c.pillar || 'council',
           profile_id: c.profile_id || null,
+          mode_type: c.mode_type || 'reading',
           companion_slug: c.companion_slug || null,
           companion_name: c.companion_persona_json?.name || null,
           updated_at: c.updated_at,
