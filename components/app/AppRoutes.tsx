@@ -14,7 +14,6 @@ import AppDashboardHome from './AppDashboardHome';
 import NotesPage from './NotesPage';
 import FavouritesPage from './FavouritesPage';
 import ProfileManager from './ProfileManager';
-import ChatWorkspace from './ChatWorkspace';
 import AccountCentrePage from './AccountCentrePage';
 import InstantClarityPage from '../instantClarity/InstantClarityPage';
 import ReportOrderDetail from './ReportOrderDetail';
@@ -251,8 +250,8 @@ const AppRoutes: React.FC = () => {
           <Route path="timing/transit-tracker" element={<TransitTrackerPage />} />
           <Route path="timing/transit-tracker/:profileId" element={<TransitTrackerPage />} />
           <Route path="transit-tracker" element={<Navigate to="/app/timing/transit-tracker" replace />} />
-          <Route path="chat" element={<ChatWorkspace />} />
-          <Route path="chat/:conversationId" element={<ChatWorkspace />} />
+          <Route path="chat" element={null} />
+          <Route path="chat/:conversationId" element={null} />
           <Route path="companions" element={<CompanionsPage />} />
           <Route path="consultants" element={<CompanionsPage />} />
           <Route path="reports" element={<InstantClarityPage />} />

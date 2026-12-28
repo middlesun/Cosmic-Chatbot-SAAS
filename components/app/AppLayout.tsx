@@ -1,5 +1,5 @@
-import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, NavLink, Outlet, matchPath, useLocation, useNavigate } from 'react-router-dom';
 import {
   ChevronUp,
   Coins,
@@ -32,6 +32,10 @@ import MomentsProvider from './MomentsProvider';
 import NotificationBell from './NotificationBell';
 import { useOptionalActiveProfile } from './ActiveProfileContext';
 import { useSidebarTheme } from '../../lib/sidebarTheme';
+import { WorkspaceActivityProvider } from './WorkspaceActivityContext';
+import WorkspaceActivityDock from './WorkspaceActivityDock';
+import ChatWorkspace from './ChatWorkspace';
+import { normalizeStorageScope } from '../../lib/scopedStorage';
 
 const APP_SIDEBAR_LOCK_KEY = 'cc_app_sidebar_locked';
 const APP_SIDEBAR_OPEN_KEY = 'cc_app_sidebar_open';
@@ -99,12 +103,22 @@ const SidebarSettingsAccordion: React.FC<{
 };
 
 const AppLayout: React.FC = () => {
-  const { appUser, isPasswordRecovery, isPreviewMode, isForcedDemoMode, exitPreviewMode, signOut } = useAuth();
+  const { appUser, session, isPasswordRecovery, isPreviewMode, isForcedDemoMode, exitPreviewMode, signOut } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const isChatRoute = location.pathname.startsWith('/app/chat');
   const isIntelligenceRoute = location.pathname.startsWith('/app/intelligence');
   const isFullBleedWorkspace = isChatRoute || isIntelligenceRoute;
+  const chatRouteMatch = useMemo(
+    () => matchPath('/app/chat/:conversationId', location.pathname),
+    [location.pathname]
+  );
+  const chatRouteConversationId = isChatRoute
+    ? chatRouteMatch?.params?.conversationId || undefined
+    : undefined;
+  const chatScopeKey = normalizeStorageScope(appUser?.id || session?.user?.id, isPreviewMode);
+  const [hasMountedChat, setHasMountedChat] = useState<boolean>(isChatRoute);
+  const keepAliveHostRef = useRef<HTMLDivElement | null>(null);
   const sidebarTheme = useSidebarTheme();
   const isDarkSidebar = sidebarTheme === 'dark_obsidian';
 
@@ -116,7 +130,7 @@ const AppLayout: React.FC = () => {
     if (savedOpen === 'true' || savedOpen === 'false') {
       return savedOpen === 'true';
     }
-    return true;
+    return !isChatRoute;
   });
   const [showMobileNavDrawer, setShowMobileNavDrawer] = useState(false);
 
@@ -164,6 +178,29 @@ const AppLayout: React.FC = () => {
     window.addEventListener('keydown', handleEsc);
     return () => window.removeEventListener('keydown', handleEsc);
   }, [showMobileNavDrawer]);
+
+  // Reset chat keep-alive state on account switch or sign-out
+  useEffect(() => {
+    setHasMountedChat(isChatRoute);
+  }, [chatScopeKey]);
+
+  // Lazily mount ChatWorkspace on first visit to /app/chat, and auto-collapse outer rail only if user has no saved preference
+  useEffect(() => {
+    if (isChatRoute) {
+      setHasMountedChat(true);
+      const savedOpen = localStorage.getItem(APP_SIDEBAR_OPEN_KEY);
+      if (savedOpen !== 'true' && savedOpen !== 'false') {
+        setIsDesktopSidebarOpen(false);
+      }
+    }
+  }, [isChatRoute]);
+
+  // Keep hidden ChatWorkspace inert so it cannot steal keyboard focus or interactions while browsing Apps
+  useEffect(() => {
+    const el = keepAliveHostRef.current;
+    if (!el) return;
+    (el as HTMLDivElement & { inert: boolean }).inert = !isChatRoute;
+  }, [isChatRoute, hasMountedChat]);
 
   // Reset right-pane scroll cleanly when switching standard pages (and clear any stale desktop window scroll)
   useEffect(() => {
@@ -225,6 +262,7 @@ const AppLayout: React.FC = () => {
 
   return (
     <MomentsProvider>
+    <WorkspaceActivityProvider>
     <AppShellContext.Provider
       value={{
         openSupport: () => setShowSupportModal(true),
@@ -972,7 +1010,26 @@ const AppLayout: React.FC = () => {
             </div>
           )}
 
-          {isFullBleedWorkspace ? (
+          {/* Lazy keep-alive ChatWorkspace host (preserves live SSE stream, tabs, drafts, attachments & scroll across App switches) */}
+          {hasMountedChat && (
+            <div
+              ref={keepAliveHostRef}
+              aria-hidden={!isChatRoute}
+              className={
+                isChatRoute
+                  ? 'flex-1 min-h-0 w-full flex flex-col'
+                  : 'hidden'
+              }
+            >
+              <ChatWorkspace
+                key={chatScopeKey}
+                isWorkspaceVisible={isChatRoute}
+                routeConversationId={chatRouteConversationId}
+              />
+            </div>
+          )}
+
+          {isChatRoute ? null : isFullBleedWorkspace ? (
             <main className="flex-1 min-h-0 w-full flex flex-col">
               <Outlet />
             </main>
@@ -1026,10 +1083,12 @@ const AppLayout: React.FC = () => {
           <SetPasswordModal mode={isPasswordRecovery ? 'recovery' : 'onboarding'} />
         )}
 
+        <WorkspaceActivityDock />
         {!isFullBleedWorkspace && <FloatingScrollControls scrollContainerRef={mainScrollRef} />}
         <PendingOnboardingHydrator />
       </div>
     </AppShellContext.Provider>
+    </WorkspaceActivityProvider>
     </MomentsProvider>
   );
 };

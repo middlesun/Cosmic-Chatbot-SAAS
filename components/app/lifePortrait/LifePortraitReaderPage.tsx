@@ -85,7 +85,7 @@ export const LifePortraitReaderPage: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#FAF7F2] px-6 py-20 flex flex-col items-center justify-center font-sans">
+      <div className="min-h-full bg-[#FAF7F2] px-6 py-20 flex flex-col items-center justify-center font-sans">
         <p className="font-cc-display text-2xl font-semibold text-[#3D3830]">Loading reading...</p>
       </div>
     );
@@ -93,7 +93,7 @@ export const LifePortraitReaderPage: React.FC = () => {
 
   if (error || !article) {
     return (
-      <div className="min-h-screen bg-[#FAF7F2] px-6 py-20 flex flex-col items-center justify-center text-center font-sans space-y-4">
+      <div className="min-h-full bg-[#FAF7F2] px-6 py-20 flex flex-col items-center justify-center text-center font-sans space-y-4">
         <h1 className="font-cc-display text-2xl font-semibold text-[#3D3830]">
           {error || 'Reading not found'}
         </h1>
@@ -110,7 +110,7 @@ export const LifePortraitReaderPage: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-[#FAF7F2] text-[#3D3830] font-sans selection:bg-[#B8965A]/20 overflow-x-hidden">
+    <div className="min-h-full bg-[#FAF7F2] text-[#3D3830] font-sans selection:bg-[#B8965A]/20 overflow-x-hidden">
       <div className="mx-auto max-w-4xl px-4 sm:px-8 py-6 sm:py-10 space-y-8">
         {/* Top Masthead Header */}
         <header className="sticky top-0 z-30 flex items-center justify-between gap-4 border-b border-[#3D3830]/12 bg-[#FAF7F2]/92 backdrop-blur-md py-3">

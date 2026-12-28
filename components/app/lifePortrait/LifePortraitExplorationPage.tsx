@@ -605,7 +605,7 @@ export const LifePortraitExplorationPage: React.FC = () => {
   // Empty state when user has no saved profiles yet
   if (!loadingProfiles && profiles.length === 0 && !isPreviewMode) {
     return (
-      <div className="min-h-screen bg-[#FAF7F2] text-[#3D3830] font-sans py-10 px-4 sm:px-8 overflow-x-hidden">
+      <div className="min-h-full bg-[#FAF7F2] text-[#3D3830] font-sans py-10 px-4 sm:px-8 overflow-x-hidden">
         <div className="max-w-3xl mx-auto space-y-6">
           <Link
             to="/app/life-portrait"
@@ -644,7 +644,7 @@ export const LifePortraitExplorationPage: React.FC = () => {
     validTopic.slug === 'd9-analysis';
 
   return (
-    <div className="min-h-screen bg-[#FAF7F2] text-[#3D3830] font-sans overflow-x-hidden">
+    <div className="min-h-full bg-[#FAF7F2] text-[#3D3830] font-sans overflow-x-hidden">
       <div className="mx-auto max-w-6xl px-4 sm:px-8 py-5 sm:py-8 space-y-6 pb-16 min-w-0">
         {/* Top Masthead Bar */}
         <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#3D3830]/10 pb-4">

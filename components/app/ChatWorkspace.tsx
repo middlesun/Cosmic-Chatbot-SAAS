@@ -26,6 +26,14 @@ import {
 import { useAuth, type AstrologyMode } from './AuthContext';
 import { useOptionalActiveProfile } from './ActiveProfileContext';
 import { useAppShell } from './AppLayout';
+import { useOptionalWorkspaceActivity } from './WorkspaceActivityContext';
+import {
+  normalizeStorageScope,
+  readScopedJson,
+  readScopedString,
+  writeScopedJson,
+  writeScopedString,
+} from '../../lib/scopedStorage';
 import ChatSidebar from './ChatSidebar';
 import MessageThread, {
   type FailedTurnState,
@@ -136,43 +144,39 @@ const DEFAULT_READING_MODE_STORAGE_KEY = 'cc_default_reading_mode_v1';
 const MAX_ACTIVE_TABS = 10;
 const MAX_PERSISTED_DRAFTS = 50;
 
+let activeChatStorageScope = 'anon';
+
 function getDraftStorageKey(tabId: string, conversationId?: string | null): string {
   return conversationId ? `conv:${conversationId}` : `tab:${tabId}`;
 }
 
-function loadPersistedDrafts(): Record<string, string> {
+function loadPersistedDrafts(scope: string = activeChatStorageScope): Record<string, string> {
   if (typeof window === 'undefined') return {};
-  try {
-    const raw = localStorage.getItem(CHAT_DRAFTS_STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
-    return parsed as Record<string, string>;
-  } catch {
-    return {};
-  }
+  const parsed = readScopedJson<unknown>(CHAT_DRAFTS_STORAGE_KEY, scope, {});
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+  return parsed as Record<string, string>;
 }
 
-function savePersistedDraft(key: string, value: string): void {
+function savePersistedDraft(
+  key: string,
+  value: string,
+  scope: string = activeChatStorageScope
+): void {
   if (typeof window === 'undefined' || !key) return;
-  try {
-    const current = loadPersistedDrafts();
-    if (!value) {
-      if (!(key in current)) return;
-      delete current[key];
-    } else {
-      current[key] = value;
-      const keys = Object.keys(current);
-      if (keys.length > MAX_PERSISTED_DRAFTS) {
-        for (const stale of keys.slice(0, keys.length - MAX_PERSISTED_DRAFTS)) {
-          delete current[stale];
-        }
+  const current = loadPersistedDrafts(scope);
+  if (!value) {
+    if (!(key in current)) return;
+    delete current[key];
+  } else {
+    current[key] = value;
+    const keys = Object.keys(current);
+    if (keys.length > MAX_PERSISTED_DRAFTS) {
+      for (const stale of keys.slice(0, keys.length - MAX_PERSISTED_DRAFTS)) {
+        delete current[stale];
       }
     }
-    localStorage.setItem(CHAT_DRAFTS_STORAGE_KEY, JSON.stringify(current));
-  } catch {
-    // Ignore storage quota errors
   }
+  writeScopedJson(CHAT_DRAFTS_STORAGE_KEY, scope, current);
 }
 
 function removePersistedDraft(key: string): void {
@@ -225,25 +229,23 @@ const DEFAULT_CORE_TABS: ActiveChatTab[] = [
   },
 ];
 
-function readLocalConvMetaMap(): Record<string, LocalConvPillarMeta> {
-  try {
-    const raw = localStorage.getItem(LOCAL_CONV_META_STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? parsed : {};
-  } catch {
-    return {};
-  }
+function readLocalConvMetaMap(
+  scope: string = activeChatStorageScope
+): Record<string, LocalConvPillarMeta> {
+  const parsed = readScopedJson<unknown>(LOCAL_CONV_META_STORAGE_KEY, scope, {});
+  return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+    ? (parsed as Record<string, LocalConvPillarMeta>)
+    : {};
 }
 
-function saveLocalConvMeta(convId: string, meta: LocalConvPillarMeta): void {
-  try {
-    const map = readLocalConvMetaMap();
-    map[convId] = meta;
-    localStorage.setItem(LOCAL_CONV_META_STORAGE_KEY, JSON.stringify(map));
-  } catch {
-    // Ignore storage quota errors
-  }
+function saveLocalConvMeta(
+  convId: string,
+  meta: LocalConvPillarMeta,
+  scope: string = activeChatStorageScope
+): void {
+  const map = readLocalConvMetaMap(scope);
+  map[convId] = meta;
+  writeScopedJson(LOCAL_CONV_META_STORAGE_KEY, scope, map);
 }
 
 function enrichConversationWithLocalMeta(conv: ConversationRecord): ConversationRecord {
@@ -340,7 +342,7 @@ function deriveTabLabelForConversation(
   return `${profShort} (${councilFallback})`;
 }
 
-function loadInitialTabs(isPreview: boolean): ActiveChatTab[] {
+function loadInitialTabs(isPreview: boolean, scope: string): ActiveChatTab[] {
   if (isPreview) {
     const defaultCouncil = PREVIEW_CONVERSATIONS[0];
     return [
@@ -369,9 +371,7 @@ function loadInitialTabs(isPreview: boolean): ActiveChatTab[] {
   }
 
   try {
-    const raw = localStorage.getItem(ACTIVE_TABS_STORAGE_KEY);
-    if (!raw) return DEFAULT_CORE_TABS;
-    const parsed = JSON.parse(raw);
+    const parsed = readScopedJson<unknown>(ACTIVE_TABS_STORAGE_KEY, scope, null);
     if (!Array.isArray(parsed) || parsed.length === 0) return DEFAULT_CORE_TABS;
     const sanitized: ActiveChatTab[] = parsed
       .filter((t): t is ActiveChatTab => Boolean(t && t.tabId && t.pillar))
@@ -395,16 +395,15 @@ function loadInitialTabs(isPreview: boolean): ActiveChatTab[] {
   }
 }
 
-function loadInitialActiveTabId(initialTabs: ActiveChatTab[], isPreview: boolean): string {
+function loadInitialActiveTabId(
+  initialTabs: ActiveChatTab[],
+  isPreview: boolean,
+  scope: string
+): string {
   const fallback = initialTabs[0]?.tabId || 'core-council';
   if (isPreview) return fallback;
-  try {
-    const saved = localStorage.getItem(ACTIVE_TAB_ID_STORAGE_KEY)?.trim();
-    return resolveExclusiveActiveTabId(initialTabs, saved) || fallback;
-  } catch {
-    // Ignore storage access errors
-  }
-  return fallback;
+  const saved = readScopedString(ACTIVE_TAB_ID_STORAGE_KEY, scope)?.trim();
+  return resolveExclusiveActiveTabId(initialTabs, saved) || fallback;
 }
 
 const getHeaderProfileLabel = (p: ChatProfile | null, _modeType?: string): string => {
@@ -429,21 +428,39 @@ const formatLastChatted = (dateStr?: string | null): string => {
 
 interface ChatWorkspaceProps {
   embeddedPreview?: boolean;
+  /** False when kept mounted in the background while browsing Apps or other workspace routes. */
+  isWorkspaceVisible?: boolean;
+  /** Conversation id parsed by AppLayout when ChatWorkspace is keep-alive mounted outside the chat Route. */
+  routeConversationId?: string;
 }
 
-const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }) => {
-  const { conversationId: routeConversationId } = useParams<{ conversationId?: string }>();
+const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
+  embeddedPreview = false,
+  isWorkspaceVisible = true,
+  routeConversationId: routeConversationIdProp,
+}) => {
+  const { conversationId: paramsConversationId } = useParams<{ conversationId?: string }>();
+  const routeConversationId = isWorkspaceVisible
+    ? routeConversationIdProp ?? paramsConversationId
+    : undefined;
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
   const {
     appUser,
+    session,
     isPreviewMode,
     getAccessToken,
     refreshUser,
     astrologyMode,
     setAstrologyMode,
   } = useAuth();
+  const workspaceStorageScope = normalizeStorageScope(
+    appUser?.id || session?.user?.id,
+    isPreviewMode
+  );
+  activeChatStorageScope = workspaceStorageScope;
+  const workspaceActivity = useOptionalWorkspaceActivity();
   const {
     openMobileNav,
     closeMobileNav,
@@ -689,11 +706,11 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
 
   const [draftText, setDraftText] = useState<string>(() => {
     if (isPreviewMode || embeddedPreview || typeof window === 'undefined') return '';
-    const initialTabs = loadInitialTabs(false);
-    const savedTabId = loadInitialActiveTabId(initialTabs, false);
+    const initialTabs = loadInitialTabs(false, workspaceStorageScope);
+    const savedTabId = loadInitialActiveTabId(initialTabs, false, workspaceStorageScope);
     const matchedTab = initialTabs.find((t) => t.tabId === savedTabId);
     const key = getDraftStorageKey(savedTabId, matchedTab?.conversationId);
-    return loadPersistedDrafts()[key] || '';
+    return loadPersistedDrafts(workspaceStorageScope)[key] || '';
   });
   const [pendingTechnicalDirective, setPendingTechnicalDirective] = useState<{
     label: string;
@@ -868,7 +885,9 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
   );
 
   // Phase 2: Multi-Thread Tabs (Closable; structurally deduped by tabId & conversationId)
-  const [initialTabsOnce] = useState<ActiveChatTab[]>(() => loadInitialTabs(isPreviewMode));
+  const [initialTabsOnce] = useState<ActiveChatTab[]>(() =>
+    loadInitialTabs(isPreviewMode, workspaceStorageScope)
+  );
   const [tabs, setRawTabs] = useState<ActiveChatTab[]>(initialTabsOnce);
   const setTabs = useCallback(
     (updater: React.SetStateAction<ActiveChatTab[]>) => {
@@ -880,7 +899,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
     []
   );
   const [activeTabId, setActiveTabId] = useState<string>(() =>
-    loadInitialActiveTabId(initialTabsOnce, isPreviewMode)
+    loadInitialActiveTabId(initialTabsOnce, isPreviewMode, workspaceStorageScope)
   );
   const [companionSetupArchetype, setCompanionSetupArchetype] =
     useState<CompanionArchetypeSlug | null>(null);
@@ -990,13 +1009,10 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
   const pendingSavedTabIdRef = useRef<string | null>(
     !isPreviewMode && !embeddedPreview && typeof window !== 'undefined'
       ? (() => {
-          try {
-            const saved = localStorage.getItem(ACTIVE_TAB_ID_STORAGE_KEY)?.trim() || null;
-            if (saved && initialTabsOnce.some((t) => t.tabId === saved)) return null;
-            return saved;
-          } catch {
-            return null;
-          }
+          const saved =
+            readScopedString(ACTIVE_TAB_ID_STORAGE_KEY, workspaceStorageScope)?.trim() || null;
+          if (saved && initialTabsOnce.some((t) => t.tabId === saved)) return null;
+          return saved;
         })()
       : null
   );
@@ -1065,15 +1081,11 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
     [activeConversation?.id, activeConversation?.is_admin_preview, activeConversation?.companion_is_active]
   );
 
-  // Persist active tabs locally (for non-preview reloads and pre-migration 006 fallback)
+  // Persist active tabs locally (account-scoped for non-preview reloads and pre-migration 006 fallback)
   useEffect(() => {
     if (isPreviewMode || embeddedPreview) return;
-    try {
-      localStorage.setItem(ACTIVE_TABS_STORAGE_KEY, JSON.stringify(tabs));
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [tabs, isPreviewMode, embeddedPreview]);
+    writeScopedJson(ACTIVE_TABS_STORAGE_KEY, workspaceStorageScope, tabs);
+  }, [tabs, isPreviewMode, embeddedPreview, workspaceStorageScope]);
 
   // Persist activeTabId locally (waiting for DB-pinned tab hydration before overwriting an unresolved saved tabId)
   useEffect(() => {
@@ -1086,14 +1098,41 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
       setActiveTabId(exclusiveId);
       return;
     }
-    try {
-      localStorage.setItem(ACTIVE_TAB_ID_STORAGE_KEY, activeTabId);
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [activeTabId, tabs, isPreviewMode, embeddedPreview]);
+    writeScopedString(ACTIVE_TAB_ID_STORAGE_KEY, workspaceStorageScope, activeTabId);
+  }, [activeTabId, tabs, isPreviewMode, embeddedPreview, workspaceStorageScope]);
 
-  // Persist composer draft per conversation/tab across switches and page refreshes
+  // Report live Chat streaming activity to persistent WorkspaceActivityContext (so Apps see live status)
+  useEffect(() => {
+    if (embeddedPreview || !workspaceActivity) return;
+    const activeLabel =
+      activeConversation?.companion_persona_json?.name ||
+      activeConversation?.title ||
+      activeTab?.label ||
+      'Chat';
+    workspaceActivity.updateChatActivity({
+      isStreaming,
+      conversationId: activeConversation?.id || activeTab?.conversationId || null,
+      label: activeLabel,
+      isChatVisible: isWorkspaceVisible,
+    });
+  }, [
+    activeConversation?.companion_persona_json?.name,
+    activeConversation?.id,
+    activeConversation?.title,
+    activeTab?.conversationId,
+    activeTab?.label,
+    embeddedPreview,
+    isStreaming,
+    isWorkspaceVisible,
+    workspaceActivity,
+  ]);
+
+  useEffect(() => {
+    if (embeddedPreview || !workspaceActivity || !isWorkspaceVisible) return;
+    workspaceActivity.markChatViewed();
+  }, [embeddedPreview, isWorkspaceVisible, workspaceActivity]);
+
+  // Persist composer draft per conversation/tab across switches and page refreshes (account-scoped)
   const draftPersistKey = getDraftStorageKey(
     activeTabId,
     activeConversation?.id || activeTab.conversationId
@@ -1103,14 +1142,14 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
     if (isPreviewMode || embeddedPreview) return;
     if (prevDraftPersistKeyRef.current !== draftPersistKey) {
       prevDraftPersistKeyRef.current = draftPersistKey;
-      const stored = loadPersistedDrafts()[draftPersistKey];
+      const stored = loadPersistedDrafts(workspaceStorageScope)[draftPersistKey];
       if (!draftText && stored) {
         setDraftText(stored);
       }
       return;
     }
-    savePersistedDraft(draftPersistKey, draftText);
-  }, [draftPersistKey, draftText, isPreviewMode, embeddedPreview]);
+    savePersistedDraft(draftPersistKey, draftText, workspaceStorageScope);
+  }, [draftPersistKey, draftText, isPreviewMode, embeddedPreview, workspaceStorageScope]);
 
   // Sync defaults once appUser loads
   useEffect(() => {
@@ -1168,9 +1207,9 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
     }
   }, [appUser, isPreviewMode, embeddedPreview]);
 
-  // Close header thread switcher on outside click or Escape
+  // Close header thread switcher on outside click or Escape (only when workspace is visible)
   useEffect(() => {
-    if (!showHeaderThreadMenu) return;
+    if (!showHeaderThreadMenu || !isWorkspaceVisible) return;
     const handlePointer = (e: MouseEvent) => {
       if (
         headerThreadMenuRef.current &&
@@ -1188,7 +1227,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
       document.removeEventListener('mousedown', handlePointer);
       window.removeEventListener('keydown', handleKey);
     };
-  }, [showHeaderThreadMenu]);
+  }, [showHeaderThreadMenu, isWorkspaceVisible]);
 
   // Close companion chart focus popover on outside click, Escape, or tab switch
   useEffect(() => {
@@ -1282,7 +1321,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
   );
 
   useEffect(() => {
-    if (!inspectingMessage && !inspectingFailedTurn) return;
+    if ((!inspectingMessage && !inspectingFailedTurn) || !isWorkspaceVisible) return;
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setInspectingMessage(null);
@@ -1291,10 +1330,10 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [inspectingMessage, inspectingFailedTurn]);
+  }, [inspectingMessage, inspectingFailedTurn, isWorkspaceVisible]);
 
   useEffect(() => {
-    if (!showCompanionChartMenu) return;
+    if (!showCompanionChartMenu || !isWorkspaceVisible) return;
     const handlePointer = (e: MouseEvent) => {
       if (
         companionChartMenuRef.current &&
@@ -1312,7 +1351,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
       document.removeEventListener('mousedown', handlePointer);
       window.removeEventListener('keydown', handleKey);
     };
-  }, [showCompanionChartMenu]);
+  }, [showCompanionChartMenu, isWorkspaceVisible]);
 
   const loadConfigAndPrompts = useCallback(async () => {
     if (isPreviewMode) {
@@ -1898,7 +1937,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
   }, [embeddedPreview, routeConversationId, isPreviewMode]);
 
   useEffect(() => {
-    if (embeddedPreview || routeConversationId) return;
+    if (embeddedPreview || !isWorkspaceVisible || routeConversationId) return;
     const seedProfileId = searchParams.get('profileId');
     const seedPrompt = searchParams.get('prompt');
     const seedPillar = searchParams.get('pillar');
@@ -2151,6 +2190,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
     embeddedPreview,
     isPreviewMode,
     getAccessToken,
+    isWorkspaceVisible,
     routeConversationId,
     searchParams,
     setSearchParams,
@@ -3915,7 +3955,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
 
   // Handle matched custom persona or onboarding profile handoff via navigation state
   useEffect(() => {
-    if (embeddedPreview) return;
+    if (embeddedPreview || !isWorkspaceVisible) return;
     const navState = location.state as
       | {
           startCompanionPersona?: CompanionPersona;
@@ -3987,7 +4027,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
     }
 
     void handleStartWithCompanion(incomingPersona, { forceNew: navState?.forceNew });
-  }, [embeddedPreview, location.state, location.pathname, location.search, navigate]);
+  }, [embeddedPreview, isWorkspaceVisible, location.state, location.pathname, location.search, navigate]);
 
   const handleToggleBookmark = async (conv: ConversationRecord) => {
     if (bookmarkInFlightRef.current.has(conv.id)) return;
@@ -5784,7 +5824,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
   );
 
   useEffect(() => {
-    if (!showQuestionIndex) return;
+    if (!showQuestionIndex || !isWorkspaceVisible) return;
     const handleOutside = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null;
       if (target?.closest?.('[data-question-index-trigger="true"]')) return;
@@ -5804,7 +5844,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
       document.removeEventListener('mousedown', handleOutside);
       window.removeEventListener('keydown', handleEsc);
     };
-  }, [showQuestionIndex]);
+  }, [showQuestionIndex, isWorkspaceVisible]);
 
   const handleJumpToQuestion = useCallback((msgId: string) => {
     setShowQuestionIndex(false);

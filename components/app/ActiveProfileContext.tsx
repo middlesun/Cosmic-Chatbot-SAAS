@@ -11,6 +11,12 @@ import { useLocation } from 'react-router-dom';
 import { useAuth } from './AuthContext';
 import type { LifeContextData } from './chatTypes';
 import { PREVIEW_PROFILES } from './previewFixtures';
+import {
+  normalizeStorageScope,
+  readScopedString,
+  removeScopedKey,
+  writeScopedString,
+} from '../../lib/scopedStorage';
 
 export const ACTIVE_PROFILE_STORAGE_KEY = 'cc_active_profile_v1';
 
@@ -58,25 +64,15 @@ export interface ActiveProfileContextValue {
 
 const ActiveProfileContext = createContext<ActiveProfileContextValue | undefined>(undefined);
 
-function readStoredActiveProfileId(): string {
-  if (typeof window === 'undefined') return '';
-  try {
-    return localStorage.getItem(ACTIVE_PROFILE_STORAGE_KEY) || '';
-  } catch {
-    return '';
-  }
+function readStoredActiveProfileId(scope: string): string {
+  return readScopedString(ACTIVE_PROFILE_STORAGE_KEY, scope) || '';
 }
 
-function writeStoredActiveProfileId(id: string): void {
-  if (typeof window === 'undefined') return;
-  try {
-    if (id) {
-      localStorage.setItem(ACTIVE_PROFILE_STORAGE_KEY, id);
-    } else {
-      localStorage.removeItem(ACTIVE_PROFILE_STORAGE_KEY);
-    }
-  } catch {
-    // ignore storage quota / privacy mode errors
+function writeStoredActiveProfileId(scope: string, id: string): void {
+  if (id) {
+    writeScopedString(ACTIVE_PROFILE_STORAGE_KEY, scope, id);
+  } else {
+    removeScopedKey(ACTIVE_PROFILE_STORAGE_KEY, scope);
   }
 }
 
@@ -131,11 +127,15 @@ export const ActiveProfileProvider: React.FC<{ children: React.ReactNode }> = ({
   const { isLoading: authLoading, isPreviewMode, session, appUser, getAccessToken } = useAuth();
   const location = useLocation();
 
+  const storageScope = normalizeStorageScope(appUser?.id || session?.user?.id, isPreviewMode);
+  const storageScopeRef = useRef<string>(storageScope);
+  storageScopeRef.current = storageScope;
+
   const [profiles, setProfiles] = useState<ActiveProfileMeta[]>(() =>
     isPreviewMode ? mapPreviewProfiles() : []
   );
   const [activeProfileIdState, setActiveProfileIdState] = useState<string>(() =>
-    readStoredActiveProfileId()
+    readStoredActiveProfileId(storageScope)
   );
   const [isLoading, setIsLoading] = useState<boolean>(!isPreviewMode);
   const [error, setError] = useState<string | null>(null);
@@ -154,15 +154,16 @@ export const ActiveProfileProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const applyResolvedList = useCallback(
     (list: ActiveProfileMeta[], explicitUrlId?: string) => {
+      const currentScope = storageScopeRef.current;
       setProfiles(list);
       const nextId = pickBestDefaultProfileId(list, [
         explicitUrlId,
+        readStoredActiveProfileId(currentScope),
         activeProfileIdRef.current,
-        readStoredActiveProfileId(),
       ]);
       setActiveProfileIdState(nextId);
       if (nextId) {
-        writeStoredActiveProfileId(nextId);
+        writeStoredActiveProfileId(currentScope, nextId);
       }
     },
     []
@@ -271,7 +272,7 @@ export const ActiveProfileProvider: React.FC<{ children: React.ReactNode }> = ({
       lastUrlProfileIdRef.current = urlProfileId;
       if (activeProfileIdRef.current !== urlProfileId) {
         setActiveProfileIdState(urlProfileId);
-        writeStoredActiveProfileId(urlProfileId);
+        writeStoredActiveProfileId(storageScopeRef.current, urlProfileId);
       }
     }
   }, [profiles, urlProfileId]);
@@ -284,7 +285,7 @@ export const ActiveProfileProvider: React.FC<{ children: React.ReactNode }> = ({
         return;
       }
       setActiveProfileIdState(trimmed);
-      writeStoredActiveProfileId(trimmed);
+      writeStoredActiveProfileId(storageScopeRef.current, trimmed);
     },
     [profiles]
   );

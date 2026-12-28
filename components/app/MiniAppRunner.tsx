@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from './AuthContext';
 import { useOptionalActiveProfile } from './ActiveProfileContext';
+import { useOptionalWorkspaceActivity } from './WorkspaceActivityContext';
 import AstrologyModeToggle from './AstrologyModeToggle';
 import CustomSelect from './CustomSelect';
 import CustomDatePicker from './CustomDatePicker';
@@ -113,6 +114,7 @@ const MiniAppRunner: React.FC = () => {
   const navigate = useNavigate();
   const { appUser, isPreviewMode, getAccessToken, astrologyMode, setAstrologyMode } = useAuth();
   const activeProfileCtx = useOptionalActiveProfile();
+  const workspaceActivity = useOptionalWorkspaceActivity();
   const hasSharedProfilesCtx = Boolean(activeProfileCtx);
 
   const [dynamicApps, setDynamicApps] = useState<MiniAppDefinition[]>(CLIENT_MINI_APPS);
@@ -418,6 +420,55 @@ const MiniAppRunner: React.FC = () => {
     );
   }, [appDef?.slug, appDef?.outputFormat]);
 
+  // Recover in-flight or completed background run for the active app/profile/mode/format (zero regeneration or double charge)
+  useEffect(() => {
+    if (!appDef || !workspaceActivity || isPreviewMode) return;
+    const bgRun = workspaceActivity.getRunForContext(
+      appDef.slug,
+      selectedProfileId || null,
+      effectiveAstrologyMode,
+      selectedOutputFormat
+    );
+    if (!bgRun) return;
+    if (bgRun.status === 'running') {
+      setIsLoading(true);
+      setErrorMsg(null);
+      return;
+    }
+    if (bgRun.status === 'ready' && bgRun.result) {
+      setIsLoading(false);
+      setErrorMsg(null);
+      setInsufficientCredits(false);
+      setResult((prev) => {
+        if (prev?.readingId && bgRun.result?.readingId && prev.readingId === bgRun.result.readingId) {
+          return prev;
+        }
+        return bgRun.result;
+      });
+      if (!bgRun.viewed) {
+        workspaceActivity.markAppRunViewed(bgRun.runKey);
+        if (!bgRun.result.cacheHit) {
+          void loadPastReadings();
+        }
+      }
+      return;
+    }
+    if (bgRun.status === 'error' && !bgRun.viewed) {
+      setIsLoading(false);
+      setInsufficientCredits(bgRun.insufficientCredits);
+      setErrorMsg(bgRun.errorMsg || 'Could not generate this reading right now.');
+      workspaceActivity.markAppRunViewed(bgRun.runKey);
+    }
+  }, [
+    appDef,
+    effectiveAstrologyMode,
+    isPreviewMode,
+    loadPastReadings,
+    selectedOutputFormat,
+    selectedProfileId,
+    workspaceActivity,
+  ]);
+
   const executeMiniApp = useCallback(
     async (opts?: {
       forceRefresh?: boolean;
@@ -472,6 +523,34 @@ const MiniAppRunner: React.FC = () => {
           setResult(mock);
           setSavedToNotes(false);
           return mock;
+        }
+
+        // For standard readings, execute via WorkspaceActivityContext so navigating away never loses the completed result
+        if (workspaceActivity && opts?.action !== 'generate_quiz') {
+          const runRecord = await workspaceActivity.startMiniAppRun({
+            appSlug: appDef.slug,
+            appTitle: appDef.title,
+            profileId: selectedProfileId || null,
+            partnerProfileId: opts?.partnerProfileId || null,
+            forceRefresh: Boolean(opts?.forceRefresh),
+            astrologyMode: effectiveMode,
+            outputFormat: effectiveFormat,
+            inputs: opts?.inputs || {},
+            creditCost: appCreditCost,
+          });
+          if (runRecord.status === 'ready' && runRecord.result) {
+            setResult(runRecord.result);
+            setSavedToNotes(false);
+            workspaceActivity.markAppRunViewed(runRecord.runKey);
+            if (!runRecord.result.cacheHit) {
+              void loadPastReadings();
+            }
+            return runRecord.result;
+          }
+          setInsufficientCredits(runRecord.insufficientCredits);
+          setErrorMsg(runRecord.errorMsg || 'Could not generate this reading right now.');
+          workspaceActivity.markAppRunViewed(runRecord.runKey);
+          return null;
         }
 
         const token = await getAccessToken();
@@ -536,6 +615,7 @@ const MiniAppRunner: React.FC = () => {
       loadPastReadings,
       selectedOutputFormat,
       selectedProfileId,
+      workspaceActivity,
     ]
   );
 

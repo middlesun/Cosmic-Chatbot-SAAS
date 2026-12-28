@@ -648,7 +648,7 @@ export const LifePortraitPage: React.FC = () => {
   );
 
   return (
-    <div className="min-h-screen bg-[#FAF7F2] text-[#3D3830] font-sans overflow-x-hidden">
+    <div className="min-h-full bg-[#FAF7F2] text-[#3D3830] font-sans overflow-x-hidden">
       <div className="mx-auto max-w-[1260px] px-4 sm:px-8 py-5 sm:py-8 space-y-6 sm:space-y-8">
         {/* Level 1 — Always-Mounted Masthead & Profile Switcher */}
         <header className="border-b border-[#3D3830]/12 pb-5 space-y-4">
