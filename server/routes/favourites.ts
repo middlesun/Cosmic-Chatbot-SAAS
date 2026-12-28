@@ -302,4 +302,188 @@ router.get('/', requireAuth, async (req: AuthenticatedRequest, res) => {
   });
 });
 
+function isMissingRelationError(err: { code?: string; message?: string } | null | undefined): boolean {
+  if (!err) return false;
+  if (err.code === '42P01' || err.code === 'PGRST205') return true;
+  const msg = String(err.message || '').toLowerCase();
+  return msg.includes('does not exist') || msg.includes('schema cache') || msg.includes('relation');
+}
+
+const EXPERIENCE_KEY_RE = /^[a-z0-9_:-]{1,120}$/i;
+
+// GET /api/favourites/experiences — Account-level pinned Chat & App catalogue experiences
+router.get('/experiences', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin || !req.appUser) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+
+  const userId = req.appUser.id;
+
+  const { data: expRows, error: expErr } = await supabaseAdmin
+    .from('user_favorite_experiences')
+    .select('experience_type, experience_key, created_at')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false })
+    .limit(200);
+
+  if (!expErr && Array.isArray(expRows)) {
+    const items = expRows
+      .map((row) => ({
+        experienceType: row.experience_type === 'chat' ? 'chat' : 'app',
+        experienceKey: String(row.experience_key || '').trim().toLowerCase(),
+        createdAt: String(row.created_at || ''),
+      }))
+      .filter((row) => EXPERIENCE_KEY_RE.test(row.experienceKey));
+    res.json({
+      items,
+      keys: items.map((i) => `${i.experienceType}:${i.experienceKey}`),
+      persistedTableAvailable: true,
+    });
+    return;
+  }
+
+  if (!isMissingRelationError(expErr)) {
+    res.status(500).json({ error: 'Could not load pinned experiences' });
+    return;
+  }
+
+  // Graceful fallback when draft_060_user_favorite_experiences.sql has not been applied yet:
+  // surface existing Mini-App favourites so the sidebar remains consistent without 500s.
+  const { data: legacyApps } = await supabaseAdmin
+    .from('user_favorite_apps')
+    .select('app_slug, created_at')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false })
+    .limit(100);
+
+  const fallbackItems = (legacyApps || [])
+    .map((row) => ({
+      experienceType: 'app' as const,
+      experienceKey: String(row.app_slug || '').trim().toLowerCase(),
+      createdAt: String(row.created_at || ''),
+    }))
+    .filter((row) => EXPERIENCE_KEY_RE.test(row.experienceKey));
+
+  res.json({
+    items: fallbackItems,
+    keys: fallbackItems.map((i) => `${i.experienceType}:${i.experienceKey}`),
+    persistedTableAvailable: false,
+  });
+});
+
+// POST /api/favourites/experiences/toggle — Toggle pinned catalogue experience (strictly separate from Saved items)
+router.post('/experiences/toggle', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin || !req.appUser) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+
+  const userId = req.appUser.id;
+  const rawType = typeof req.body?.experienceType === 'string' ? req.body.experienceType.trim().toLowerCase() : '';
+  const rawKey = typeof req.body?.experienceKey === 'string' ? req.body.experienceKey.trim().toLowerCase() : '';
+  const desired = typeof req.body?.desired === 'boolean' ? req.body.desired : undefined;
+
+  if (rawType !== 'chat' && rawType !== 'app') {
+    res.status(400).json({ error: 'Invalid experienceType; expected chat or app' });
+    return;
+  }
+  if (!EXPERIENCE_KEY_RE.test(rawKey)) {
+    res.status(400).json({ error: 'Invalid experienceKey' });
+    return;
+  }
+
+  let tableAvailable = true;
+  let nextIsFavorite = Boolean(desired);
+
+  const existingRes = await supabaseAdmin
+    .from('user_favorite_experiences')
+    .select('id')
+    .eq('user_id', userId)
+    .eq('experience_type', rawType)
+    .eq('experience_key', rawKey)
+    .maybeSingle();
+
+  if (existingRes.error && isMissingRelationError(existingRes.error)) {
+    tableAvailable = false;
+  } else if (existingRes.error) {
+    res.status(500).json({ error: 'Could not update favourite experience' });
+    return;
+  } else {
+    const currentlyPinned = Boolean(existingRes.data?.id);
+    nextIsFavorite = desired !== undefined ? desired : !currentlyPinned;
+    if (nextIsFavorite && !currentlyPinned) {
+      const insertRes = await supabaseAdmin.from('user_favorite_experiences').insert({
+        user_id: userId,
+        experience_type: rawType,
+        experience_key: rawKey,
+      });
+      if (insertRes.error && insertRes.error.code !== '23505') {
+        if (isMissingRelationError(insertRes.error)) {
+          tableAvailable = false;
+        } else {
+          res.status(500).json({ error: 'Could not save favourite experience' });
+          return;
+        }
+      }
+    } else if (!nextIsFavorite && currentlyPinned) {
+      const deleteRes = await supabaseAdmin
+        .from('user_favorite_experiences')
+        .delete()
+        .eq('user_id', userId)
+        .eq('experience_type', rawType)
+        .eq('experience_key', rawKey);
+      if (deleteRes.error) {
+        res.status(500).json({ error: 'Could not remove favourite experience' });
+        return;
+      }
+    }
+  }
+
+  // Mirror Mini-App slugs to legacy user_favorite_apps so existing Mini-Apps hubs stay in sync.
+  let mirroredToLegacyApps = false;
+  if (rawType === 'app') {
+    const { apps: dynamicApps } = await getDynamicMiniAppsPublicCatalog().catch(() => ({
+      apps: [] as MiniAppDefinition[],
+    }));
+    const isKnownMiniApp = dynamicApps.some((a) => a.slug.toLowerCase() === rawKey);
+    if (isKnownMiniApp) {
+      if (!tableAvailable && desired === undefined) {
+        const legacyCheck = await supabaseAdmin
+          .from('user_favorite_apps')
+          .select('id')
+          .eq('user_id', userId)
+          .eq('app_slug', rawKey)
+          .maybeSingle();
+        nextIsFavorite = !legacyCheck.data?.id;
+      }
+      if (nextIsFavorite) {
+        const { error: legErr } = await supabaseAdmin
+          .from('user_favorite_apps')
+          .upsert({ user_id: userId, app_slug: rawKey }, { onConflict: 'user_id,app_slug' });
+        mirroredToLegacyApps = !legErr;
+      } else {
+        const { error: legErr } = await supabaseAdmin
+          .from('user_favorite_apps')
+          .delete()
+          .eq('user_id', userId)
+          .eq('app_slug', rawKey);
+        mirroredToLegacyApps = !legErr;
+      }
+    }
+  }
+
+  res.json({
+    experienceType: rawType,
+    experienceKey: rawKey,
+    key: `${rawType}:${rawKey}`,
+    isFavorite: nextIsFavorite,
+    persisted: tableAvailable || mirroredToLegacyApps,
+    persistedTableAvailable: tableAvailable,
+    fallbackReason: tableAvailable ? null : 'table_unavailable',
+  });
+});
+
 export default router;

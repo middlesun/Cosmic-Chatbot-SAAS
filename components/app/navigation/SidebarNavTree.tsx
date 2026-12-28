@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
+  Bookmark,
   ChevronRight,
   Clock,
   Compass,
@@ -20,6 +21,12 @@ import {
   Users,
 } from 'lucide-react';
 import Tooltip from '../Tooltip';
+import { useAuth } from '../AuthContext';
+import {
+  normalizeStorageScope,
+  readScopedString,
+  writeScopedString,
+} from '../../../lib/scopedStorage';
 import {
   SIDEBAR_NAV_SCHEMA,
   findActiveAncestorGroupIds,
@@ -34,10 +41,10 @@ import {
 
 const SIDEBAR_EXPANDED_GROUPS_KEY = 'cc_sidebar_expanded_groups_v1';
 
-function readStoredExpandedGroups(): Set<string> {
+function readStoredExpandedGroups(scopeKey: string): Set<string> {
   if (typeof window === 'undefined') return new Set();
   try {
-    const raw = localStorage.getItem(SIDEBAR_EXPANDED_GROUPS_KEY);
+    const raw = readScopedString(SIDEBAR_EXPANDED_GROUPS_KEY, scopeKey);
     if (!raw) return new Set();
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed)) {
@@ -49,10 +56,10 @@ function readStoredExpandedGroups(): Set<string> {
   return new Set();
 }
 
-function writeStoredExpandedGroups(ids: Set<string>): void {
+function writeStoredExpandedGroups(scopeKey: string, ids: Set<string>): void {
   if (typeof window === 'undefined') return;
   try {
-    localStorage.setItem(SIDEBAR_EXPANDED_GROUPS_KEY, JSON.stringify(Array.from(ids)));
+    writeScopedString(SIDEBAR_EXPANDED_GROUPS_KEY, scopeKey, JSON.stringify(Array.from(ids)));
   } catch {
     // ignore storage errors
   }
@@ -88,6 +95,8 @@ function renderSidebarIcon(icon: SidebarIconName | undefined, className = 'h-4 w
       return <NotebookPen className={className} />;
     case 'star':
       return <Star className={className} />;
+    case 'bookmark':
+      return <Bookmark className={className} />;
     case 'info':
       return <Info className={className} />;
     default:
@@ -171,11 +180,17 @@ const SidebarNavTree: React.FC<SidebarNavTreeProps> = ({
 }) => {
   const location = useLocation();
   const navigate = useNavigate();
+  const { appUser, session, isPreviewMode } = useAuth();
+  const scopeKey = normalizeStorageScope(appUser?.id || session?.user?.id, isPreviewMode);
   const navRef = useRef<HTMLElement | null>(null);
 
   const [expandedGroupIds, setExpandedGroupIds] = useState<Set<string>>(() =>
-    readStoredExpandedGroups()
+    readStoredExpandedGroups(scopeKey)
   );
+
+  useEffect(() => {
+    setExpandedGroupIds(readStoredExpandedGroups(scopeKey));
+  }, [scopeKey]);
 
   const activeAncestors = useMemo(
     () =>
@@ -202,18 +217,21 @@ const SidebarNavTree: React.FC<SidebarNavTreeProps> = ({
     return () => window.clearTimeout(timer);
   }, [scrollActiveIntoView, location.pathname, location.search, location.hash]);
 
-  const toggleGroup = useCallback((groupId: string) => {
-    setExpandedGroupIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(groupId)) {
-        next.delete(groupId);
-      } else {
-        next.add(groupId);
-      }
-      writeStoredExpandedGroups(next);
-      return next;
-    });
-  }, []);
+  const toggleGroup = useCallback(
+    (groupId: string) => {
+      setExpandedGroupIds((prev) => {
+        const next = new Set(prev);
+        if (next.has(groupId)) {
+          next.delete(groupId);
+        } else {
+          next.add(groupId);
+        }
+        writeStoredExpandedGroups(scopeKey, next);
+        return next;
+      });
+    },
+    [scopeKey]
+  );
 
   const handleCollapsedGroupClick = useCallback(
     (group: SidebarGroupNode) => {
@@ -223,13 +241,13 @@ const SidebarNavTree: React.FC<SidebarNavTreeProps> = ({
         setExpandedGroupIds((prev) => {
           const next = new Set(prev);
           next.add(group.id);
-          writeStoredExpandedGroups(next);
+          writeStoredExpandedGroups(scopeKey, next);
           return next;
         });
         onRequestExpandSidebar();
       }
     },
-    [navigate, onRequestExpandSidebar]
+    [navigate, onRequestExpandSidebar, scopeKey]
   );
 
   const activeAncestorSet = useMemo(() => new Set(activeAncestors), [activeAncestors]);

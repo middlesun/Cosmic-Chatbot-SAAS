@@ -73,6 +73,10 @@ interface ChatSidebarProps {
   onOpenAddChartModal?: () => void;
   /** Optional portal target inside AppLayout's unified mobile drawer (reuses this single instance to preserve state). */
   portalContainerEl?: HTMLDivElement | null;
+  /** True when embedded inside WorkspaceSidebar's "Your Conversations" accordion */
+  embeddedInWorkspaceSidebar?: boolean;
+  /** True when desktop rail is hosted by WorkspaceSidebar (suppresses duplicate desktop aside) */
+  hideDesktopRail?: boolean;
 }
 
 const getProfileDisplayLabel = (p: ChatProfile): string => {
@@ -115,6 +119,8 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
   onLoadFavorites,
   onOpenAddChartModal,
   portalContainerEl = null,
+  embeddedInWorkspaceSidebar = false,
+  hideDesktopRail = false,
 }) => {
   const sidebarTheme = useSidebarTheme();
   const isDark = sidebarTheme === 'dark_obsidian';
@@ -276,15 +282,20 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
       // Keep Clarity off-record threads out of the saved astrology & companion library
       if (conv.pillar === 'clarity') continue;
 
-      if (conv.pillar === 'companion' || Boolean(conv.companion_persona_json)) {
-        companions.push(conv);
+      const isCompanion = conv.pillar === 'companion' || Boolean(conv.companion_persona_json);
+
+      // Unified Chart Folders: any chart-linked conversation (Council or Companion)
+      // sits inside its birth chart folder. Unlinked threads go to General Conversations.
+      if (conv.profile_id && byProfile[conv.profile_id]) {
+        byProfile[conv.profile_id].push(conv);
         continue;
       }
 
-      if (!conv.profile_id || !byProfile[conv.profile_id]) {
+      if (isCompanion) {
+        companions.push(conv);
         general.push(conv);
       } else {
-        byProfile[conv.profile_id].push(conv);
+        general.push(conv);
       }
     }
 
@@ -316,7 +327,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
     onLoadFavorites(favFilterProfile || undefined);
   };
 
-  if (isCollapsed && !showMobileDrawer) {
+  if (isCollapsed && !showMobileDrawer && !embeddedInWorkspaceSidebar) {
     return null;
   }
 
@@ -585,13 +596,18 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
   const sidebarBody = (
     <aside
       data-sidebar-theme={sidebarTheme}
-      className={`flex h-full w-full flex-col border-r transition-colors duration-200 ${
-        isDark
-          ? 'bg-[#211E1A] border-[#2E2A24] text-[#F4EFE6]'
-          : 'bg-[#F1ECE3] border-[#3D3830]/10'
-      }`}
+      className={
+        embeddedInWorkspaceSidebar
+          ? `flex w-full flex-col ${isDark ? 'text-[#F4EFE6]' : 'text-[#3D3830]'}`
+          : `flex h-full w-full flex-col border-r transition-colors duration-200 ${
+              isDark
+                ? 'bg-[#211E1A] border-[#2E2A24] text-[#F4EFE6]'
+                : 'bg-[#F1ECE3] border-[#3D3830]/10'
+            }`
+      }
     >
       {/* Header Controls */}
+      {!embeddedInWorkspaceSidebar && (
       <div
         className={`flex items-center justify-between gap-2 px-4 py-3.5 border-b ${
           isDark ? 'border-[#2E2A24]' : 'border-[#3D3830]/10'
@@ -820,6 +836,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
           </button>
         )}
       </div>
+      )}
 
       {/* Mode Switch: Folders vs Starred Favorites */}
       <div className="flex items-center gap-1 px-4 pt-3 pb-2">
@@ -991,8 +1008,8 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
               </div>
             )}
 
-            {/* Companions Folder (shown in All & Companion filters) */}
-            {(pillarFilter === 'all' || pillarFilter === 'companion') && (
+            {/* Unlinked Companion threads are now unified inside General Conversations below; keep standalone section only when Companion filter is explicitly selected */}
+            {pillarFilter === 'companion' && (
               <div
                 className={`rounded-2xl border p-2 space-y-1.5 ${
                   isDark
@@ -1334,7 +1351,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                   );
                 })}
 
-                {/* Astrology lessons Folder */}
+                {/* General Conversations Folder (unlinked Council & Companion threads) */}
                 <div
                   className={`rounded-2xl border p-2 space-y-1.5 ${
                     isDark
@@ -1357,7 +1374,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                       ) : (
                         <ChevronRight className={`h-3.5 w-3.5 shrink-0 ${isDark ? 'text-[#B0A799]' : 'text-[#5C5449]'}`} />
                       )}
-                      <span className="truncate">Astrology lessons</span>
+                      <span className="truncate">General Conversations</span>
                       <span className={`text-[10px] font-medium font-mono tabular-nums ${isDark ? 'text-[#8A8174]' : 'text-[#8B8275]'}`}>
                         ({groupedConversations.general.length})
                       </span>
@@ -1368,7 +1385,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                         onCreateConversation(null, 'reading');
                         onCloseMobileDrawer();
                       }}
-                      aria-label="New general consultation"
+                      aria-label="New general conversation"
                       className={`p-1 rounded cursor-pointer ${
                         isDark
                           ? 'text-[#8A8174] hover:text-[#F4EFE6]'
@@ -1383,7 +1400,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                     <div className="space-y-1 pl-1">
                       {groupedConversations.general.length === 0 ? (
                         <p className={`px-3 py-1.5 text-[11px] ${isDark ? 'text-[#8A8174]' : 'text-[#8B8275]'}`}>
-                          Start a general reading or Jyotish lesson.
+                          Start a general conversation, reading, or Jyotish lesson.
                         </p>
                       ) : (
                         groupedConversations.general.map((conv) =>
@@ -1418,7 +1435,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
               className="w-full"
               options={[
                 { value: '', label: 'All Profiles & General' },
-                { value: 'general', label: 'Astrology lessons' },
+                { value: 'general', label: 'General Conversations' },
                 ...profiles.map((p) => ({
                   value: p.id,
                   label: getProfileDisplayLabel(p),
@@ -1487,25 +1504,31 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
 
   return (
     <>
-      {/* Desktop Rail (stays empty while portaled into the unified mobile drawer below lg) */}
-      {!(portalContainerEl && showMobileDrawer) && (
-        <div className="hidden lg:block w-80 shrink-0 h-full">{sidebarBody}</div>
-      )}
+      {embeddedInWorkspaceSidebar ? (
+        sidebarBody
+      ) : (
+        <>
+          {/* Desktop Rail (stays empty while portaled into the unified mobile drawer below lg, or hidden when hosted by WorkspaceSidebar) */}
+          {!hideDesktopRail && !(portalContainerEl && showMobileDrawer) && (
+            <div className="hidden lg:block w-80 shrink-0 h-full">{sidebarBody}</div>
+          )}
 
-      {/* Unified AppLayout Mobile/Tablet Drawer Portal Target */}
-      {portalContainerEl && showMobileDrawer && createPortal(sidebarBody, portalContainerEl)}
+          {/* Unified AppLayout Mobile/Tablet Drawer Portal Target */}
+          {!hideDesktopRail && portalContainerEl && showMobileDrawer && createPortal(sidebarBody, portalContainerEl)}
 
-      {/* Standalone Fallback Mobile & Tablet Slide-Over Drawer */}
-      {!portalContainerEl && showMobileDrawer && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div
-            className="fixed inset-0 bg-[#1F2229]/40 backdrop-blur-xs"
-            onClick={onCloseMobileDrawer}
-          />
-          <div className="relative z-10 w-80 max-w-[85vw] h-full shadow-2xl">
-            {sidebarBody}
-          </div>
-        </div>
+          {/* Standalone Fallback Mobile & Tablet Slide-Over Drawer */}
+          {!hideDesktopRail && !portalContainerEl && showMobileDrawer && (
+            <div className="fixed inset-0 z-50 flex lg:hidden">
+              <div
+                className="fixed inset-0 bg-[#1F2229]/40 backdrop-blur-xs"
+                onClick={onCloseMobileDrawer}
+              />
+              <div className="relative z-10 w-80 max-w-[85vw] h-full shadow-2xl">
+                {sidebarBody}
+              </div>
+            </div>
+          )}
+        </>
       )}
 
       {/* Portaled Row Overflow Menu (prevents clipping inside scrollable sidebar) */}

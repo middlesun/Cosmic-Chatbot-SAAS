@@ -754,6 +754,7 @@ router.get('/home-summary', requireAuth, async (req: AuthenticatedRequest, res) 
     how_conversations_feel: card.how_conversations_feel,
     avatar_url: card.avatar_url,
     monogram_palette: card.monogram_palette,
+    ...(card.appearance ? { appearance: card.appearance } : {}),
     last_conversation_id: lastConvIdBySlug.get(card.slug.toLowerCase()) || null,
   }));
 

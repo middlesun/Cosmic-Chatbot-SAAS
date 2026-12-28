@@ -6,6 +6,10 @@ import {
   type MiniAppTemplate,
 } from '../../components/app/miniAppsTypes';
 import { normalizeAppIntelligenceConfig } from '../../lib/appIntelligenceTypes';
+import {
+  normalizeExperienceAppearance,
+  type ExperienceAppearanceConfig,
+} from '../../lib/experienceTheme';
 import { getSupabaseAdmin } from '../lib/supabaseAdmin';
 import {
   DEFAULT_APP_PROMPT_TEMPLATES,
@@ -46,6 +50,7 @@ interface StoredRegistryBlob {
     template: MiniAppTemplate;
     iconKey: string;
     iconUrl?: string | null;
+    appearance?: ExperienceAppearanceConfig | null;
     popular: boolean;
     featuredOnHome: boolean;
     requiresProfile: boolean;
@@ -169,6 +174,7 @@ function enrichAdminAppRecord(
     template: raw.template || 'auto_brief',
     iconKey: raw.iconKey || 'sparkles',
     iconUrl: typeof raw.iconUrl === 'string' && raw.iconUrl.trim() ? raw.iconUrl.trim() : null,
+    appearance: normalizeExperienceAppearance(raw.appearance),
     popular: Boolean(raw.popular),
     featuredOnHome: Boolean(raw.featuredOnHome),
     requiresProfile: raw.requiresProfile !== false,
@@ -204,6 +210,7 @@ function toPublicMiniAppDefinition(app: AdminMiniAppRecord): MiniAppDefinition {
     template: app.template,
     iconKey: app.iconKey,
     iconUrl: app.iconUrl || null,
+    appearance: app.appearance ?? null,
     popular: app.popular,
     featuredOnHome: app.featuredOnHome,
     requiresProfile: app.requiresProfile,
@@ -475,6 +482,7 @@ async function loadResolvedRegistry(): Promise<{
             template: String(r.template || 'auto_brief') as MiniAppTemplate,
             iconKey: String(r.icon_key || 'sparkles'),
             iconUrl: cfg.overrides[slugStr]?.icon_url ?? null,
+            appearance: normalizeExperienceAppearance(cfg.overrides[slugStr]?.appearance),
             popular: Boolean(r.popular),
             featuredOnHome: Boolean(r.featured_on_home),
             requiresProfile: r.requires_profile !== false,
@@ -521,6 +529,10 @@ async function loadResolvedRegistry(): Promise<{
               cfg.overrides[a.slug]?.icon_url !== undefined
                 ? cfg.overrides[a.slug].icon_url
                 : a.iconUrl ?? null,
+            appearance:
+              cfg.overrides[a.slug]?.appearance !== undefined
+                ? normalizeExperienceAppearance(cfg.overrides[a.slug].appearance)
+                : normalizeExperienceAppearance(a.appearance),
           },
           catMap
         )
@@ -551,6 +563,7 @@ async function persistSettingsRegistrySnapshot(
       template: a.template,
       iconKey: a.iconKey,
       iconUrl: a.iconUrl ?? null,
+      appearance: normalizeExperienceAppearance(a.appearance),
       popular: a.popular,
       featuredOnHome: a.featuredOnHome,
       requiresProfile: a.requiresProfile,
@@ -578,6 +591,7 @@ async function syncOverrideFieldsToMiniAppsConfig(
     featuredOnHome?: boolean;
     modelId?: string | null;
     iconUrl?: string | null;
+    appearance?: ExperienceAppearanceConfig | null;
   },
   adminUserId?: string | null
 ): Promise<void> {
@@ -596,6 +610,9 @@ async function syncOverrideFieldsToMiniAppsConfig(
             : {}),
           ...(patch.modelId !== undefined ? { model_id: patch.modelId } : {}),
           ...(patch.iconUrl !== undefined ? { icon_url: patch.iconUrl } : {}),
+          ...(patch.appearance !== undefined
+            ? { appearance: normalizeExperienceAppearance(patch.appearance) }
+            : {}),
         },
       },
     };
@@ -666,6 +683,10 @@ export async function syncMiniAppsConfigOverridesToRegistry(
           featuredOnHome:
             typeof ov.featured_on_home === 'boolean' ? ov.featured_on_home : a.featuredOnHome,
           modelId: ov.model_id !== undefined ? ov.model_id : a.modelId,
+          appearance:
+            ov.appearance !== undefined
+              ? normalizeExperienceAppearance(ov.appearance)
+              : normalizeExperienceAppearance(a.appearance),
         };
       });
       await persistSettingsRegistrySnapshot(current.categories, nextApps, adminUserId);
@@ -773,6 +794,7 @@ export interface MiniAppMutationPayload {
   template?: MiniAppTemplate;
   iconKey?: string;
   iconUrl?: string | null;
+  appearance?: ExperienceAppearanceConfig | null;
   popular?: boolean;
   featuredOnHome?: boolean;
   requiresProfile?: boolean;
@@ -830,6 +852,7 @@ export async function createDynamicMiniApp(
     iconKey: String(input.iconKey || 'sparkles').trim() || 'sparkles',
     iconUrl:
       typeof input.iconUrl === 'string' && input.iconUrl.trim() ? input.iconUrl.trim() : null,
+    appearance: normalizeExperienceAppearance(input.appearance),
     popular: Boolean(input.popular),
     featuredOnHome: Boolean(input.featuredOnHome),
     requiresProfile: input.requiresProfile !== false,
@@ -916,6 +939,7 @@ export async function createDynamicMiniApp(
       featuredOnHome: enriched.featuredOnHome,
       modelId: enriched.modelId,
       iconUrl: enriched.iconUrl ?? null,
+      appearance: enriched.appearance ?? null,
     },
     adminUserId
   );
@@ -959,6 +983,10 @@ export async function updateDynamicMiniApp(
           ? String(patch.iconUrl).trim()
           : null
         : existing.iconUrl ?? null,
+    appearance:
+      patch.appearance !== undefined
+        ? normalizeExperienceAppearance(patch.appearance)
+        : normalizeExperienceAppearance(existing.appearance),
     popular: typeof patch.popular === 'boolean' ? patch.popular : existing.popular,
     featuredOnHome:
       typeof patch.featuredOnHome === 'boolean' ? patch.featuredOnHome : existing.featuredOnHome,
@@ -1056,6 +1084,7 @@ export async function updateDynamicMiniApp(
       featuredOnHome: enriched.featuredOnHome,
       modelId: enriched.modelId,
       ...(patch.iconUrl !== undefined ? { iconUrl: enriched.iconUrl ?? null } : {}),
+      ...(patch.appearance !== undefined ? { appearance: enriched.appearance ?? null } : {}),
     },
     adminUserId
   );

@@ -1786,11 +1786,18 @@ const MessageThread: React.FC<MessageThreadProps> = ({
                     onClick={() =>
                       setActiveUserMsgId((prev) => (prev === msg.id ? null : msg.id))
                     }
+                    style={{
+                      backgroundColor: isBubbleThread
+                        ? 'var(--cc-exp-user-bubble-bg, #EAE3D7)'
+                        : 'var(--cc-exp-user-bubble-editorial-bg, #F1ECE3)',
+                      color: 'var(--cc-exp-user-bubble-ink, #3D3830)',
+                      borderColor: 'var(--cc-exp-user-bubble-border, rgba(61, 56, 48, 0.12))',
+                    }}
                     className={`${
                       isBubbleThread
-                        ? 'max-w-[82%] sm:max-w-[75%] rounded-2xl rounded-br-sm bg-[#EAE3D7] border border-[#3D3830]/12 px-4 py-2.5'
-                        : 'max-w-[85%] rounded-3xl rounded-tr-md bg-[#F1ECE3] border border-[#3D3830]/10 px-5 py-3.5'
-                    } ${sizeTokens.body} text-[#3D3830] whitespace-pre-wrap cursor-pointer`}
+                        ? 'max-w-[82%] sm:max-w-[75%] rounded-2xl rounded-br-sm border px-4 py-2.5'
+                        : 'max-w-[85%] rounded-3xl rounded-tr-md border px-5 py-3.5'
+                    } ${sizeTokens.body} whitespace-pre-wrap cursor-pointer`}
                   >
                     {highlightString(msg.content, searchQuery)}
                   </div>

@@ -66,7 +66,8 @@ interface WorkspaceActivityContextValue {
     appSlug: string,
     profileId: string | null,
     astrologyMode: 'vedic' | 'western',
-    outputFormat: 'narrative' | 'structured_dossier'
+    outputFormat: 'narrative' | 'structured_dossier',
+    partnerProfileId?: string | null
   ) => BackgroundAppRun | null;
   markAppRunViewed: (runKey: string) => void;
   dismissAppRun: (runKey: string) => void;
@@ -86,9 +87,10 @@ export function buildMiniAppRunKey(
   appSlug: string,
   profileId: string | null,
   astrologyMode: 'vedic' | 'western',
-  outputFormat: 'narrative' | 'structured_dossier'
+  outputFormat: 'narrative' | 'structured_dossier',
+  partnerProfileId?: string | null
 ): string {
-  return `${appSlug}::${profileId || 'none'}::${astrologyMode}::${outputFormat}`;
+  return `${appSlug}::${profileId || 'none'}::${partnerProfileId || 'none'}::${astrologyMode}::${outputFormat}`;
 }
 
 export const WorkspaceActivityProvider: React.FC<{ children: React.ReactNode }> = ({
@@ -166,7 +168,8 @@ export const WorkspaceActivityProvider: React.FC<{ children: React.ReactNode }> 
         params.appSlug,
         params.profileId,
         params.astrologyMode,
-        params.outputFormat
+        params.outputFormat,
+        params.partnerProfileId || null
       );
 
       // Deduplicate accidental double-clicks while the exact same run is already in flight
@@ -308,9 +311,16 @@ export const WorkspaceActivityProvider: React.FC<{ children: React.ReactNode }> 
       appSlug: string,
       profileId: string | null,
       astrologyMode: 'vedic' | 'western',
-      outputFormat: 'narrative' | 'structured_dossier'
+      outputFormat: 'narrative' | 'structured_dossier',
+      partnerProfileId?: string | null
     ): BackgroundAppRun | null => {
-      const key = buildMiniAppRunKey(appSlug, profileId, astrologyMode, outputFormat);
+      const key = buildMiniAppRunKey(
+        appSlug,
+        profileId,
+        astrologyMode,
+        outputFormat,
+        partnerProfileId || null
+      );
       return appRunsMap[key] || null;
     },
     [appRunsMap]

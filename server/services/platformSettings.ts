@@ -445,6 +445,7 @@ export interface MiniAppOverrideConfig {
   featured_on_home?: boolean;
   model_id?: string | null;
   icon_url?: string | null;
+  appearance?: import('../../lib/experienceTheme').ExperienceAppearanceConfig | null;
   intelligence?: Partial<import('../../lib/appIntelligenceTypes').AppIntelligenceConfig>;
 }
 

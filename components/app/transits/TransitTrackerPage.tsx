@@ -629,22 +629,27 @@ const TransitTrackerPage: React.FC<TransitTrackerPageProps> = ({
       {/* Full 2-Column Purple Celestial Workspace matching Dasha Tracker */}
       <section
         aria-label="Interactive Transit Tracker workspace"
-        className={`relative rounded-2xl sm:rounded-3xl overflow-hidden text-[#FAF7F2] font-['Plus_Jakarta_Sans',-apple-system,BlinkMacSystemFont,sans-serif] bg-[#1B152A] shadow-[0_24px_60px_-24px_rgba(17,13,29,0.55)] ${
+        className={`relative rounded-2xl sm:rounded-3xl text-[#FAF7F2] font-['Plus_Jakarta_Sans',-apple-system,BlinkMacSystemFont,sans-serif] bg-[#1B152A] shadow-[0_24px_60px_-24px_rgba(17,13,29,0.55)] ${
           isViolet ? 'border border-white/[0.08]' : 'border border-white/[0.14]'
         }`}
       >
-        {/* Painted midnight-indigo & deep purple cosmic backdrop */}
-        <img
-          src={DASHA_COSMIC_BACKDROP_ART}
-          alt=""
-          aria-hidden="true"
-          referrerPolicy="no-referrer"
-          className="pointer-events-none select-none absolute inset-0 h-full w-full object-cover object-center scale-[1.12]"
-        />
+        {/* Painted midnight-indigo & deep purple cosmic backdrop (isolated clip preserves lg:sticky sidebar) */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#110D1D]/48 via-[#110D1D]/28 to-[#0D0A16]/68"
-        />
+          className="pointer-events-none select-none absolute inset-0 overflow-hidden rounded-2xl sm:rounded-3xl"
+        >
+          <img
+            src={DASHA_COSMIC_BACKDROP_ART}
+            alt=""
+            aria-hidden="true"
+            referrerPolicy="no-referrer"
+            className="h-full w-full object-cover object-center scale-[1.12]"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-b from-[#110D1D]/48 via-[#110D1D]/28 to-[#0D0A16]/68"
+          />
+        </div>
 
         <div className="relative z-10 p-3 sm:p-5 lg:p-6 space-y-4">
           {/* Compact Mobile Quick-Toggle Strip (< lg) */}

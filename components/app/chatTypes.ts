@@ -1,3 +1,4 @@
+import type { ExperienceAppearanceConfig } from '../../lib/experienceTheme';
 import type {
   ConversationThreadKind,
   CouncilAnalystNote,
@@ -820,6 +821,7 @@ export interface PublicCompanionCard {
   cultural_fluency: string;
   avatar_url: string | null;
   monogram_palette: CompanionMonogramPalette;
+  appearance?: ExperienceAppearanceConfig | null;
   skill_level: CompanionSkillLevel;
   chat_style: ChatStyle;
   tts_voice_profile: CompanionTtsVoiceProfile;
@@ -854,6 +856,7 @@ export interface CompanionPersona {
   soul_consciousness?: string;
   avatar_url?: string | null;
   monogram_palette?: CompanionMonogramPalette;
+  appearance?: ExperienceAppearanceConfig | null;
   chat_style?: ChatStyle;
   skill_level?: CompanionSkillLevel;
   advisory_mode?: CompanionAdvisoryMode;

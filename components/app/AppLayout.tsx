@@ -34,8 +34,15 @@ import { useOptionalActiveProfile } from './ActiveProfileContext';
 import { useSidebarTheme } from '../../lib/sidebarTheme';
 import { WorkspaceActivityProvider } from './WorkspaceActivityContext';
 import WorkspaceActivityDock from './WorkspaceActivityDock';
+import { WorkspaceDirectoryProvider } from './WorkspaceDirectoryContext';
+import WorkspaceSidebar from './WorkspaceSidebar';
+import { isUnifiedWorkspaceRoute } from '../../lib/experienceDirectory';
 import ChatWorkspace from './ChatWorkspace';
-import { normalizeStorageScope } from '../../lib/scopedStorage';
+import {
+  normalizeStorageScope,
+  readScopedString,
+  writeScopedString,
+} from '../../lib/scopedStorage';
 
 const APP_SIDEBAR_LOCK_KEY = 'cc_app_sidebar_locked';
 const APP_SIDEBAR_OPEN_KEY = 'cc_app_sidebar_open';
@@ -108,6 +115,7 @@ const AppLayout: React.FC = () => {
   const location = useLocation();
   const isChatRoute = location.pathname.startsWith('/app/chat');
   const isIntelligenceRoute = location.pathname.startsWith('/app/intelligence');
+  const isUnifiedWorkspace = isUnifiedWorkspaceRoute(location.pathname);
   const isFullBleedWorkspace = isChatRoute || isIntelligenceRoute;
   const chatRouteMatch = useMemo(
     () => matchPath('/app/chat/:conversationId', location.pathname),
@@ -123,14 +131,14 @@ const AppLayout: React.FC = () => {
   const isDarkSidebar = sidebarTheme === 'dark_obsidian';
 
   const [isSidebarLocked, setIsSidebarLocked] = useState<boolean>(() => {
-    return localStorage.getItem(APP_SIDEBAR_LOCK_KEY) === 'true';
+    return readScopedString(APP_SIDEBAR_LOCK_KEY, chatScopeKey) === 'true';
   });
   const [isDesktopSidebarOpen, setIsDesktopSidebarOpen] = useState<boolean>(() => {
-    const savedOpen = localStorage.getItem(APP_SIDEBAR_OPEN_KEY);
+    const savedOpen = readScopedString(APP_SIDEBAR_OPEN_KEY, chatScopeKey);
     if (savedOpen === 'true' || savedOpen === 'false') {
       return savedOpen === 'true';
     }
-    return !isChatRoute;
+    return !isUnifiedWorkspace;
   });
   const [showMobileNavDrawer, setShowMobileNavDrawer] = useState(false);
 
@@ -139,7 +147,7 @@ const AppLayout: React.FC = () => {
   const [showAccountSettingsModal, setShowAccountSettingsModal] = useState(false);
   const [isSettingsMenuOpen, setIsSettingsMenuOpen] = useState(false);
   const [mobileDrawerTab, setMobileDrawerTab] = useState<'chats' | 'app'>(
-    isChatRoute ? 'chats' : 'app'
+    isUnifiedWorkspace ? 'chats' : 'app'
   );
   const [mobileChatsHostEl, setMobileChatsHostEl] = useState<HTMLDivElement | null>(null);
   const mainScrollRef = useRef<HTMLDivElement | null>(null);
@@ -179,21 +187,30 @@ const AppLayout: React.FC = () => {
     return () => window.removeEventListener('keydown', handleEsc);
   }, [showMobileNavDrawer]);
 
-  // Reset chat keep-alive state on account switch or sign-out
+  // Reset chat keep-alive state and re-sync sidebar prefs on account switch or sign-out
   useEffect(() => {
     setHasMountedChat(isChatRoute);
+    setIsSidebarLocked(readScopedString(APP_SIDEBAR_LOCK_KEY, chatScopeKey) === 'true');
+    const savedOpen = readScopedString(APP_SIDEBAR_OPEN_KEY, chatScopeKey);
+    if (savedOpen === 'true' || savedOpen === 'false') {
+      setIsDesktopSidebarOpen(savedOpen === 'true');
+    } else {
+      setIsDesktopSidebarOpen(!isUnifiedWorkspace);
+    }
   }, [chatScopeKey]);
 
-  // Lazily mount ChatWorkspace on first visit to /app/chat, and auto-collapse outer rail only if user has no saved preference
+  // Lazily mount ChatWorkspace on first visit to /app/chat, and auto-collapse outer rail on unified workspace routes only if user has no saved preference
   useEffect(() => {
     if (isChatRoute) {
       setHasMountedChat(true);
-      const savedOpen = localStorage.getItem(APP_SIDEBAR_OPEN_KEY);
+    }
+    if (isUnifiedWorkspace) {
+      const savedOpen = readScopedString(APP_SIDEBAR_OPEN_KEY, chatScopeKey);
       if (savedOpen !== 'true' && savedOpen !== 'false') {
         setIsDesktopSidebarOpen(false);
       }
     }
-  }, [isChatRoute]);
+  }, [isChatRoute, isUnifiedWorkspace, chatScopeKey]);
 
   // Keep hidden ChatWorkspace inert so it cannot steal keyboard focus or interactions while browsing Apps
   useEffect(() => {
@@ -215,7 +232,7 @@ const AppLayout: React.FC = () => {
   const handleToggleDesktopSidebar = () => {
     setIsDesktopSidebarOpen((prev) => {
       const next = !prev;
-      localStorage.setItem(APP_SIDEBAR_OPEN_KEY, String(next));
+      writeScopedString(APP_SIDEBAR_OPEN_KEY, chatScopeKey, String(next));
       return next;
     });
   };
@@ -223,8 +240,8 @@ const AppLayout: React.FC = () => {
   const handleToggleSidebarLock = () => {
     setIsSidebarLocked((prev) => {
       const next = !prev;
-      localStorage.setItem(APP_SIDEBAR_LOCK_KEY, String(next));
-      localStorage.setItem(APP_SIDEBAR_OPEN_KEY, String(isDesktopSidebarOpen));
+      writeScopedString(APP_SIDEBAR_LOCK_KEY, chatScopeKey, String(next));
+      writeScopedString(APP_SIDEBAR_OPEN_KEY, chatScopeKey, String(isDesktopSidebarOpen));
       return next;
     });
   };
@@ -263,18 +280,19 @@ const AppLayout: React.FC = () => {
   return (
     <MomentsProvider>
     <WorkspaceActivityProvider>
+    <WorkspaceDirectoryProvider>
     <AppShellContext.Provider
       value={{
         openSupport: () => setShowSupportModal(true),
         openBackup: () => setShowBackupModal(true),
         openAccountSettings: () => setShowAccountSettingsModal(true),
         openMobileNav: () => {
-          setMobileDrawerTab(location.pathname.startsWith('/app/chat') ? 'chats' : 'app');
+          setMobileDrawerTab(isUnifiedWorkspaceRoute(location.pathname) ? 'chats' : 'app');
           setShowMobileNavDrawer(true);
         },
         closeMobileNav: () => setShowMobileNavDrawer(false),
         isMobileNavOpen: showMobileNavDrawer,
-        mobileChatsHostEl: showMobileNavDrawer && isChatRoute ? mobileChatsHostEl : null,
+        mobileChatsHostEl: showMobileNavDrawer && isChatRoute && !isUnifiedWorkspace ? mobileChatsHostEl : null,
       }}
     >
       <div
@@ -371,7 +389,7 @@ const AppLayout: React.FC = () => {
             showAdminLink={Boolean(appUser?.is_admin && !isPreviewMode)}
             onRequestExpandSidebar={() => {
               setIsDesktopSidebarOpen(true);
-              localStorage.setItem(APP_SIDEBAR_OPEN_KEY, 'true');
+              writeScopedString(APP_SIDEBAR_OPEN_KEY, chatScopeKey, 'true');
             }}
           />
 
@@ -589,6 +607,13 @@ const AppLayout: React.FC = () => {
           </div>
         </aside>
 
+        {/* PERSISTENT UNIFIED CHAT | APPS WORKSPACE SIDEBAR (desktop lg+, strictly outside Chart Intelligence / Admin / Saved / Account / Home) */}
+        {isUnifiedWorkspace && (
+          <div className="hidden lg:flex h-full shrink-0">
+            <WorkspaceSidebar />
+          </div>
+        )}
+
         {/* MAIN VIEWPORT AREA */}
         <div
           className={`flex-1 min-w-0 flex flex-col ${
@@ -678,7 +703,7 @@ const AppLayout: React.FC = () => {
 
           {/* Unified Mobile Slide-Over Navigation Drawer Across All /app/* Routes */}
           {showMobileNavDrawer && (
-            <div className={`fixed inset-0 z-[60] flex ${isChatRoute ? 'lg:hidden' : 'md:hidden'}`}>
+            <div className={`fixed inset-0 z-[60] flex ${isUnifiedWorkspace ? 'lg:hidden' : 'md:hidden'}`}>
               <div
                 className="fixed inset-0 bg-[#1B1916]/55 backdrop-blur-xs"
                 onClick={() => setShowMobileNavDrawer(false)}
@@ -696,7 +721,7 @@ const AppLayout: React.FC = () => {
                     isDarkSidebar ? 'border-[#2B2722]' : 'border-[rgba(61,56,48,0.10)]'
                   }`}
                 >
-                  {isChatRoute ? (
+                  {isUnifiedWorkspace ? (
                     <div
                       role="tablist"
                       aria-label="Mobile drawer view"
@@ -727,7 +752,7 @@ const AppLayout: React.FC = () => {
                             : 'text-[#5C5449] hover:text-[#3D3830]'
                         }`}
                       >
-                        Chats
+                        Chat &amp; Apps
                       </button>
                       <button
                         type="button"
@@ -759,7 +784,7 @@ const AppLayout: React.FC = () => {
                     </Link>
                   )}
                   <div className="flex items-center gap-1 shrink-0">
-                    {!isChatRoute && (
+                    {!isUnifiedWorkspace && (
                       <NotificationBell
                         placement="sidebar"
                         isDarkSidebar={isDarkSidebar}
@@ -781,20 +806,25 @@ const AppLayout: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Persistent Chats portal slot (kept mounted via CSS hidden to preserve search, folders, Starred & scroll) */}
-                {isChatRoute && (
+                {/* Persistent Chat | Apps workspace sidebar inside mobile drawer */}
+                {isUnifiedWorkspace && (
                   <div
-                    ref={setMobileChatsHostEl}
                     className={
                       mobileDrawerTab === 'chats' ? 'flex-1 min-h-0 flex flex-col' : 'hidden'
                     }
-                  />
+                  >
+                    <WorkspaceSidebar
+                      inMobileDrawer
+                      onNavigate={() => setShowMobileNavDrawer(false)}
+                    />
+                  </div>
                 )}
 
-                {/* App navigation view (kept mounted via CSS hidden when viewing Chats) */}
+                {/* App navigation view (kept mounted via CSS hidden when viewing Chat & Apps) */}
                 <div
+                  ref={setMobileChatsHostEl}
                   className={
-                    !isChatRoute || mobileDrawerTab === 'app'
+                    !isUnifiedWorkspace || mobileDrawerTab === 'app'
                       ? 'flex-1 min-h-0 flex flex-col overflow-y-auto'
                       : 'hidden'
                   }
@@ -1083,11 +1113,12 @@ const AppLayout: React.FC = () => {
           <SetPasswordModal mode={isPasswordRecovery ? 'recovery' : 'onboarding'} />
         )}
 
-        <WorkspaceActivityDock />
+        <WorkspaceActivityDock hideDesktopFloating={isUnifiedWorkspace} />
         {!isFullBleedWorkspace && <FloatingScrollControls scrollContainerRef={mainScrollRef} />}
         <PendingOnboardingHydrator />
       </div>
     </AppShellContext.Provider>
+    </WorkspaceDirectoryProvider>
     </WorkspaceActivityProvider>
     </MomentsProvider>
   );

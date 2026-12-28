@@ -1,3 +1,8 @@
+import {
+  normalizeExperienceAppearance,
+  type ExperienceAppearanceConfig,
+} from './experienceTheme';
+
 export type AstrologyEntryRule = 'never' | 'invite_only' | 'contextual_invite';
 export type AiIdentityDisclosureMode = 'natural_immersion_honest_when_asked' | 'explicit_ai';
 export type CompanionAstrologicalMemoryMode = 'independent' | 'shared';
@@ -104,6 +109,8 @@ export interface CompanionPersonalityV2 {
   refinement_philosophy?: string;
   /** Controls whether numeric age is rendered publicly across UI surfaces; internal age stays preserved for persona calibration. */
   display_age_publicly?: boolean;
+  /** Optional additive wallpaper + colour theme identity (independent of monogram_palette; zero DB migration required). */
+  appearance?: ExperienceAppearanceConfig | null;
   /** Opt-in Vedic Chart Intelligence & Modifier execution config (extensible across traditions; Vedic-only runtime activation in Phase 1). */
   vedic_ci_config?: CompanionVedicCiConfig;
   astrology_entry_rule: AstrologyEntryRule;
@@ -1134,6 +1141,9 @@ export function normalizePersonalityV2(raw: unknown): CompanionPersonalityV2 {
     refinement_philosophy: cleanText(obj.refinement_philosophy, 3000),
     display_age_publicly:
       typeof obj.display_age_publicly === 'boolean' ? obj.display_age_publicly : true,
+    ...(normalizeExperienceAppearance(obj.appearance)
+      ? { appearance: normalizeExperienceAppearance(obj.appearance) }
+      : {}),
     vedic_ci_config: normalizeCompanionVedicCiConfig(obj.vedic_ci_config),
     astrology_entry_rule,
     esoteric_guardrails: cleanText(obj.esoteric_guardrails, 4000),
@@ -1863,6 +1873,13 @@ export function computeCompanionFieldDiffs(
   compare('discoverable_tags', 'Discoverable Tags', 'profile', before.discoverable_tags || before.situation_tags, after.discoverable_tags || after.situation_tags);
   compare('welcome_messages', 'Welcome Messages', 'profile', before.welcome_messages, after.welcome_messages);
   compare('avatar_url', 'Avatar Portrait', 'profile', before.avatar_url, after.avatar_url);
+  compare(
+    'personality_v2_json.appearance',
+    'Wallpaper & Colour Theme',
+    'profile',
+    beforeV2.appearance || null,
+    afterV2.appearance || null
+  );
   compare('is_active', 'Active in Hub', 'profile', before.is_active, after.is_active);
   compare('sort_order', 'Sort Order', 'profile', before.sort_order, after.sort_order);
 

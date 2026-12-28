@@ -26,6 +26,7 @@ export type SidebarIconName =
   | 'shopping-bag'
   | 'notebook-pen'
   | 'star'
+  | 'bookmark'
   | 'info';
 
 export interface SidebarLinkNode {
@@ -582,9 +583,9 @@ export function buildSidebarNavSchema(options?: SidebarNavBuildOptions): Sidebar
         {
           kind: 'link',
           id: 'nav-favourites',
-          label: 'Favourites',
+          label: 'Saved',
           to: '/app/favourites',
-          icon: 'star',
+          icon: 'bookmark',
         },
       ],
     },

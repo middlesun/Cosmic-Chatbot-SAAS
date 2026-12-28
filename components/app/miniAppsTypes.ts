@@ -1,3 +1,4 @@
+import type { ExperienceAppearanceConfig } from '../../lib/experienceTheme';
 import type { LifeContextData } from '../../lib/lifeContextSchema';
 import type { CompanionSpecializationTag } from '../../lib/companionV2Schema';
 import type { PrimaryDashaSummary } from '../../lib/vimshottariHelpers';
@@ -44,6 +45,7 @@ export interface MiniAppDefinition {
   template: MiniAppTemplate;
   iconKey: string;
   iconUrl?: string | null;
+  appearance?: ExperienceAppearanceConfig | null;
   popular: boolean;
   featuredOnHome: boolean;
   requiresProfile: boolean;
@@ -176,6 +178,7 @@ export interface HomeSummaryResponse {
     how_conversations_feel?: string;
     avatar_url: string | null;
     monogram_palette: { bg: string; ring: string; ink: string };
+    appearance?: ExperienceAppearanceConfig | null;
     last_conversation_id?: string | null;
   }>;
   companionSpecializations?: CompanionSpecializationTag[];

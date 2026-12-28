@@ -3322,6 +3322,9 @@ export function toPublicCompanionCard(record: CompanionPresetRecord): PublicComp
     cultural_fluency: record.cultural_fluency,
     avatar_url: record.avatar_url,
     monogram_palette: record.monogram_palette || DEFAULT_PALETTES.umber,
+    ...(record.personality_v2_json?.appearance
+      ? { appearance: record.personality_v2_json.appearance }
+      : {}),
     skill_level: record.skill_level,
     chat_style: normalizeChatStyle(record.chat_style, 'chat_bubbles'),
     tts_voice_profile: record.tts_voice_profile || { rate: 1.0, pitch: 1.0 },

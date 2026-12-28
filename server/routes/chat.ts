@@ -464,6 +464,9 @@ function buildPublicCompanionPersonaSnapshot(preset: CompanionPresetRecord): Rec
     opening_message: preset.welcome_messages[0] || '',
     avatar_url: preset.avatar_url,
     monogram_palette: preset.monogram_palette,
+    ...(preset.personality_v2_json?.appearance
+      ? { appearance: preset.personality_v2_json.appearance }
+      : {}),
     chat_style: preset.chat_style,
     skill_level: preset.skill_level,
     tts_voice_profile: preset.tts_voice_profile,

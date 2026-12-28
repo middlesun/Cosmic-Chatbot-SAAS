@@ -1,5 +1,16 @@
-import React, { useRef, useState } from 'react';
-import { Image as ImageIcon, Lock, Plus, Tag, Trash2, Upload } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  Image as ImageIcon,
+  Lock,
+  Palette,
+  Plus,
+  RotateCcw,
+  Sparkles,
+  Tag,
+  Trash2,
+  Upload,
+} from 'lucide-react';
 import CustomSelect from '../../app/CustomSelect';
 import {
   ACTIVE_COMPANION_GROUP_OPTIONS,
@@ -10,8 +21,23 @@ import {
 } from '../../app/chatTypes';
 import {
   CONSULTANTS_ONLY_MODE,
+  normalizePersonalityV2,
   type CompanionSpecializationTag,
 } from '../../../lib/companionV2Schema';
+import {
+  DEFAULT_WALLPAPER_BLUR,
+  DEFAULT_WALLPAPER_DIM,
+  DEFAULT_WALLPAPER_OPACITY,
+  buildExperienceAmbientGradient,
+  buildExperienceThemeStyle,
+  buildExperienceWallpaperLayer,
+  extractPaletteFromImageUrlClientSide,
+  normalizeHexColor,
+  validateSafeWallpaperUrl,
+  type ExperienceAppearanceConfig,
+  type ExperienceColourThemeMode,
+  type ExperienceThemePalette,
+} from '../../../lib/experienceTheme';
 import {
   ACTIVE_CATEGORY_OPTIONS,
   CATEGORY_OPTIONS,
@@ -55,6 +81,110 @@ const CompanionPublicProfileTab: React.FC<CompanionPublicProfileTabProps> = ({
   const [uploadingDp, setUploadingDp] = useState(false);
   const [dpUploadError, setDpUploadError] = useState<string | null>(null);
   const dpFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [extractingPalette, setExtractingPalette] = useState(false);
+  const [extractNotice, setExtractNotice] = useState<{
+    tone: 'ok' | 'warn' | 'error';
+    message: string;
+  } | null>(null);
+
+  const appearance = draft.personality_v2_json?.appearance || null;
+  const wallpaperUrl = appearance?.wallpaper?.url || '';
+  const wallpaperOpacity =
+    typeof appearance?.wallpaper?.opacity === 'number'
+      ? appearance.wallpaper.opacity
+      : DEFAULT_WALLPAPER_OPACITY;
+  const wallpaperDim =
+    typeof appearance?.wallpaper?.dim === 'number'
+      ? appearance.wallpaper.dim
+      : DEFAULT_WALLPAPER_DIM;
+  const wallpaperBlur =
+    typeof appearance?.wallpaper?.blur === 'number'
+      ? appearance.wallpaper.blur
+      : DEFAULT_WALLPAPER_BLUR;
+  const colorThemeMode: ExperienceColourThemeMode =
+    appearance?.color_theme?.mode || 'default';
+  const themePalette: ExperienceThemePalette = appearance?.color_theme?.palette || {};
+
+  const wallpaperValidation = useMemo(
+    () => validateSafeWallpaperUrl(wallpaperUrl),
+    [wallpaperUrl]
+  );
+
+  const previewThemeStyle = useMemo(
+    () => buildExperienceThemeStyle(appearance, draft.monogram_palette, 'dark_obsidian'),
+    [appearance, draft.monogram_palette]
+  );
+  const previewWallpaperLayer = useMemo(
+    () => buildExperienceWallpaperLayer(appearance),
+    [appearance]
+  );
+  const previewAmbientGradient = useMemo(
+    () => buildExperienceAmbientGradient(appearance, draft.monogram_palette),
+    [appearance, draft.monogram_palette]
+  );
+
+  const updateAppearance = (
+    updater: (prev: ExperienceAppearanceConfig | null) => ExperienceAppearanceConfig | null
+  ) => {
+    setDraft((prev) => {
+      if (!prev) return prev;
+      const baseV2 = normalizePersonalityV2(prev.personality_v2_json);
+      const nextAppearance = updater(baseV2.appearance || null);
+      return {
+        ...prev,
+        personality_v2_json: {
+          ...baseV2,
+          appearance: nextAppearance,
+        },
+      };
+    });
+  };
+
+  const handleExtractPalette = async () => {
+    setExtractNotice(null);
+    const check = validateSafeWallpaperUrl(wallpaperUrl);
+    if (!check.valid || !check.url) {
+      setExtractNotice({
+        tone: 'error',
+        message: check.error || 'Enter a valid https:// or /... wallpaper URL first.',
+      });
+      return;
+    }
+    setExtractingPalette(true);
+    try {
+      const result = await extractPaletteFromImageUrlClientSide(check.url);
+      if (!result.ok) {
+        setExtractNotice({
+          tone: result.reason === 'cors_blocked' ? 'warn' : 'error',
+          message: result.message,
+        });
+        return;
+      }
+      updateAppearance((prev) => ({
+        wallpaper: prev?.wallpaper || {
+          url: check.url,
+          opacity: wallpaperOpacity,
+          dim: wallpaperDim,
+          blur: wallpaperBlur,
+        },
+        color_theme: {
+          mode: 'auto',
+          palette: result.palette,
+        },
+      }));
+      setExtractNotice({
+        tone: 'ok',
+        message: `Extracted harmonious swatches from ${result.sampledPixels} sampled pixels. Save draft or publish to apply — customers incur zero runtime extraction cost.`,
+      });
+    } finally {
+      setExtractingPalette(false);
+    }
+  };
+
+  const handleResetAppearance = () => {
+    setExtractNotice(null);
+    updateAppearance(() => null);
+  };
 
   const selectedSpecs = Array.isArray(draft.specialization_slugs)
     ? draft.specialization_slugs
@@ -748,6 +878,405 @@ const CompanionPublicProfileTab: React.FC<CompanionPublicProfileTabProps> = ({
                   </button>
                 );
               })}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Independent Wallpaper & Colour Theme Studio (Admin-only palette extraction) */}
+      <div className="rounded-2xl border border-[rgba(61,56,48,0.12)] bg-[#FAF7F2] p-4 sm:p-5 space-y-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <Palette className="h-4 w-4 text-[#8B7355] mt-0.5 shrink-0" />
+            <div className="space-y-0.5 min-w-0">
+              <h4 className="text-xs font-semibold text-[#3D3830]">
+                Wallpaper &amp; Colour Theme Identity
+              </h4>
+              <p className="text-[11px] text-[#6E665B] leading-relaxed">
+                Optional visual mood for chat chrome &amp; user bubbles. Wallpaper and colour mode are independent — never alters chart or semantic status colors.
+              </p>
+            </div>
+          </div>
+          {appearance && (
+            <button
+              type="button"
+              onClick={handleResetAppearance}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(61,56,48,0.16)] bg-[#FFFFFF] px-3 py-1.5 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#EFEAE0] transition-colors cursor-pointer shrink-0"
+            >
+              <RotateCcw className="h-3 w-3" />
+              <span>Reset to Default</span>
+            </button>
+          )}
+        </div>
+
+        {/* 1. Independent Wallpaper URL & Layer Controls */}
+        <div className="rounded-xl border border-[rgba(61,56,48,0.10)] bg-[#FFFFFF] p-3.5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8B7355]">
+              Background Wallpaper (Optional)
+            </span>
+            {wallpaperUrl && (
+              <button
+                type="button"
+                onClick={() => {
+                  setExtractNotice(null);
+                  updateAppearance((prev) => ({
+                    ...(prev || {}),
+                    wallpaper: {
+                      url: null,
+                      opacity: wallpaperOpacity,
+                      dim: wallpaperDim,
+                      blur: wallpaperBlur,
+                    },
+                  }));
+                }}
+                className="text-[11px] font-medium text-[#7A3E36] hover:underline cursor-pointer"
+              >
+                Clear wallpaper
+              </button>
+            )}
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              type="text"
+              value={wallpaperUrl}
+              onChange={(e) => {
+                const nextUrl = e.target.value;
+                setExtractNotice(null);
+                updateAppearance((prev) => ({
+                  ...(prev || {}),
+                  wallpaper: {
+                    url: nextUrl.trim() ? nextUrl : null,
+                    opacity: wallpaperOpacity,
+                    dim: wallpaperDim,
+                    blur: wallpaperBlur,
+                  },
+                }));
+              }}
+              placeholder="https://... or /assets/wallpapers/soft-linen.jpg"
+              aria-label="Wallpaper image URL"
+              className={`flex-1 rounded-xl border bg-[#FAF7F2] px-3 py-2 font-mono text-xs text-[#3D3830] focus:outline-none ${
+                wallpaperUrl && !wallpaperValidation.valid
+                  ? 'border-[#A94438]'
+                  : 'border-[rgba(61,56,48,0.15)] focus:border-[#8B7355]'
+              }`}
+            />
+            <button
+              type="button"
+              disabled={extractingPalette || !wallpaperUrl.trim() || !wallpaperValidation.valid}
+              onClick={() => void handleExtractPalette()}
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[rgba(184,150,90,0.45)] bg-[#F7F1E5] px-3.5 py-2 text-xs font-semibold text-[#3D3830] hover:bg-[#EFE4CF] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Sparkles className="h-3.5 w-3.5 text-[#8B7355]" />
+              <span>{extractingPalette ? 'Extracting…' : 'Extract palette from wallpaper'}</span>
+            </button>
+          </div>
+
+          {wallpaperUrl && !wallpaperValidation.valid && (
+            <p className="text-[11px] text-[#7A3E36] flex items-center gap-1.5">
+              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+              <span>{wallpaperValidation.error}</span>
+            </p>
+          )}
+
+          {extractNotice && (
+            <div
+              role="status"
+              className={`rounded-xl border px-3 py-2 text-[11px] leading-relaxed flex items-start gap-2 ${
+                extractNotice.tone === 'ok'
+                  ? 'border-[rgba(45,106,79,0.28)] bg-[rgba(45,106,79,0.08)] text-[#24533E]'
+                  : extractNotice.tone === 'warn'
+                  ? 'border-[rgba(184,150,90,0.45)] bg-[#F7F1E5] text-[#5C4A2C]'
+                  : 'border-[rgba(122,62,54,0.28)] bg-[#FBF3F1] text-[#7A3E36]'
+              }`}
+            >
+              <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+              <span>{extractNotice.message}</span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+            <label className="space-y-1">
+              <div className="flex items-center justify-between text-[11px] text-[#5C5449]">
+                <span>Opacity</span>
+                <span className="font-mono tabular-nums">{Math.round(wallpaperOpacity * 100)}%</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={0.45}
+                step={0.01}
+                value={wallpaperOpacity}
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  updateAppearance((prev) => ({
+                    ...(prev || {}),
+                    wallpaper: {
+                      url: prev?.wallpaper?.url || null,
+                      opacity: val,
+                      dim: wallpaperDim,
+                      blur: wallpaperBlur,
+                    },
+                  }));
+                }}
+                className="w-full accent-[#8B7355]"
+              />
+            </label>
+
+            <label className="space-y-1">
+              <div className="flex items-center justify-between text-[11px] text-[#5C5449]">
+                <span>Dim Scrim</span>
+                <span className="font-mono tabular-nums">{Math.round(wallpaperDim * 100)}%</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={0.85}
+                step={0.01}
+                value={wallpaperDim}
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  updateAppearance((prev) => ({
+                    ...(prev || {}),
+                    wallpaper: {
+                      url: prev?.wallpaper?.url || null,
+                      opacity: wallpaperOpacity,
+                      dim: val,
+                      blur: wallpaperBlur,
+                    },
+                  }));
+                }}
+                className="w-full accent-[#8B7355]"
+              />
+            </label>
+
+            <label className="space-y-1">
+              <div className="flex items-center justify-between text-[11px] text-[#5C5449]">
+                <span>Blur</span>
+                <span className="font-mono tabular-nums">{Math.round(wallpaperBlur)}px</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={16}
+                step={1}
+                value={wallpaperBlur}
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  updateAppearance((prev) => ({
+                    ...(prev || {}),
+                    wallpaper: {
+                      url: prev?.wallpaper?.url || null,
+                      opacity: wallpaperOpacity,
+                      dim: wallpaperDim,
+                      blur: val,
+                    },
+                  }));
+                }}
+                className="w-full accent-[#8B7355]"
+              />
+            </label>
+          </div>
+        </div>
+
+        {/* 2. Independent Colour Theme Mode & Swatch Overrides */}
+        <div className="rounded-xl border border-[rgba(61,56,48,0.10)] bg-[#FFFFFF] p-3.5 space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8B7355]">
+              Colour Theme Mode
+            </span>
+            <div
+              role="radiogroup"
+              aria-label="Experience colour theme mode"
+              className="inline-flex items-center gap-1 rounded-full bg-[#EFEAE0] p-0.5"
+            >
+              {(
+                [
+                  { id: 'default', label: 'Default' },
+                  { id: 'auto', label: 'Auto' },
+                  { id: 'custom', label: 'Custom' },
+                ] as const
+              ).map((opt) => {
+                const active = colorThemeMode === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => {
+                      updateAppearance((prev) => ({
+                        ...(prev || {}),
+                        color_theme: {
+                          mode: opt.id,
+                          palette: opt.id === 'default' ? null : prev?.color_theme?.palette || null,
+                        },
+                      }));
+                    }}
+                    className={`rounded-full px-3 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#FFFFFF] text-[#3D3830] shadow-[0_1px_2px_rgba(61,56,48,0.12)]'
+                        : 'text-[#5C5449] hover:text-[#3D3830]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {colorThemeMode !== 'default' && (
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+              {(
+                [
+                  { key: 'accent', label: 'Accent', fallback: draft.monogram_palette.ring || '#B8965A' },
+                  { key: 'secondary', label: 'Secondary', fallback: draft.monogram_palette.bg || '#EAE3D7' },
+                  { key: 'navBg', label: 'Nav Strip', fallback: '#1B1916' },
+                  { key: 'surfaceBg', label: 'Surface', fallback: '#FAF7F2' },
+                  { key: 'userBubbleBg', label: 'User Bubble', fallback: '#EAE3D7' },
+                ] as const
+              ).map((swatch) => {
+                const currentHex = themePalette[swatch.key] || swatch.fallback;
+                return (
+                  <label
+                    key={swatch.key}
+                    className="rounded-xl border border-[rgba(61,56,48,0.12)] bg-[#FAF7F2] p-2 space-y-1.5"
+                  >
+                    <span className="block text-[10.5px] font-medium text-[#5C5449]">
+                      {swatch.label}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="color"
+                        value={normalizeHexColor(currentHex) || swatch.fallback}
+                        onChange={(e) => {
+                          const nextHex = normalizeHexColor(e.target.value) || swatch.fallback;
+                          updateAppearance((prev) => ({
+                            ...(prev || {}),
+                            color_theme: {
+                              mode: 'custom',
+                              palette: {
+                                ...(prev?.color_theme?.palette || {}),
+                                [swatch.key]: nextHex,
+                              },
+                            },
+                          }));
+                        }}
+                        className="h-7 w-7 rounded-md border border-[rgba(61,56,48,0.18)] cursor-pointer shrink-0 bg-transparent p-0"
+                        aria-label={`${swatch.label} colour picker`}
+                      />
+                      <input
+                        type="text"
+                        value={themePalette[swatch.key] || ''}
+                        placeholder={swatch.fallback}
+                        onChange={(e) => {
+                          const raw = e.target.value.trim();
+                          updateAppearance((prev) => {
+                            const nextPal = { ...(prev?.color_theme?.palette || {}) };
+                            const normalized = normalizeHexColor(raw);
+                            if (normalized) nextPal[swatch.key] = normalized;
+                            else if (!raw) delete nextPal[swatch.key];
+                            else return prev;
+                            return {
+                              ...(prev || {}),
+                              color_theme: {
+                                mode: 'custom',
+                                palette: Object.keys(nextPal).length > 0 ? nextPal : null,
+                              },
+                            };
+                          });
+                        }}
+                        className="w-full min-w-0 rounded-md border border-[rgba(61,56,48,0.12)] bg-[#FFFFFF] px-1.5 py-1 font-mono text-[10px] text-[#3D3830]"
+                      />
+                    </div>
+                  </label>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Live Scoped Mini-Preview (Nav + Reading Surface + User Bubble + Wallpaper/Radial Fallback) */}
+          <div className="space-y-1.5 pt-1">
+            <span className="text-[10.5px] font-medium text-[#6E665B]">
+              Live Appearance Preview (contrast-clamped)
+            </span>
+            <div
+              style={previewThemeStyle}
+              className="relative overflow-hidden rounded-2xl border border-[rgba(61,56,48,0.14)] shadow-[0_2px_10px_rgba(61,56,48,0.08)]"
+            >
+              {/* Nav Chrome Strip */}
+              <div
+                className="flex items-center justify-between px-3.5 py-2 border-b"
+                style={{
+                  backgroundColor: 'var(--cc-exp-nav-bg)',
+                  color: 'var(--cc-exp-nav-ink)',
+                  borderBottomColor: 'var(--cc-exp-accent)',
+                }}
+              >
+                <span className="text-[11px] font-semibold truncate">
+                  {draft.name || 'Experience Preview'}
+                </span>
+                <span
+                  className="h-2 w-2 rounded-full shrink-0"
+                  style={{ backgroundColor: 'var(--cc-exp-accent)' }}
+                  aria-hidden="true"
+                />
+              </div>
+
+              {/* Reading Surface with Optional Wallpaper or Static Radial Fallback */}
+              <div
+                className="relative p-4 space-y-2.5"
+                style={{
+                  backgroundColor: 'var(--cc-exp-surface)',
+                  color: 'var(--cc-exp-surface-ink)',
+                  backgroundImage: !previewWallpaperLayer && previewAmbientGradient
+                    ? previewAmbientGradient
+                    : undefined,
+                }}
+              >
+                {previewWallpaperLayer && (
+                  <>
+                    <img
+                      src={previewWallpaperLayer.url}
+                      alt=""
+                      aria-hidden="true"
+                      className="pointer-events-none select-none absolute inset-0 h-full w-full object-cover"
+                      style={{
+                        opacity: previewWallpaperLayer.opacity,
+                        filter:
+                          previewWallpaperLayer.blur > 0
+                            ? `blur(${previewWallpaperLayer.blur}px)`
+                            : undefined,
+                      }}
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0"
+                      style={{
+                        backgroundColor: `rgba(250, 247, 242, ${previewWallpaperLayer.dim * 0.65})`,
+                      }}
+                    />
+                  </>
+                )}
+
+                <div className="relative z-10 flex justify-end">
+                  <div
+                    className="rounded-2xl rounded-br-sm border px-3 py-1.5 text-[11px] max-w-[78%]"
+                    style={{
+                      backgroundColor: 'var(--cc-exp-user-bubble-bg)',
+                      color: 'var(--cc-exp-user-bubble-ink)',
+                      borderColor: 'var(--cc-exp-user-bubble-border)',
+                    }}
+                  >
+                    What feels strongest in my timing this month?
+                  </div>
+                </div>
+                <div className="relative z-10 text-[11px] leading-relaxed opacity-90 max-w-[85%]">
+                  A calm, readable surface preserved for long-form insight, with subtle identity accents around the frame.
+                </div>
+              </div>
             </div>
           </div>
         </div>

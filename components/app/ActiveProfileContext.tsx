@@ -255,8 +255,13 @@ export const ActiveProfileProvider: React.FC<{ children: React.ReactNode }> = ({
       : 'anon';
     if (authLoading && !isPreviewMode) return;
     if (loadedScopeKeyRef.current === scopeKey) return;
+    if (loadedScopeKeyRef.current && loadedScopeKeyRef.current !== scopeKey) {
+      setProfiles(isPreviewMode ? mapPreviewProfiles() : []);
+      setActiveProfileIdState(readStoredActiveProfileId(storageScope));
+      lastUrlProfileIdRef.current = null;
+    }
     void fetchProfiles(true);
-  }, [appUser?.id, authLoading, fetchProfiles, isPreviewMode, session]);
+  }, [appUser?.id, authLoading, fetchProfiles, isPreviewMode, session, storageScope]);
 
   // Respect explicit ?profileId= URL changes whenever valid in loaded profiles
   useEffect(() => {

@@ -34,6 +34,7 @@ import {
   type CosmicAppExportBundle,
   type CosmicAppExportItem,
 } from '../../lib/appIntelligenceTypes';
+import { normalizeExperienceAppearance } from '../../lib/experienceTheme';
 import {
   clearAppInspectorTraces,
   getAppInspectorTraces,
@@ -11845,6 +11846,10 @@ router.put('/apps/config', async (req: AuthenticatedRequest, res) => {
               ? ov.icon_url.trim()
               : null
             : current.overrides[slug]?.icon_url,
+        appearance:
+          ov.appearance !== undefined
+            ? normalizeExperienceAppearance(ov.appearance)
+            : current.overrides[slug]?.appearance,
         intelligence:
           ov.intelligence && typeof ov.intelligence === 'object' && !Array.isArray(ov.intelligence)
             ? normalizeAppIntelligenceConfig(ov.intelligence, slug)
@@ -12212,6 +12217,9 @@ router.post('/apps/import', async (req: AuthenticatedRequest, res) => {
           template,
           iconKey: typeof r.iconKey === 'string' && r.iconKey.trim() ? r.iconKey.trim() : 'sparkles',
           iconUrl: typeof r.iconUrl === 'string' && r.iconUrl.trim() ? r.iconUrl.trim() : null,
+          ...(r.appearance !== undefined
+            ? { appearance: normalizeExperienceAppearance(r.appearance) }
+            : {}),
           popular: Boolean(r.popular),
           featuredOnHome: Boolean(r.featuredOnHome),
           requiresProfile: r.requiresProfile !== false,

@@ -32,6 +32,9 @@ interface CompanionDiscoveryControlsProps {
   tabSurface?: 'cream' | 'white';
   showCounts?: boolean;
   singleRowFiltersOnMobile?: boolean;
+  moodChips?: Array<{ id: string; label: string }>;
+  activeMood?: string;
+  onChangeMood?: (moodId: string) => void;
 }
 
 const CompanionDiscoveryControls: React.FC<CompanionDiscoveryControlsProps> = ({
@@ -47,6 +50,9 @@ const CompanionDiscoveryControls: React.FC<CompanionDiscoveryControlsProps> = ({
   tabSurface = 'cream',
   showCounts = false,
   singleRowFiltersOnMobile = false,
+  moodChips,
+  activeMood = 'all',
+  onChangeMood,
 }) => {
   const resolvedGroup: CompanionGroup =
     activeGroup === 'all' ? 'spiritual_guides' : activeGroup;
@@ -144,7 +150,7 @@ const CompanionDiscoveryControls: React.FC<CompanionDiscoveryControlsProps> = ({
                   className={`min-h-[40px] shrink-0 rounded-full px-4 py-2 text-xs sm:text-[13px] transition-colors cursor-pointer whitespace-nowrap ${
                     isActive
                       ? 'bg-[#4A453D] text-[#FAF7F2] font-bold hover:bg-[#38342E]'
-                      : 'border border-[#3D3830]/12 bg-[#FFFFFF] text-[#3D3830] font-semibold hover:bg-[#EFEAE0]/70 hover:border-[#3D3830]/22'
+                      : 'border border-[rgba(61,56,48,0.12)] bg-[#FFFFFF] text-[#3D3830] font-semibold hover:bg-[#F3EDE2] hover:border-[rgba(61,56,48,0.24)]'
                   }`}
                 >
                   <span>{tab.label}</span>
@@ -175,20 +181,43 @@ const CompanionDiscoveryControls: React.FC<CompanionDiscoveryControlsProps> = ({
             onChange={(e) => onChangeSearchQuery(e.target.value)}
             placeholder="Search by name, topic, or style..."
             aria-label={`Search ${COMPANION_LABEL_PLURAL.toLowerCase()} by name, topic, or style`}
-            className="w-full min-h-[40px] rounded-xl border border-[#3D3830]/12 bg-[#FFFFFF] shadow-[var(--cc-shadow-xs)] pl-9 pr-8 py-2 text-xs text-[#3D3830] placeholder:text-[#6E665B] focus:outline-none focus:border-[#8B7355] focus:shadow-[var(--cc-focus-ring)] transition-all"
+            className="w-full min-h-[40px] rounded-xl border border-[rgba(61,56,48,0.14)] bg-[#FFFFFF] shadow-[var(--cc-shadow-xs)] pl-9 pr-8 py-2 text-xs text-[#3D3830] placeholder:text-[#6E665B] focus:outline-none focus:border-[#8B7355] focus:shadow-[var(--cc-focus-ring)] transition-all"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => onChangeSearchQuery('')}
               aria-label={`Clear ${COMPANION_LABEL_SINGULAR.toLowerCase()} search`}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-full text-[#8B8275] hover:text-[#3D3830] hover:bg-[#EAE3D7]/60 cursor-pointer"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-full text-[#8B8275] hover:text-[#3D3830] hover:bg-[#EAE3D7] cursor-pointer"
             >
               <X className="h-3.5 w-3.5" />
             </button>
           )}
         </div>
       </div>
+
+      {/* Optional Mood / Situation Chips */}
+      {moodChips && moodChips.length > 0 && onChangeMood && (
+        <div
+          className="flex items-center gap-2 overflow-x-auto no-scrollbar sm:flex-wrap pb-0.5"
+          role="group"
+          aria-label="Filter by topic or mood"
+        >
+          {moodChips.map((chip) => {
+            const selected = activeMood === chip.id;
+            return (
+              <FilterChip
+                key={chip.id}
+                selected={selected}
+                onClick={() => onChangeMood(chip.id)}
+                className="min-h-[36px] shrink-0 whitespace-nowrap"
+              >
+                {chip.label}
+              </FilterChip>
+            );
+          })}
+        </div>
+      )}
 
       {/* Hairline Divider + Row 2: Context-Specific Sub-Filter Taxonomy */}
       {activeCategorySubFilters.length > 0 && (
@@ -261,7 +290,7 @@ const CompanionDiscoveryControls: React.FC<CompanionDiscoveryControlsProps> = ({
 
       {/* Helpful Cross-Category Search Hint when Search matches another category */}
       {otherCategorySearchMatches.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#3D3830]/10 bg-[#F1ECE3]/65 px-3.5 py-2.5 text-xs text-[#5C5449]">
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[rgba(61,56,48,0.10)] bg-[rgba(241,236,227,0.65)] px-3.5 py-2.5 text-xs text-[#5C5449]">
           <span>Matches for &ldquo;{searchQuery.trim()}&rdquo; found in:</span>
           {otherCategorySearchMatches.map((other) => (
             <button
@@ -272,7 +301,7 @@ const CompanionDiscoveryControls: React.FC<CompanionDiscoveryControlsProps> = ({
                 onChangeSpecialization?.(null);
                 onChangeSituationChip?.(null);
               }}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FDFBF7] px-3 py-1 text-[11px] font-medium text-[#3D3830] hover:bg-[#EAE3D7] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(61,56,48,0.15)] bg-[#FDFBF7] px-3 py-1 text-[11px] font-medium text-[#3D3830] hover:bg-[#EAE3D7] transition-colors cursor-pointer"
             >
               <span>{other.label}</span>
               <span className="font-mono tabular-nums text-[10px] text-[#8B8275]">

@@ -22,6 +22,14 @@ import {
 import { useAuth } from './AuthContext';
 import { useOptionalActiveProfile } from './ActiveProfileContext';
 import { useOptionalWorkspaceActivity } from './WorkspaceActivityContext';
+import { useOptionalWorkspaceDirectory } from './WorkspaceDirectoryContext';
+import { makeExperienceKey } from '../../lib/experienceDirectory';
+import { useSidebarTheme } from '../../lib/sidebarTheme';
+import {
+  buildExperienceAmbientGradient,
+  buildExperienceThemeStyle,
+  buildExperienceWallpaperLayer,
+} from '../../lib/experienceTheme';
 import AstrologyModeToggle from './AstrologyModeToggle';
 import CustomSelect from './CustomSelect';
 import CustomDatePicker from './CustomDatePicker';
@@ -115,16 +123,26 @@ const MiniAppRunner: React.FC = () => {
   const { appUser, isPreviewMode, getAccessToken, astrologyMode, setAstrologyMode } = useAuth();
   const activeProfileCtx = useOptionalActiveProfile();
   const workspaceActivity = useOptionalWorkspaceActivity();
+  const workspaceDir = useOptionalWorkspaceDirectory();
   const hasSharedProfilesCtx = Boolean(activeProfileCtx);
+  const hasSharedDirectoryCtx = Boolean(workspaceDir);
 
   const [dynamicApps, setDynamicApps] = useState<MiniAppDefinition[]>(CLIENT_MINI_APPS);
-  const [catalogLoaded, setCatalogLoaded] = useState<boolean>(isPreviewMode);
+  const [catalogLoaded, setCatalogLoaded] = useState<boolean>(isPreviewMode || hasSharedDirectoryCtx);
+
+  const effectiveAppsCatalog = useMemo(
+    () =>
+      hasSharedDirectoryCtx && workspaceDir && workspaceDir.miniApps.length > 0
+        ? workspaceDir.miniApps
+        : dynamicApps,
+    [hasSharedDirectoryCtx, workspaceDir, dynamicApps]
+  );
 
   const appDef = useMemo(
     () =>
-      dynamicApps.find((a) => a.slug === appSlug) ||
+      effectiveAppsCatalog.find((a) => a.slug === appSlug) ||
       (!catalogLoaded ? CLIENT_MINI_APPS.find((a) => a.slug === appSlug) || null : null),
-    [dynamicApps, appSlug, catalogLoaded]
+    [effectiveAppsCatalog, appSlug, catalogLoaded]
   );
 
   const [profiles, setProfiles] = useState<ProfileOption[]>(() =>
@@ -152,6 +170,7 @@ const MiniAppRunner: React.FC = () => {
     hasSharedProfilesCtx ? !activeProfileCtx?.isLoading : isPreviewMode
   );
   const queryProfileId = searchParams.get('profileId');
+  const queryPartnerProfileId = searchParams.get('partnerProfileId');
   const [selectedProfileId, setSelectedProfileId] = useState<string>(
     () =>
       queryProfileId ||
@@ -163,6 +182,9 @@ const MiniAppRunner: React.FC = () => {
   selectedProfileIdRef.current = selectedProfileId;
 
   const [isFavorite, setIsFavorite] = useState<boolean>(() => {
+    if (workspaceDir && appSlug) {
+      return workspaceDir.isFavorite(makeExperienceKey('app', appSlug));
+    }
     try {
       const raw = localStorage.getItem(FAVORITES_STORAGE_KEY);
       if (raw && appSlug) return (JSON.parse(raw) as string[]).includes(appSlug);
@@ -171,6 +193,11 @@ const MiniAppRunner: React.FC = () => {
     }
     return false;
   });
+
+  useEffect(() => {
+    if (!workspaceDir || !appSlug) return;
+    setIsFavorite(workspaceDir.isFavorite(makeExperienceKey('app', appSlug)));
+  }, [workspaceDir, appSlug]);
 
   // Shared run result state
   const [isLoading, setIsLoading] = useState(false);
@@ -217,8 +244,12 @@ const MiniAppRunner: React.FC = () => {
   const [breakdownLocalCache, setBreakdownLocalCache] = useState<Record<string, MiniAppRunResponse>>({});
 
   // Template C: Form-Input Reading states
-  const [partnerMode, setPartnerMode] = useState<'manual' | 'saved'>('manual');
-  const [partnerProfileId, setPartnerProfileId] = useState<string>('');
+  const [partnerMode, setPartnerMode] = useState<'manual' | 'saved'>(() =>
+    queryPartnerProfileId ? 'saved' : 'manual'
+  );
+  const [partnerProfileId, setPartnerProfileId] = useState<string>(
+    () => queryPartnerProfileId || ''
+  );
   const [partnerName, setPartnerName] = useState('');
   const [partnerDob, setPartnerDob] = useState('');
   const [partnerBirthTime, setPartnerBirthTime] = useState('');
@@ -304,9 +335,12 @@ const MiniAppRunner: React.FC = () => {
     setSearchParams,
   ]);
 
-  // Load dynamic catalog on mount (and fallback /api/profiles only if ActiveProfileContext absent)
+  // Load dynamic catalog only as fallback when WorkspaceDirectoryContext is absent
   useEffect(() => {
-    if (isPreviewMode) {
+    if (hasSharedDirectoryCtx) {
+      setCatalogLoaded(!workspaceDir?.isLoadingCatalog || (workspaceDir?.miniApps.length || 0) > 0);
+    }
+    if (isPreviewMode || (hasSharedDirectoryCtx && hasSharedProfilesCtx)) {
       if (!hasSharedProfilesCtx) setProfilesLoaded(true);
       setCatalogLoaded(true);
       return;
@@ -323,9 +357,11 @@ const MiniAppRunner: React.FC = () => {
         return;
       }
       const [catRes, profRes] = await Promise.all([
-        fetch('/api/apps/catalog', { headers: { Authorization: `Bearer ${token}` } }).catch(
-          () => null
-        ),
+        hasSharedDirectoryCtx
+          ? Promise.resolve(null)
+          : fetch('/api/apps/catalog', { headers: { Authorization: `Bearer ${token}` } }).catch(
+              () => null
+            ),
         hasSharedProfilesCtx
           ? Promise.resolve(null)
           : fetch('/api/profiles', { headers: { Authorization: `Bearer ${token}` } }).catch(
@@ -364,7 +400,7 @@ const MiniAppRunner: React.FC = () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [appSlug, getAccessToken, hasSharedProfilesCtx, isPreviewMode]);
+  }, [appSlug, getAccessToken, hasSharedDirectoryCtx, hasSharedProfilesCtx, isPreviewMode]);
 
   const loadPastReadings = useCallback(async () => {
     if (!appDef || isPreviewMode) {
@@ -410,7 +446,9 @@ const MiniAppRunner: React.FC = () => {
     setQuizQuestions([]);
     setQuizAnswers([]);
     setPlanetNatalMeta(null);
-  }, [appSlug]);
+    setPartnerProfileId(queryPartnerProfileId || '');
+    setPartnerMode(queryPartnerProfileId ? 'saved' : 'manual');
+  }, [appSlug, queryPartnerProfileId]);
 
   // Keep selectedOutputFormat synced to app definition default
   useEffect(() => {
@@ -420,14 +458,17 @@ const MiniAppRunner: React.FC = () => {
     );
   }, [appDef?.slug, appDef?.outputFormat]);
 
-  // Recover in-flight or completed background run for the active app/profile/mode/format (zero regeneration or double charge)
+  // Recover in-flight or completed background run for the active app/profile/partner/mode/format (zero regeneration or double charge)
   useEffect(() => {
     if (!appDef || !workspaceActivity || isPreviewMode) return;
+    const effectivePartnerId =
+      partnerMode === 'saved' ? partnerProfileId || null : null;
     const bgRun = workspaceActivity.getRunForContext(
       appDef.slug,
       selectedProfileId || null,
       effectiveAstrologyMode,
-      selectedOutputFormat
+      selectedOutputFormat,
+      effectivePartnerId
     );
     if (!bgRun) return;
     if (bgRun.status === 'running') {
@@ -464,6 +505,8 @@ const MiniAppRunner: React.FC = () => {
     effectiveAstrologyMode,
     isPreviewMode,
     loadPastReadings,
+    partnerMode,
+    partnerProfileId,
     selectedOutputFormat,
     selectedProfileId,
     workspaceActivity,
@@ -646,15 +689,23 @@ const MiniAppRunner: React.FC = () => {
     if (!appDef) return;
     const next = !isFavorite;
     setIsFavorite(next);
-    try {
-      const raw = localStorage.getItem(FAVORITES_STORAGE_KEY);
-      const current = raw ? (JSON.parse(raw) as string[]) : [];
-      const updated = next
-        ? Array.from(new Set([...current, appDef.slug]))
-        : current.filter((s) => s !== appDef.slug);
-      localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(updated));
-    } catch {
-      // Ignore
+
+    if (workspaceDir) {
+      const dirEntry = workspaceDir.appEntries.find((e) => e.slug === appDef.slug);
+      if (dirEntry && workspaceDir.isFavorite(dirEntry.id) !== next) {
+        workspaceDir.toggleFavorite(dirEntry);
+      }
+    } else {
+      try {
+        const raw = localStorage.getItem(FAVORITES_STORAGE_KEY);
+        const current = raw ? (JSON.parse(raw) as string[]) : [];
+        const updated = next
+          ? Array.from(new Set([...current, appDef.slug]))
+          : current.filter((s) => s !== appDef.slug);
+        localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(updated));
+      } catch {
+        // Ignore
+      }
     }
 
     if (isPreviewMode) return;
@@ -853,6 +904,25 @@ const MiniAppRunner: React.FC = () => {
     return found.short_name?.trim() || found.name;
   }, [profiles, selectedProfileId]);
 
+  const appSidebarTheme = useSidebarTheme();
+  const appAppearance = appDef?.appearance || null;
+  const hasCustomAppTheme =
+    Boolean(appAppearance?.color_theme) &&
+    appAppearance?.color_theme?.mode !== 'default' &&
+    Boolean(appAppearance?.color_theme?.palette);
+  const appThemeStyle = useMemo(
+    () => buildExperienceThemeStyle(appAppearance, null, appSidebarTheme),
+    [appAppearance, appSidebarTheme]
+  );
+  const appWallpaperLayer = useMemo(
+    () => buildExperienceWallpaperLayer(appAppearance),
+    [appAppearance]
+  );
+  const appAmbientGradient = useMemo(
+    () => buildExperienceAmbientGradient(appAppearance, null),
+    [appAppearance]
+  );
+
   if (!appDef && !catalogLoaded) {
     return (
       <SurfaceCard level="elevated" radius="2xl" padding="lg" className="text-center space-y-3">
@@ -897,9 +967,56 @@ const MiniAppRunner: React.FC = () => {
   const needsProfileWall = appDef.requiresProfile && profilesLoaded && profiles.length === 0;
 
   return (
-    <div className="max-w-4xl mx-auto space-y-7 pb-12">
+    <div
+      data-experience-themed={hasCustomAppTheme ? 'custom' : 'default'}
+      style={{
+        ...appThemeStyle,
+        backgroundColor: hasCustomAppTheme ? 'var(--cc-exp-surface, #FAF7F2)' : undefined,
+        backgroundImage:
+          !appWallpaperLayer && appAmbientGradient && hasCustomAppTheme
+            ? appAmbientGradient
+            : undefined,
+      }}
+      className={`relative isolate max-w-4xl mx-auto space-y-7 pb-12 rounded-3xl ${
+        hasCustomAppTheme || appWallpaperLayer ? 'p-4 sm:p-6' : ''
+      }`}
+    >
+      {appWallpaperLayer && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none select-none absolute inset-0 -z-10 overflow-hidden rounded-3xl"
+        >
+          <img
+            src={appWallpaperLayer.url}
+            alt=""
+            aria-hidden="true"
+            loading="lazy"
+            decoding="async"
+            className="h-full w-full object-cover"
+            style={{
+              opacity: appWallpaperLayer.opacity,
+              filter:
+                appWallpaperLayer.blur > 0
+                  ? `blur(${appWallpaperLayer.blur}px)`
+                  : undefined,
+            }}
+          />
+          <div
+            className="absolute inset-0"
+            style={{
+              backgroundColor: `rgba(250, 247, 242, ${appWallpaperLayer.dim * 0.65})`,
+            }}
+          />
+        </div>
+      )}
+
       {/* Calm Top Navigation & Context Bar */}
-      <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[#3D3830]/10 pb-5">
+      <header
+        className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[rgba(61,56,48,0.10)] pb-5"
+        style={{
+          borderBottomColor: hasCustomAppTheme ? 'var(--cc-exp-accent)' : undefined,
+        }}
+      >
         <div className="flex items-start gap-3.5 min-w-0">
           <Link
             to="/app/apps"

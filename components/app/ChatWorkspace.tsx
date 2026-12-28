@@ -12,6 +12,7 @@ import {
   Lightbulb,
   ListOrdered,
   Loader2,
+  Lock,
   Menu,
   MessageSquarePlus,
   PanelLeftOpen,
@@ -27,6 +28,13 @@ import { useAuth, type AstrologyMode } from './AuthContext';
 import { useOptionalActiveProfile } from './ActiveProfileContext';
 import { useAppShell } from './AppLayout';
 import { useOptionalWorkspaceActivity } from './WorkspaceActivityContext';
+import { useOptionalWorkspaceDirectory } from './WorkspaceDirectoryContext';
+import { useSidebarTheme } from '../../lib/sidebarTheme';
+import {
+  buildExperienceAmbientGradient,
+  buildExperienceThemeStyle,
+  buildExperienceWallpaperLayer,
+} from '../../lib/experienceTheme';
 import {
   normalizeStorageScope,
   readScopedJson,
@@ -179,8 +187,8 @@ function savePersistedDraft(
   writeScopedJson(CHAT_DRAFTS_STORAGE_KEY, scope, current);
 }
 
-function removePersistedDraft(key: string): void {
-  savePersistedDraft(key, '');
+function removePersistedDraft(key: string, scope: string = activeChatStorageScope): void {
+  savePersistedDraft(key, '', scope);
 }
 
 interface LocalConvPillarMeta {
@@ -193,6 +201,7 @@ interface LocalConvPillarMeta {
 
 interface TabStateSnapshot {
   draftText: string;
+  attachments?: ChatAttachmentInput[];
   pendingProfileId: string | null;
   pendingMemory: boolean;
   expertSlug: string;
@@ -460,7 +469,10 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
     isPreviewMode
   );
   activeChatStorageScope = workspaceStorageScope;
+  const isWorkspaceVisibleRef = useRef<boolean>(isWorkspaceVisible);
+  isWorkspaceVisibleRef.current = isWorkspaceVisible;
   const workspaceActivity = useOptionalWorkspaceActivity();
+  const workspaceDir = useOptionalWorkspaceDirectory();
   const {
     openMobileNav,
     closeMobileNav,
@@ -1066,6 +1078,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
           ring: '#8B7355',
           ink: '#3D3830',
         },
+        ...(persona.appearance ? { appearance: persona.appearance } : {}),
         skill_level: persona.skill_level || 'none_emotional',
         chat_style: persona.chat_style || 'chat_bubbles',
         tts_voice_profile: persona.tts_voice_profile || { rate: 0.98, pitch: 1.0 },
@@ -1732,6 +1745,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
     (tabIdToSave: string) => {
       tabCacheRef.current[tabIdToSave] = {
         draftText,
+        attachments,
         pendingProfileId,
         pendingMemory,
         expertSlug,
@@ -1745,6 +1759,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
     },
     [
       draftText,
+      attachments,
       pendingProfileId,
       pendingMemory,
       expertSlug,
@@ -1797,12 +1812,13 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
       setPendingTechnicalDirective(null);
       setPendingProfileConfirm(null);
       setInlineChartCreation(null);
-      setAttachments([]);
-
       const cached = tabCacheRef.current[nextTab.tabId];
+      setAttachments(cached?.attachments || []);
       const persistedDraft =
         !isPreviewMode && !embeddedPreview
-          ? loadPersistedDrafts()[getDraftStorageKey(nextTab.tabId, nextTab.conversationId)] || ''
+          ? loadPersistedDrafts(workspaceStorageScope)[
+              getDraftStorageKey(nextTab.tabId, nextTab.conversationId)
+            ] || ''
           : '';
       setDraftText(cached?.draftText ?? persistedDraft);
       setExtraProfileIds(nextTab.pillar === 'council' ? cached?.extraProfileIds || [] : []);
@@ -1847,7 +1863,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
         setHasMoreMessages(false);
       }
     },
-    [activeTabId, snapshotActiveTabState, loadConversationMessages]
+    [activeTabId, snapshotActiveTabState, loadConversationMessages, workspaceStorageScope, isPreviewMode, embeddedPreview]
   );
 
   // Sync direct URL navigation (/app/chat/:conversationId) into the matching pillar tab
@@ -2581,7 +2597,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
       })
     );
 
-    if (!embeddedPreview && targetPillar === 'council') {
+    if (!embeddedPreview && isWorkspaceVisibleRef.current && targetPillar === 'council') {
       navigate(`/app/chat/${created.id}`, { replace: true });
     }
     return created;
@@ -3159,7 +3175,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
       activateTab(updatedTab, { skipSnapshot: true, forceReload: true });
     }
 
-    if (!embeddedPreview && pillar === 'council') {
+    if (!embeddedPreview && isWorkspaceVisibleRef.current && pillar === 'council') {
       navigate(`/app/chat/${convId}`, { replace: true });
     }
   };
@@ -3205,7 +3221,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
       if (destTabId !== activeTabId) {
         setActiveTabId(destTabId);
       }
-      if (!embeddedPreview && routeConversationId) {
+      if (!embeddedPreview && isWorkspaceVisibleRef.current && routeConversationId) {
         navigate(`/app/chat/${encodeURIComponent(startedConv.id)}`, { replace: true });
       }
       setComposerFocusTrigger((n) => n + 1);
@@ -3395,6 +3411,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
         system_prompt: '',
         avatar_url: card.avatar_url,
         monogram_palette: card.monogram_palette,
+        ...(card.appearance ? { appearance: card.appearance } : {}),
         chat_style: card.chat_style,
         skill_level: card.skill_level,
         tts_voice_profile: card.tts_voice_profile,
@@ -3533,6 +3550,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
       system_prompt: '',
       avatar_url: card.avatar_url,
       monogram_palette: card.monogram_palette,
+      ...(card.appearance ? { appearance: card.appearance } : {}),
       chat_style: card.chat_style,
       skill_level: card.skill_level,
       tts_voice_profile: card.tts_voice_profile,
@@ -4173,7 +4191,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
       setHasMoreMessages(false);
     }
 
-    if (!embeddedPreview && routeConversationId === convId) {
+    if (!embeddedPreview && isWorkspaceVisibleRef.current && routeConversationId === convId) {
       navigate('/app/chat', { replace: true });
     }
   };
@@ -4358,7 +4376,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
       )
     );
     delete tabCacheRef.current[activeTabId];
-    if (!embeddedPreview) {
+    if (!embeddedPreview && isWorkspaceVisibleRef.current) {
       navigate('/app/chat', { replace: true });
     }
   };
@@ -4509,7 +4527,10 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
     setGeneralReadyMode(false);
     if (!overrideText) {
       setDraftText('');
-      removePersistedDraft(getDraftStorageKey(sendTabId, priorTabSnapshot?.conversationId));
+      removePersistedDraft(
+        getDraftStorageKey(sendTabId, priorTabSnapshot?.conversationId),
+        workspaceStorageScope
+      );
       setAttachments([]);
     }
     setPendingTechnicalDirective(null);
@@ -4613,7 +4634,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
           );
         }
         delete tabCacheRef.current[sendTabId];
-        if (!embeddedPreview && sendPillar === 'council') {
+        if (!embeddedPreview && isWorkspaceVisibleRef.current && sendPillar === 'council') {
           navigate('/app/chat', { replace: true });
         }
         if (authTokenForCleanup) {
@@ -4657,8 +4678,11 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
           return;
         }
         if (!overrideText) {
-          removePersistedDraft(getDraftStorageKey(sendTabId, null));
-          removePersistedDraft(getDraftStorageKey(sendTabId, created.id));
+          removePersistedDraft(getDraftStorageKey(sendTabId, null), workspaceStorageScope);
+          removePersistedDraft(
+            getDraftStorageKey(sendTabId, created.id),
+            workspaceStorageScope
+          );
         }
         createdConvForTurn = created;
         activeTargetConv = created;
@@ -6202,6 +6226,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                 system_prompt: '',
                 avatar_url: card.avatar_url,
                 monogram_palette: card.monogram_palette,
+                ...(card.appearance ? { appearance: card.appearance } : {}),
                 chat_style: card.chat_style,
                 skill_level: card.skill_level,
                 tts_voice_profile: card.tts_voice_profile,
@@ -6804,10 +6829,175 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
       });
   }, [conversations, activeConversation, effectiveProfileId]);
 
+  const chatBridgeActionsRef = useRef<{
+    onSelectConversation: (conversationId: string) => void;
+    onToggleActiveTab: (conversation: ConversationRecord) => void;
+    onCreateConversation: (
+      profileId: string | null,
+      modeType?: 'reading' | 'learn_astrology',
+      expertSlugOverride?: string
+    ) => void;
+    onStartNewCompanion: () => void;
+    onOpenClarity: () => void;
+    onToggleBookmark: (conversation: ConversationRecord) => void;
+    onRenameConversation: (conversationId: string, nextTitle: string) => void;
+    onSaveConversationToNotes: (conversation: ConversationRecord) => void;
+    onDeleteConversation: (conversationId: string) => void;
+    onLoadFavorites: (profileId?: string) => void;
+    onOpenAddChartModal: () => void;
+    onStartCompanionBySlug: (slug: string) => void;
+  }>({
+    onSelectConversation: () => {},
+    onToggleActiveTab: () => {},
+    onCreateConversation: () => {},
+    onStartNewCompanion: () => {},
+    onOpenClarity: () => {},
+    onToggleBookmark: () => {},
+    onRenameConversation: () => {},
+    onSaveConversationToNotes: () => {},
+    onDeleteConversation: () => {},
+    onLoadFavorites: () => {},
+    onOpenAddChartModal: () => {},
+    onStartCompanionBySlug: () => {},
+  });
+
+  chatBridgeActionsRef.current = {
+    onSelectConversation: handleSelectSidebarConversation,
+    onToggleActiveTab: handleToggleActiveTabFromSidebar,
+    onCreateConversation: (pid, modeType, expertSlugOverride) => {
+      if (expertSlugOverride) {
+        setExpertSlug(normalizeCouncilSlug(expertSlugOverride));
+      }
+      const emptyCouncil = tabs.find((t) => t.pillar === 'council' && !t.conversationId);
+      const anyCouncil = emptyCouncil || tabs.find((t) => t.pillar === 'council');
+      if (anyCouncil && activeTabId !== anyCouncil.tabId) {
+        activateTab(anyCouncil);
+      } else if (!anyCouncil) {
+        handleQuickAddTab();
+      }
+      void handleCreateConversation(pid, modeType, 'council');
+    },
+    onStartNewCompanion: () => handleOpenNewCompanionSetup(null),
+    onOpenClarity: handleOpenClarityTab,
+    onToggleBookmark: handleToggleBookmark,
+    onRenameConversation: handleRenameConversation,
+    onSaveConversationToNotes: (conv) => void handleSaveConversationToNotes(conv),
+    onDeleteConversation: handleDeleteConversation,
+    onLoadFavorites: loadFavorites,
+    onOpenAddChartModal: () => handleOpenAddChartModal(),
+    onStartCompanionBySlug: (slug) => void handleSwitchToReferredCompanion(slug, { mode: 'fresh' }),
+  };
+
+  useEffect(() => {
+    if (!workspaceDir) return;
+    workspaceDir.registerChatBridge({
+      profiles,
+      conversations,
+      catalog,
+      companionCatalog,
+      activeConversationId: activeConversation?.id || null,
+      activeTabConversationIds,
+      maxActiveTabs: MAX_ACTIVE_TABS,
+      favorites,
+      searchQuery,
+      sortBy,
+      savedConversationIds,
+      onSearchChange: setSearchQuery,
+      onSortChange: setSortBy,
+      onSelectConversation: (id) => chatBridgeActionsRef.current.onSelectConversation(id),
+      onToggleActiveTab: (conv) => chatBridgeActionsRef.current.onToggleActiveTab(conv),
+      onCreateConversation: (pid, modeType) => chatBridgeActionsRef.current.onCreateConversation(pid, modeType),
+      onStartNewCompanion: () => chatBridgeActionsRef.current.onStartNewCompanion(),
+      onOpenClarity: () => chatBridgeActionsRef.current.onOpenClarity(),
+      onToggleBookmark: (conv) => chatBridgeActionsRef.current.onToggleBookmark(conv),
+      onRenameConversation: (id, nextTitle) => chatBridgeActionsRef.current.onRenameConversation(id, nextTitle),
+      onSaveConversationToNotes: (conv) => chatBridgeActionsRef.current.onSaveConversationToNotes(conv),
+      onDeleteConversation: (id) => chatBridgeActionsRef.current.onDeleteConversation(id),
+      onLoadFavorites: (pid) => chatBridgeActionsRef.current.onLoadFavorites(pid),
+      onOpenAddChartModal: () => chatBridgeActionsRef.current.onOpenAddChartModal(),
+    });
+  }, [
+    workspaceDir?.registerChatBridge,
+    profiles,
+    conversations,
+    catalog,
+    companionCatalog,
+    activeConversation?.id,
+    activeTabConversationIds,
+    favorites,
+    searchQuery,
+    sortBy,
+    savedConversationIds,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      workspaceDir?.registerChatBridge(null);
+    };
+  }, [workspaceDir?.registerChatBridge]);
+
+  useEffect(() => {
+    if (!isWorkspaceVisible || !workspaceDir?.pendingChatLaunch) return;
+    const launch = workspaceDir.pendingChatLaunch;
+    workspaceDir.clearPendingChatLaunch();
+    if (launch.kind === 'companion' && launch.companionSlug) {
+      chatBridgeActionsRef.current.onStartCompanionBySlug(launch.companionSlug);
+    } else if (launch.kind === 'expert' && launch.expertSlug) {
+      chatBridgeActionsRef.current.onCreateConversation(
+        launch.profileId ?? null,
+        'reading',
+        launch.expertSlug
+      );
+    } else {
+      chatBridgeActionsRef.current.onCreateConversation(launch.profileId ?? null, 'reading');
+    }
+  }, [isWorkspaceVisible, workspaceDir?.pendingChatLaunch]);
+
+  const hostedInWorkspaceSidebar = Boolean(workspaceDir?.isWorkspaceSidebarMounted);
+  const activeSidebarTheme = useSidebarTheme();
+  const activeExperienceAppearance =
+    activePillar === 'companion'
+      ? activeCompanionCard?.appearance ?? activeCompanionPersona?.appearance ?? null
+      : null;
+  const activeExperiencePalette =
+    activePillar === 'companion'
+      ? activeCompanionCard?.monogram_palette ?? activeCompanionPersona?.monogram_palette ?? null
+      : null;
+  const hasCustomExperienceTheme =
+    Boolean(activeExperienceAppearance?.color_theme) &&
+    activeExperienceAppearance?.color_theme?.mode !== 'default' &&
+    Boolean(activeExperienceAppearance?.color_theme?.palette);
+  const experienceThemeStyle = useMemo(
+    () =>
+      activePillar === 'companion'
+        ? buildExperienceThemeStyle(
+            activeExperienceAppearance,
+            activeExperiencePalette,
+            activeSidebarTheme
+          )
+        : undefined,
+    [activePillar, activeExperienceAppearance, activeExperiencePalette, activeSidebarTheme]
+  );
+  const experienceWallpaperLayer = useMemo(
+    () =>
+      activePillar === 'companion'
+        ? buildExperienceWallpaperLayer(activeExperienceAppearance)
+        : null,
+    [activePillar, activeExperienceAppearance]
+  );
+  const experienceAmbientGradient = useMemo(
+    () =>
+      activePillar === 'companion'
+        ? buildExperienceAmbientGradient(activeExperienceAppearance, activeExperiencePalette)
+        : null,
+    [activePillar, activeExperienceAppearance, activeExperiencePalette]
+  );
+
   return (
     <div className="flex-1 min-h-0 flex w-full max-w-full overflow-hidden bg-[#FAF7F2]">
-      {/* Profile-Grouped & Companion Collapsible/Lockable Sidebar */}
+      {/* Profile-Grouped & Companion Collapsible/Lockable Sidebar (hidden on desktop when hosted inside unified WorkspaceSidebar) */}
       <ChatSidebar
+        hideDesktopRail={hostedInWorkspaceSidebar}
         profiles={profiles}
         conversations={conversations}
         catalog={catalog}
@@ -6850,11 +7040,58 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
         onLoadFavorites={loadFavorites}
       />
 
-      {/* Main Consultation Studio Pane */}
-      <div className="relative flex-1 flex flex-col min-w-0 h-full">
+      {/* Main Consultation Studio Pane (scoped CSS custom properties isolate each experience cleanly) */}
+      <div
+        data-experience-themed={hasCustomExperienceTheme ? 'custom' : 'default'}
+        style={{
+          ...experienceThemeStyle,
+          backgroundColor: 'var(--cc-exp-surface, #FAF7F2)',
+          backgroundImage:
+            !experienceWallpaperLayer && experienceAmbientGradient
+              ? experienceAmbientGradient
+              : undefined,
+        }}
+        className="relative isolate flex-1 flex flex-col min-w-0 h-full overflow-hidden"
+      >
+        {/* Lightweight static wallpaper + dim scrim (zero GPU jank, pointer-events-none) */}
+        {experienceWallpaperLayer && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none select-none absolute inset-0 -z-10 overflow-hidden"
+          >
+            <img
+              src={experienceWallpaperLayer.url}
+              alt=""
+              aria-hidden="true"
+              loading="lazy"
+              decoding="async"
+              className="h-full w-full object-cover"
+              style={{
+                opacity: experienceWallpaperLayer.opacity,
+                filter:
+                  experienceWallpaperLayer.blur > 0
+                    ? `blur(${experienceWallpaperLayer.blur}px)`
+                    : undefined,
+              }}
+            />
+            <div
+              className="absolute inset-0"
+              style={{
+                backgroundColor: `rgba(250, 247, 242, ${experienceWallpaperLayer.dim * 0.65})`,
+              }}
+            />
+          </div>
+        )}
+
         {/* Slim Single-Line Pillar-Aware Header Strip + Flush Pull-Down Settings Drawer */}
         <div className="relative z-40 shrink-0">
-        <div className="relative z-40 flex items-center justify-between gap-1.5 sm:gap-3 border-b border-[#3D3830]/10 bg-[#FAF7F2] px-2.5 sm:px-4 md:px-6 py-2">
+        <div
+          className="relative z-40 flex items-center justify-between gap-1.5 sm:gap-3 border-b border-[rgba(61,56,48,0.10)] px-2.5 sm:px-4 md:px-6 py-2"
+          style={{
+            backgroundColor: 'var(--cc-exp-header-bg, #FAF7F2)',
+            borderBottomColor: hasCustomExperienceTheme ? 'var(--cc-exp-accent)' : undefined,
+          }}
+        >
           <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 flex-1">
             <button
               type="button"
@@ -6865,7 +7102,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
               <Menu className="h-4 w-4" />
             </button>
 
-            {isSidebarCollapsed && (
+            {isSidebarCollapsed && !hostedInWorkspaceSidebar && (
               <button
                 type="button"
                 onClick={() => setIsSidebarCollapsed(false)}
@@ -7142,7 +7379,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
               </div>
             ) : (
               /* Council: Single-Line Profile (Chat Title) + Same-Profile Last-Chatted Switcher */
-              <div ref={headerThreadMenuRef} className="relative min-w-0 flex-1 max-w-2xl">
+              <div ref={headerThreadMenuRef} className="relative flex items-center min-w-0 flex-1 max-w-2xl">
                 <button
                   type="button"
                   onClick={() => setShowHeaderThreadMenu((v) => !v)}
@@ -7186,6 +7423,18 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                     }`}
                   />
                 </button>
+                {activeConversation?.profile_id && activeProfile && (
+                  <span
+                    title={`This conversation is locked to ${headerProfileName}`}
+                    className="ml-1.5 inline-flex items-center gap-1 rounded-full border border-[#8B7355]/30 bg-[#F3ECE0] px-2 py-0.5 text-[10px] font-semibold text-[#5C4A2C] shrink-0 max-w-[140px] sm:max-w-[200px]"
+                  >
+                    <Lock className="h-2.5 w-2.5 shrink-0 text-[#8B7355]" aria-hidden="true" />
+                    <span className="truncate">
+                      <span className="hidden sm:inline">Locked to </span>
+                      {headerProfileName}
+                    </span>
+                  </span>
+                )}
 
                 {showHeaderThreadMenu && (
                   <div className="animate-cc-dropdown-down absolute left-0 top-full mt-1.5 z-40 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-[#3D3830]/15 bg-[#FDFBF7] shadow-xl overflow-hidden">

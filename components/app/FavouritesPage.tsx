@@ -209,10 +209,10 @@ const FavouritesPage: React.FC = () => {
           profiles: json.profiles || [],
         });
       } else {
-        setErrorMsg('Could not load your favourites.');
+        setErrorMsg('Could not load your saved items.');
       }
     } catch {
-      setErrorMsg('Network error loading favourites.');
+      setErrorMsg('Network error loading saved items.');
     } finally {
       setIsLoading(false);
     }
@@ -345,11 +345,11 @@ const FavouritesPage: React.FC = () => {
 
       if (!res.ok) {
         setData(prevSnapshot);
-        setErrorMsg('Could not update favourite right now.');
+        setErrorMsg('Could not update saved item right now.');
       }
     } catch {
       setData(prevSnapshot);
-      setErrorMsg('Network error updating favourite.');
+      setErrorMsg('Network error updating saved item.');
     } finally {
       setPendingUnstarKey(null);
     }
@@ -365,10 +365,13 @@ const FavouritesPage: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
             <h1 className="font-cc-display text-3xl sm:text-4xl font-bold text-[#3D3830] tracking-[-0.025em]">
-              Favourites
+              Saved
             </h1>
             <p className="mt-1 text-sm text-[#5C5449]">
-              Quick access to your starred Apps, Analyses, Chats, {COMPANION_LABEL_PLURAL}, Insights, and Profiles.
+              Your bookmarked Chats, {COMPANION_LABEL_PLURAL}, starred Insights, saved Analyses, Apps, and Profiles.
+            </p>
+            <p className="mt-1 text-xs text-[#6E665B]">
+              Looking for pinned Chat experts or Apps? Open the <span className="font-semibold text-[#3D3830]">Favourites</span> tab inside the Chat &amp; Apps sidebar.
             </p>
           </div>
           <div className="relative w-full sm:w-72">
@@ -377,7 +380,7 @@ const FavouritesPage: React.FC = () => {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search favourites..."
+              placeholder="Search saved items..."
               className="w-full rounded-xl border border-[#3D3830]/12 bg-[#FFFFFF] shadow-[var(--cc-shadow-xs)] pl-9 pr-3 py-2 text-xs text-[#3D3830] placeholder:text-[#6E665B] focus:outline-none focus:border-[#8B7355] focus:shadow-[var(--cc-focus-ring)] transition-all"
             />
           </div>
@@ -421,7 +424,7 @@ const FavouritesPage: React.FC = () => {
         </SurfaceCard>
 
         {isLoading ? (
-          <div aria-label="Loading favourites" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          <div aria-label="Loading saved items" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
             {[0, 1, 2].map((idx) => (
               <SurfaceCard key={idx} level="elevated" radius="xl" padding="md" className="space-y-3 animate-pulse">
                 <div className="h-3 w-16 rounded-md bg-[#EFEAE0]" />
@@ -438,11 +441,11 @@ const FavouritesPage: React.FC = () => {
             </div>
             <div className="space-y-1">
               <h2 className="font-cc-display text-xl font-bold text-[#3D3830]">
-                {totalCount === 0 ? 'No favourites yet' : 'No matching favourites'}
+                {totalCount === 0 ? 'Nothing saved yet' : 'No matching saved items'}
               </h2>
               <p className="text-xs text-[#6E665B] max-w-sm mx-auto leading-relaxed">
                 {totalCount === 0
-                  ? 'Tap the star icon on any App, Analysis, Chat thread, Message insight, or Profile to pin it here for instant access.'
+                  ? 'Bookmark a conversation or tap the star icon on any Message insight, Analysis, App, or Profile to save it here for later.'
                   : 'Try another category tab or clear your search filter.'}
               </p>
             </div>

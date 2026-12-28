@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
+  AlertCircle,
   AlertTriangle,
   ArrowDown,
   ArrowUp,
@@ -13,6 +14,7 @@ import {
   FolderTree,
   GripVertical,
   LayoutGrid,
+  Palette,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -46,6 +48,19 @@ import {
   type AppReasoningEffort,
   type AppTradition,
 } from '../../lib/appIntelligenceTypes';
+import {
+  buildExperienceAmbientGradient,
+  buildExperienceThemeStyle,
+  buildExperienceWallpaperLayer,
+  DEFAULT_WALLPAPER_BLUR,
+  DEFAULT_WALLPAPER_DIM,
+  DEFAULT_WALLPAPER_OPACITY,
+  extractPaletteFromImageUrlClientSide,
+  normalizeExperienceAppearance,
+  normalizeHexColor,
+  validateSafeWallpaperUrl,
+  type ExperienceAppearanceConfig,
+} from '../../lib/experienceTheme';
 import AppsImportExportModal from './AppsImportExportModal';
 import type { ModelChoiceOption } from './PromptLibraryManager';
 
@@ -54,6 +69,7 @@ interface MiniAppOverrideConfig {
   featured_on_home?: boolean;
   model_id?: string | null;
   icon_url?: string | null;
+  appearance?: ExperienceAppearanceConfig | null;
   intelligence?: Partial<AppIntelligenceConfig>;
 }
 
@@ -149,6 +165,7 @@ export interface AdminMiniAppRecord {
   template: MiniAppTemplate;
   iconKey: string;
   iconUrl?: string | null;
+  appearance?: ExperienceAppearanceConfig | null;
   popular: boolean;
   featuredOnHome: boolean;
   requiresProfile: boolean;
@@ -191,6 +208,7 @@ interface AppEditorDraft {
   template: MiniAppTemplate;
   iconKey: string;
   iconUrl: string;
+  appearance: ExperienceAppearanceConfig | null;
   popular: boolean;
   featuredOnHome: boolean;
   requiresProfile: boolean;
@@ -303,6 +321,7 @@ function toEditorDraft(app: AdminMiniAppRecord): AppEditorDraft {
     template: app.template,
     iconKey: app.iconKey || 'sparkles',
     iconUrl: app.iconUrl || '',
+    appearance: normalizeExperienceAppearance(app.appearance),
     popular: app.popular,
     featuredOnHome: app.featuredOnHome,
     requiresProfile: app.requiresProfile,
@@ -331,6 +350,7 @@ function buildBlankDraft(defaultCategory: string): AppEditorDraft {
     template: 'auto_brief',
     iconKey: 'sparkles',
     iconUrl: '',
+    appearance: null,
     popular: false,
     featuredOnHome: false,
     requiresProfile: true,
@@ -401,6 +421,11 @@ const AdminAppsAnalytics: React.FC<AdminAppsAnalyticsProps> = ({
   const [deletingApp, setDeletingApp] = useState(false);
   const [uploadingAppIcon, setUploadingAppIcon] = useState(false);
   const [appIconUploadError, setAppIconUploadError] = useState<string | null>(null);
+  const [extractingAppPalette, setExtractingAppPalette] = useState(false);
+  const [appPaletteNotice, setAppPaletteNotice] = useState<{
+    tone: 'ok' | 'warn' | 'err';
+    message: string;
+  } | null>(null);
 
   // Categories Manager State
   const [newCatLabel, setNewCatLabel] = useState('');
@@ -483,6 +508,7 @@ const AdminAppsAnalytics: React.FC<AdminAppsAnalyticsProps> = ({
     if (selectedApp) {
       setEditorDraft(toEditorDraft(selectedApp));
       setConfirmDeleteApp(false);
+      setAppPaletteNotice(null);
     }
   }, [selectedApp, isCreatingNew]);
 
@@ -578,6 +604,7 @@ const AdminAppsAnalytics: React.FC<AdminAppsAnalyticsProps> = ({
     setConfirmDeleteApp(false);
     setEditorTab('general');
     setEditorDraft(buildBlankDraft(defaultCat));
+    setAppPaletteNotice(null);
     setError(null);
     setFeedback(null);
   };
@@ -589,11 +616,66 @@ const AdminAppsAnalytics: React.FC<AdminAppsAnalyticsProps> = ({
     setError(null);
   };
 
+  const updateAppAppearance = (
+    updater: (prev: ExperienceAppearanceConfig | null) => ExperienceAppearanceConfig | null
+  ) => {
+    setEditorDraft((prev) => {
+      if (!prev) return prev;
+      return { ...prev, appearance: updater(prev.appearance) };
+    });
+  };
+
+  const handleExtractAppPalette = async () => {
+    const rawUrl = editorDraft?.appearance?.wallpaper?.url || '';
+    if (!rawUrl.trim()) {
+      setAppPaletteNotice({
+        tone: 'warn',
+        message: 'Enter a valid https:// or /assets/... wallpaper URL first.',
+      });
+      return;
+    }
+    setExtractingAppPalette(true);
+    setAppPaletteNotice(null);
+    try {
+      const result = await extractPaletteFromImageUrlClientSide(rawUrl);
+      if (!result.ok) {
+        setAppPaletteNotice({
+          tone: result.reason === 'cors_blocked' ? 'warn' : 'err',
+          message: result.message,
+        });
+        return;
+      }
+      updateAppAppearance((prev) => ({
+        ...(prev || {}),
+        color_theme: {
+          mode: 'auto',
+          palette: result.palette,
+        },
+      }));
+      setAppPaletteNotice({
+        tone: 'ok',
+        message: `Extracted a calm WCAG-clamped palette (${result.sampledPixels} sampled pixels). Save this app to publish.`,
+      });
+    } finally {
+      setExtractingAppPalette(false);
+    }
+  };
+
   const handleSaveApp = async (flushCache = false) => {
     if (!editorDraft) return;
     if (!editorDraft.title.trim()) {
       setError('App name / title is required.');
       return;
+    }
+    const rawWallpaperUrl = editorDraft.appearance?.wallpaper?.url || '';
+    if (rawWallpaperUrl.trim()) {
+      const wallpaperCheck = validateSafeWallpaperUrl(rawWallpaperUrl);
+      if (!wallpaperCheck.valid) {
+        setError(
+          wallpaperCheck.error || 'Wallpaper URL must be a valid https:// URL or relative /... path.'
+        );
+        return;
+      }
     }
 
     setSavingApp(true);
@@ -620,6 +702,7 @@ const AdminAppsAnalytics: React.FC<AdminAppsAnalyticsProps> = ({
         template: editorDraft.template,
         iconKey: editorDraft.iconKey,
         iconUrl: editorDraft.iconUrl.trim() || null,
+        appearance: normalizeExperienceAppearance(editorDraft.appearance),
         popular: editorDraft.popular,
         featuredOnHome: editorDraft.featuredOnHome,
         requiresProfile: editorDraft.requiresProfile,
@@ -2154,6 +2237,458 @@ const AdminAppsAnalytics: React.FC<AdminAppsAnalyticsProps> = ({
                           })}
                         </div>
                       </div>
+
+                      {/* Independent Wallpaper & Colour Theme Identity (Admin-only palette extraction) */}
+                      {(() => {
+                        const appearance = editorDraft.appearance;
+                        const wallpaperUrl = appearance?.wallpaper?.url || '';
+                        const wallpaperValidation = validateSafeWallpaperUrl(wallpaperUrl);
+                        const wallpaperOpacity =
+                          typeof appearance?.wallpaper?.opacity === 'number'
+                            ? appearance.wallpaper.opacity
+                            : DEFAULT_WALLPAPER_OPACITY;
+                        const wallpaperDim =
+                          typeof appearance?.wallpaper?.dim === 'number'
+                            ? appearance.wallpaper.dim
+                            : DEFAULT_WALLPAPER_DIM;
+                        const wallpaperBlur =
+                          typeof appearance?.wallpaper?.blur === 'number'
+                            ? appearance.wallpaper.blur
+                            : DEFAULT_WALLPAPER_BLUR;
+                        const colorThemeMode = appearance?.color_theme?.mode || 'default';
+                        const themePalette = appearance?.color_theme?.palette || {};
+                        const previewThemeStyle = buildExperienceThemeStyle(appearance, null, 'dark_obsidian');
+                        const previewWallpaperLayer = buildExperienceWallpaperLayer(appearance);
+                        const previewAmbientGradient = buildExperienceAmbientGradient(appearance, null);
+
+                        return (
+                          <div className="rounded-2xl border border-[rgba(61,56,48,0.12)] bg-[#FAF7F2] p-4 sm:p-5 space-y-4">
+                            <div className="flex flex-wrap items-start justify-between gap-3">
+                              <div className="flex items-start gap-2.5 min-w-0">
+                                <Palette className="h-4 w-4 text-[#8B7355] mt-0.5 shrink-0" />
+                                <div className="space-y-0.5 min-w-0">
+                                  <h4 className="text-xs font-semibold text-[#3D3830]">
+                                    Wallpaper &amp; Colour Theme Identity
+                                  </h4>
+                                  <p className="text-[11px] text-[#6E665B] leading-relaxed">
+                                    Optional visual mood for this Mini-App’s header &amp; reading canvas. Wallpaper and colour mode are independent — never alters chart or semantic status colors.
+                                  </p>
+                                </div>
+                              </div>
+                              {appearance && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setAppPaletteNotice(null);
+                                    updateAppAppearance(() => null);
+                                  }}
+                                  className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(61,56,48,0.16)] bg-[#FFFFFF] px-3 py-1.5 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#EFEAE0] transition-colors cursor-pointer shrink-0"
+                                >
+                                  <RotateCcw className="h-3 w-3" />
+                                  <span>Reset to Default</span>
+                                </button>
+                              )}
+                            </div>
+
+                            {/* 1. Independent Wallpaper URL & Layer Controls */}
+                            <div className="rounded-xl border border-[rgba(61,56,48,0.10)] bg-[#FFFFFF] p-3.5 space-y-3">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8B7355]">
+                                  Background Wallpaper (Optional)
+                                </span>
+                                {wallpaperUrl && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setAppPaletteNotice(null);
+                                      updateAppAppearance((prev) => ({
+                                        ...(prev || {}),
+                                        wallpaper: {
+                                          url: null,
+                                          opacity: wallpaperOpacity,
+                                          dim: wallpaperDim,
+                                          blur: wallpaperBlur,
+                                        },
+                                      }));
+                                    }}
+                                    className="text-[11px] font-medium text-[#7A3E36] hover:underline cursor-pointer"
+                                  >
+                                    Clear wallpaper
+                                  </button>
+                                )}
+                              </div>
+
+                              <div className="flex flex-col sm:flex-row gap-2">
+                                <input
+                                  type="text"
+                                  value={wallpaperUrl}
+                                  onChange={(e) => {
+                                    const nextUrl = e.target.value;
+                                    setAppPaletteNotice(null);
+                                    updateAppAppearance((prev) => ({
+                                      ...(prev || {}),
+                                      wallpaper: {
+                                        url: nextUrl.trim() ? nextUrl : null,
+                                        opacity: wallpaperOpacity,
+                                        dim: wallpaperDim,
+                                        blur: wallpaperBlur,
+                                      },
+                                    }));
+                                  }}
+                                  placeholder="https://... or /assets/wallpapers/soft-linen.jpg"
+                                  aria-label="Mini-App wallpaper image URL"
+                                  className={`flex-1 rounded-xl border bg-[#FAF7F2] px-3 py-2 font-mono text-xs text-[#3D3830] focus:outline-none ${
+                                    wallpaperUrl && !wallpaperValidation.valid
+                                      ? 'border-[#A94438]'
+                                      : 'border-[rgba(61,56,48,0.15)] focus:border-[#8B7355]'
+                                  }`}
+                                />
+                                <button
+                                  type="button"
+                                  disabled={
+                                    extractingAppPalette ||
+                                    !wallpaperUrl.trim() ||
+                                    !wallpaperValidation.valid
+                                  }
+                                  onClick={() => void handleExtractAppPalette()}
+                                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[rgba(184,150,90,0.45)] bg-[#F7F1E5] px-3.5 py-2 text-xs font-semibold text-[#3D3830] hover:bg-[#EFE4CF] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                                >
+                                  <Sparkles className="h-3.5 w-3.5 text-[#8B7355]" />
+                                  <span>
+                                    {extractingAppPalette
+                                      ? 'Extracting…'
+                                      : 'Extract palette from wallpaper'}
+                                  </span>
+                                </button>
+                              </div>
+
+                              {wallpaperUrl && !wallpaperValidation.valid && (
+                                <p className="text-[11px] text-[#7A3E36] flex items-center gap-1.5">
+                                  <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                                  <span>{wallpaperValidation.error}</span>
+                                </p>
+                              )}
+
+                              {appPaletteNotice && (
+                                <div
+                                  role="status"
+                                  className={`rounded-xl border px-3 py-2 text-[11px] leading-relaxed flex items-start gap-2 ${
+                                    appPaletteNotice.tone === 'ok'
+                                      ? 'border-[rgba(45,106,79,0.28)] bg-[rgba(45,106,79,0.08)] text-[#24533E]'
+                                      : appPaletteNotice.tone === 'warn'
+                                        ? 'border-[rgba(184,150,90,0.45)] bg-[#F7F1E5] text-[#5C4A2C]'
+                                        : 'border-[rgba(122,62,54,0.28)] bg-[#FBF3F1] text-[#7A3E36]'
+                                  }`}
+                                >
+                                  <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                                  <span>{appPaletteNotice.message}</span>
+                                </div>
+                              )}
+
+                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                                <label className="space-y-1">
+                                  <div className="flex items-center justify-between text-[11px] text-[#5C5449]">
+                                    <span>Opacity</span>
+                                    <span className="font-mono tabular-nums">
+                                      {Math.round(wallpaperOpacity * 100)}%
+                                    </span>
+                                  </div>
+                                  <input
+                                    type="range"
+                                    min={0}
+                                    max={0.45}
+                                    step={0.01}
+                                    value={wallpaperOpacity}
+                                    onChange={(e) => {
+                                      const val = Number(e.target.value);
+                                      updateAppAppearance((prev) => ({
+                                        ...(prev || {}),
+                                        wallpaper: {
+                                          url: prev?.wallpaper?.url || null,
+                                          opacity: val,
+                                          dim: wallpaperDim,
+                                          blur: wallpaperBlur,
+                                        },
+                                      }));
+                                    }}
+                                    className="w-full accent-[#8B7355]"
+                                  />
+                                </label>
+
+                                <label className="space-y-1">
+                                  <div className="flex items-center justify-between text-[11px] text-[#5C5449]">
+                                    <span>Dim Scrim</span>
+                                    <span className="font-mono tabular-nums">
+                                      {Math.round(wallpaperDim * 100)}%
+                                    </span>
+                                  </div>
+                                  <input
+                                    type="range"
+                                    min={0}
+                                    max={0.85}
+                                    step={0.01}
+                                    value={wallpaperDim}
+                                    onChange={(e) => {
+                                      const val = Number(e.target.value);
+                                      updateAppAppearance((prev) => ({
+                                        ...(prev || {}),
+                                        wallpaper: {
+                                          url: prev?.wallpaper?.url || null,
+                                          opacity: wallpaperOpacity,
+                                          dim: val,
+                                          blur: wallpaperBlur,
+                                        },
+                                      }));
+                                    }}
+                                    className="w-full accent-[#8B7355]"
+                                  />
+                                </label>
+
+                                <label className="space-y-1">
+                                  <div className="flex items-center justify-between text-[11px] text-[#5C5449]">
+                                    <span>Blur</span>
+                                    <span className="font-mono tabular-nums">
+                                      {Math.round(wallpaperBlur)}px
+                                    </span>
+                                  </div>
+                                  <input
+                                    type="range"
+                                    min={0}
+                                    max={16}
+                                    step={1}
+                                    value={wallpaperBlur}
+                                    onChange={(e) => {
+                                      const val = Number(e.target.value);
+                                      updateAppAppearance((prev) => ({
+                                        ...(prev || {}),
+                                        wallpaper: {
+                                          url: prev?.wallpaper?.url || null,
+                                          opacity: wallpaperOpacity,
+                                          dim: wallpaperDim,
+                                          blur: val,
+                                        },
+                                      }));
+                                    }}
+                                    className="w-full accent-[#8B7355]"
+                                  />
+                                </label>
+                              </div>
+                            </div>
+
+                            {/* 2. Independent Colour Theme Mode & Swatch Overrides */}
+                            <div className="rounded-xl border border-[rgba(61,56,48,0.10)] bg-[#FFFFFF] p-3.5 space-y-3.5">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8B7355]">
+                                  Colour Theme Mode
+                                </span>
+                                <div
+                                  role="radiogroup"
+                                  aria-label="Mini-App colour theme mode"
+                                  className="inline-flex items-center gap-1 rounded-full bg-[#EFEAE0] p-0.5"
+                                >
+                                  {(
+                                    [
+                                      { id: 'default', label: 'Default' },
+                                      { id: 'auto', label: 'Auto' },
+                                      { id: 'custom', label: 'Custom' },
+                                    ] as const
+                                  ).map((opt) => {
+                                    const active = colorThemeMode === opt.id;
+                                    return (
+                                      <button
+                                        key={opt.id}
+                                        type="button"
+                                        role="radio"
+                                        aria-checked={active}
+                                        onClick={() => {
+                                          updateAppAppearance((prev) => ({
+                                            ...(prev || {}),
+                                            color_theme: {
+                                              mode: opt.id,
+                                              palette:
+                                                opt.id === 'default'
+                                                  ? null
+                                                  : prev?.color_theme?.palette || null,
+                                            },
+                                          }));
+                                        }}
+                                        className={`rounded-full px-3 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                                          active
+                                            ? 'bg-[#FFFFFF] text-[#3D3830] shadow-[0_1px_2px_rgba(61,56,48,0.12)]'
+                                            : 'text-[#5C5449] hover:text-[#3D3830]'
+                                        }`}
+                                      >
+                                        {opt.label}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+
+                              {colorThemeMode !== 'default' && (
+                                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+                                  {(
+                                    [
+                                      { key: 'accent', label: 'Accent', fallback: '#B8965A' },
+                                      { key: 'secondary', label: 'Secondary', fallback: '#EAE3D7' },
+                                      { key: 'navBg', label: 'Nav Strip', fallback: '#1B1916' },
+                                      { key: 'surfaceBg', label: 'Surface', fallback: '#FAF7F2' },
+                                      { key: 'userBubbleBg', label: 'Highlight', fallback: '#EAE3D7' },
+                                    ] as const
+                                  ).map((swatch) => {
+                                    const currentHex = themePalette[swatch.key] || swatch.fallback;
+                                    return (
+                                      <label
+                                        key={swatch.key}
+                                        className="rounded-xl border border-[rgba(61,56,48,0.12)] bg-[#FAF7F2] p-2 space-y-1.5"
+                                      >
+                                        <span className="block text-[10.5px] font-medium text-[#5C5449]">
+                                          {swatch.label}
+                                        </span>
+                                        <div className="flex items-center gap-1.5">
+                                          <input
+                                            type="color"
+                                            value={normalizeHexColor(currentHex) || swatch.fallback}
+                                            onChange={(e) => {
+                                              const nextHex =
+                                                normalizeHexColor(e.target.value) || swatch.fallback;
+                                              updateAppAppearance((prev) => ({
+                                                ...(prev || {}),
+                                                color_theme: {
+                                                  mode: 'custom',
+                                                  palette: {
+                                                    ...(prev?.color_theme?.palette || {}),
+                                                    [swatch.key]: nextHex,
+                                                  },
+                                                },
+                                              }));
+                                            }}
+                                            className="h-7 w-7 rounded-md border border-[rgba(61,56,48,0.18)] cursor-pointer shrink-0 bg-transparent p-0"
+                                            aria-label={`${swatch.label} colour picker`}
+                                          />
+                                          <input
+                                            type="text"
+                                            value={themePalette[swatch.key] || ''}
+                                            placeholder={swatch.fallback}
+                                            onChange={(e) => {
+                                              const raw = e.target.value.trim();
+                                              updateAppAppearance((prev) => {
+                                                const nextPal = {
+                                                  ...(prev?.color_theme?.palette || {}),
+                                                };
+                                                const normalized = normalizeHexColor(raw);
+                                                if (normalized) nextPal[swatch.key] = normalized;
+                                                else if (!raw) delete nextPal[swatch.key];
+                                                else return prev;
+                                                return {
+                                                  ...(prev || {}),
+                                                  color_theme: {
+                                                    mode: 'custom',
+                                                    palette:
+                                                      Object.keys(nextPal).length > 0
+                                                        ? nextPal
+                                                        : null,
+                                                  },
+                                                };
+                                              });
+                                            }}
+                                            className="w-full min-w-0 rounded-md border border-[rgba(61,56,48,0.12)] bg-[#FFFFFF] px-1.5 py-1 font-mono text-[10px] text-[#3D3830]"
+                                          />
+                                        </div>
+                                      </label>
+                                    );
+                                  })}
+                                </div>
+                              )}
+
+                              {/* Live Scoped Mini-Preview */}
+                              <div className="space-y-1.5 pt-1">
+                                <span className="text-[10.5px] font-medium text-[#6E665B]">
+                                  Live Appearance Preview (contrast-clamped)
+                                </span>
+                                <div
+                                  style={previewThemeStyle}
+                                  className="relative overflow-hidden rounded-2xl border border-[rgba(61,56,48,0.14)] shadow-[0_2px_10px_rgba(61,56,48,0.08)]"
+                                >
+                                  <div
+                                    className="flex items-center justify-between px-3.5 py-2 border-b"
+                                    style={{
+                                      backgroundColor: 'var(--cc-exp-nav-bg)',
+                                      color: 'var(--cc-exp-nav-ink)',
+                                      borderBottomColor: 'var(--cc-exp-accent)',
+                                    }}
+                                  >
+                                    <span className="text-[11px] font-semibold truncate">
+                                      {editorDraft.title || 'Mini-App Preview'}
+                                    </span>
+                                    <span
+                                      className="h-2 w-2 rounded-full shrink-0"
+                                      style={{ backgroundColor: 'var(--cc-exp-accent)' }}
+                                      aria-hidden="true"
+                                    />
+                                  </div>
+
+                                  <div
+                                    className="relative p-4 space-y-2.5"
+                                    style={{
+                                      backgroundColor: 'var(--cc-exp-surface)',
+                                      color: 'var(--cc-exp-surface-ink)',
+                                      backgroundImage:
+                                        !previewWallpaperLayer && previewAmbientGradient
+                                          ? previewAmbientGradient
+                                          : undefined,
+                                    }}
+                                  >
+                                    {previewWallpaperLayer && (
+                                      <>
+                                        <img
+                                          src={previewWallpaperLayer.url}
+                                          alt=""
+                                          aria-hidden="true"
+                                          className="pointer-events-none select-none absolute inset-0 h-full w-full object-cover"
+                                          style={{
+                                            opacity: previewWallpaperLayer.opacity,
+                                            filter:
+                                              previewWallpaperLayer.blur > 0
+                                                ? `blur(${previewWallpaperLayer.blur}px)`
+                                                : undefined,
+                                          }}
+                                        />
+                                        <div
+                                          aria-hidden="true"
+                                          className="pointer-events-none absolute inset-0"
+                                          style={{
+                                            backgroundColor: `rgba(250, 247, 242, ${previewWallpaperLayer.dim * 0.65})`,
+                                          }}
+                                        />
+                                      </>
+                                    )}
+
+                                    <div className="relative z-10 flex items-center justify-between gap-2">
+                                      <span
+                                        className="rounded-xl border px-3 py-1.5 text-[11px] font-medium"
+                                        style={{
+                                          backgroundColor: 'var(--cc-exp-user-bubble-bg)',
+                                          color: 'var(--cc-exp-user-bubble-ink)',
+                                          borderColor: 'var(--cc-exp-user-bubble-border)',
+                                        }}
+                                      >
+                                        Generate Reading
+                                      </span>
+                                      <span className="text-[10.5px] opacity-80">
+                                        {editorDraft.estimatedRead || '2 min read'}
+                                      </span>
+                                    </div>
+                                    <div className="relative z-10 text-[11px] leading-relaxed opacity-90 max-w-[90%]">
+                                      A calm, readable surface preserved for long-form chart insight, with subtle identity accents around the frame.
+                                    </div>
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })()}
 
                       {/* Visibility & Feature Switches */}
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[#3D3830]/10">

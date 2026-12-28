@@ -8,7 +8,13 @@ import { useSidebarTheme } from '../../lib/sidebarTheme';
  * Lightweight live return & status dock shown ONLY while background Chat
  * streaming or Mini-App generations are active/completed outside the active view.
  */
-const WorkspaceActivityDock: React.FC = () => {
+interface WorkspaceActivityDockProps {
+  hideDesktopFloating?: boolean;
+}
+
+const WorkspaceActivityDock: React.FC<WorkspaceActivityDockProps> = ({
+  hideDesktopFloating = false,
+}) => {
   const { chatActivity, appRuns, dismissAppRun } = useWorkspaceActivity();
   const location = useLocation();
   const navigate = useNavigate();
@@ -36,7 +42,9 @@ const WorkspaceActivityDock: React.FC = () => {
   return (
     <div
       aria-live="polite"
-      className="pointer-events-none fixed bottom-4 right-4 z-40 flex flex-col items-end gap-2 max-w-[calc(100vw-2rem)] sm:max-w-xs"
+      className={`pointer-events-none fixed bottom-4 right-4 z-40 flex flex-col items-end gap-2 max-w-[calc(100vw-2rem)] sm:max-w-xs ${
+        hideDesktopFloating ? 'lg:hidden' : ''
+      }`}
     >
       {showChatCard && (
         <button
@@ -74,8 +82,12 @@ const WorkspaceActivityDock: React.FC = () => {
       )}
 
       {visibleAppRuns.slice(0, 3).map((run) => {
-        const targetUrl = run.profileId
-          ? `/app/apps/${run.appSlug}?profileId=${encodeURIComponent(run.profileId)}`
+        const qs = new URLSearchParams();
+        if (run.profileId) qs.set('profileId', run.profileId);
+        if (run.partnerProfileId) qs.set('partnerProfileId', run.partnerProfileId);
+        const queryString = qs.toString();
+        const targetUrl = queryString
+          ? `/app/apps/${run.appSlug}?${queryString}`
           : `/app/apps/${run.appSlug}`;
         return (
           <div
