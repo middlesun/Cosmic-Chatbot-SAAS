@@ -15,7 +15,7 @@ export interface ExplorationPlateConfig {
 
 /** Fine painterly brush grain overlay clipped inside the gilded Recoleta lettering. */
 const GOLD_BRUSH_GRAIN_URI =
-  "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.58 0.92' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.98  0 0 0 0 0.88  0 0 0 0 0.60  0 0 0 0.30 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23g)'/%3E%3C/svg%3E\")";
+  "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.58 0.92' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.92  0 0 0 0 0.86  0 0 0 0 0.74  0 0 0 0.26 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23g)'/%3E%3C/svg%3E\")";
 
 export const EXPLORATION_WASH_ASSETS: Record<LifePortraitExplorationKey, string> = {
   ascendant: washIndigo,
@@ -114,63 +114,82 @@ export const ExplorationPainterlyCard: React.FC<ExplorationPainterlyCardProps> =
 
   return (
     <div
-      className={`relative h-full w-full overflow-hidden bg-black select-none ${className}`}
+      className={`relative h-full w-full overflow-hidden bg-[#0E1114] select-none ${className}`}
       style={{ containerType: 'inline-size' }}
     >
-      {/* Solid Black Background */}
-      <div aria-hidden="true" className="absolute inset-0 bg-black" />
-
-      {/* Subtle Warm Candlelit Hover Shimmer */}
+      {/* Deep Smoked Slate-Obsidian Radial Glass Background (never pure #000000) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 ease-out group-hover:opacity-100"
+        className="absolute inset-0"
         style={{
           background:
-            'radial-gradient(ellipse 64% 56% at 50% 50%, rgba(255, 228, 168, 0.12) 0%, transparent 72%)',
+            'radial-gradient(ellipse 78% 72% at 50% 44%, #14191F 0%, #101418 58%, #0E1114 100%)',
+          boxShadow:
+            'inset 0 1px 0 rgba(236, 231, 222, 0.11), inset 0 0 0 1px rgba(236, 231, 222, 0.05)',
         }}
       />
 
-      {/* Exactly Centered (50% / 50%) Subtle 3D Painterly Gold-Leaf Recoleta Wordmark */}
+      {/* Subtle Whisper Top Glass Sheen */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-[38%]"
+        style={{
+          background:
+            'linear-gradient(180deg, rgba(236, 231, 222, 0.045) 0%, rgba(236, 231, 222, 0) 100%)',
+        }}
+      />
+
+      {/* Subtle Brushed Champagne Hover Lift */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 ease-out motion-reduce:transition-none group-hover:opacity-100"
+        style={{
+          background:
+            'radial-gradient(ellipse 64% 56% at 50% 50%, rgba(204, 187, 152, 0.10) 0%, transparent 72%)',
+        }}
+      />
+
+      {/* Exactly Centered (50% / 50%) Calm Brushed Champagne-Brass Recoleta Wordmark */}
       <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-[8%] text-center">
         <span
           aria-hidden="true"
           className="relative inline-block max-w-full font-cc-recoleta font-semibold"
           style={typeSizeStyle}
         >
-          {/* Base layer: subtle carved 3D bronze relief & deep nocturnal shadow */}
+          {/* Base layer: restrained carved antique bronze relief & cool slate depth */}
           <span
             className="block whitespace-nowrap text-transparent"
             style={{
               textShadow:
-                '0 1px 0 #7C5826, 0 2px 0 #583C18, 0 3px 0 #39240D, 0 5px 14px rgba(10, 6, 20, 0.72)',
+                '0 1px 0 #6A5E48, 0 2px 0 #4D4536, 0 3px 0 #2E2A22, 0 5px 14px rgba(8, 11, 14, 0.72)',
             }}
           >
             {config.label}
           </span>
 
-          {/* Top layer: warm champagne-to-burnished-gold painted face with fine brush grain */}
+          {/* Top layer: pale brushed champagne-brass face with fine painterly grain */}
           <span
             className="absolute inset-0 block whitespace-nowrap"
             style={{
-              backgroundImage: `${GOLD_BRUSH_GRAIN_URI}, linear-gradient(176deg, #FFF7DF 0%, #F2DB9F 24%, #DCB264 50%, #AD8038 72%, #EED08B 89%, #BE9144 100%)`,
+              backgroundImage: `${GOLD_BRUSH_GRAIN_URI}, linear-gradient(176deg, #F3EFE4 0%, #DFD3B9 24%, #C6B38E 50%, #9E8B67 72%, #D4C5A5 89%, #AC9873 100%)`,
               backgroundSize: '140px 140px, 100% 100%',
               backgroundBlendMode: 'overlay, normal',
               WebkitBackgroundClip: 'text',
               backgroundClip: 'text',
               WebkitTextFillColor: 'transparent',
               filter:
-                'drop-shadow(0 1px 0 rgba(255, 248, 224, 0.24)) drop-shadow(0 5px 14px rgba(10, 6, 20, 0.68))',
+                'drop-shadow(0 1px 0 rgba(244, 239, 230, 0.18)) drop-shadow(0 5px 14px rgba(8, 11, 14, 0.68))',
             }}
           >
             {config.label}
           </span>
 
-          {/* Delicate antique-gold hairline anchored independently below so the text itself stays mathematically centered */}
+          {/* Razor-thin matte champagne filament anchored independently below the wordmark */}
           <span
-            className="absolute left-1/2 top-full mt-2.5 block h-px w-[52%] max-w-[76px] -translate-x-1/2 opacity-80"
+            className="absolute left-1/2 top-full mt-2.5 block h-px w-[48%] max-w-[72px] -translate-x-1/2 opacity-75"
             style={{
               background:
-                'linear-gradient(90deg, rgba(236,204,132,0) 0%, rgba(242,212,146,0.75) 50%, rgba(236,204,132,0) 100%)',
+                'linear-gradient(90deg, rgba(198,179,142,0) 0%, rgba(204,187,152,0.58) 50%, rgba(198,179,142,0) 100%)',
             }}
           />
         </span>

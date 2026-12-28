@@ -82,14 +82,15 @@ export const COSMIC_SURFACE_INK_DEFAULT = '#3D3830';
 export const COSMIC_SURFACE_MUTED_DEFAULT = '#6E665B';
 export const COSMIC_BUBBLE_DEFAULT_BG = '#EAE3D7';
 export const COSMIC_BUBBLE_EDITORIAL_BG = '#F1ECE3';
-export const COSMIC_OBSIDIAN_SURFACE_DEFAULT = '#141412';
+export const COSMIC_OBSIDIAN_SURFACE_DEFAULT = '#13171B';
 export const COSMIC_OBSIDIAN_INK_DEFAULT = '#ECE7DE';
-export const COSMIC_OBSIDIAN_MUTED_DEFAULT = '#B2ABA0';
-export const COSMIC_OBSIDIAN_NAV_BG = '#121210';
+export const COSMIC_OBSIDIAN_MUTED_DEFAULT = '#9AA2AC';
+export const COSMIC_OBSIDIAN_NAV_BG = '#0E1114';
 export const COSMIC_OBSIDIAN_NAV_INK = '#ECE7DE';
 export const COSMIC_PARCHMENT_NAV_BG = '#EFEAE0';
-export const COSMIC_ACCENT_BRASS = '#B8965A';
-export const COSMIC_ACCENT_BRASS_SOFT = '#C4A265';
+export const COSMIC_ACCENT_BRASS = '#BFA980';
+export const COSMIC_ACCENT_BRASS_SOFT = '#C6B38E';
+export const COSMIC_FILAMENT_OPTIC = 'rgba(159, 212, 228, 0.55)';
 
 const HEX_COLOR_RE = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 
@@ -389,7 +390,7 @@ export function resolveEffectiveScrimTone(
 export function resolveScrimRgba(scrimTone: 'dark' | 'light', dim: number): string {
   const alpha = Math.max(0, Math.min(0.85, dim));
   return scrimTone === 'dark'
-    ? `rgba(14, 14, 13, ${alpha})`
+    ? `rgba(14, 17, 20, ${alpha})`
     : `rgba(250, 247, 242, ${alpha})`;
 }
 
@@ -444,7 +445,7 @@ export function buildExperienceAmbientGradient(
       normalizeHexColor(palette?.accent) ||
       normalizeHexColor(palette?.dominant) ||
       COSMIC_ACCENT_BRASS;
-    return `radial-gradient(65% 48% at 86% 6%, ${hexToRgba(primary, 0.14)} 0%, rgba(18, 18, 16, 0) 72%), radial-gradient(50% 42% at 10% 0%, ${hexToRgba(COSMIC_ACCENT_BRASS, 0.08)} 0%, rgba(18, 18, 16, 0) 70%)`;
+    return `radial-gradient(65% 48% at 86% 6%, ${hexToRgba(primary, 0.14)} 0%, rgba(14, 17, 20, 0) 72%), radial-gradient(50% 42% at 10% 0%, ${hexToRgba(COSMIC_ACCENT_BRASS, 0.08)} 0%, rgba(14, 17, 20, 0) 70%)`;
   }
   const mode = readerAtmosphere === 'calm' ? 'default' : appearance?.color_theme?.mode || 'default';
   const palette = mode !== 'default' ? sanitizeExperiencePalette(appearance?.color_theme?.palette) : null;
@@ -496,8 +497,8 @@ export function buildExperienceThemeStyle(
   // Keep antique gold restrained when color mode is default, or honor calm extracted accent.
   const accent = colorMode === 'default' ? COSMIC_ACCENT_BRASS : rawAccent;
   const accentSoft = mixHex(accent, '#ECE7DE', 0.22);
-  const secondary = palette?.secondary || mixHex(isObservatory ? '#1D1D1A' : COSMIC_CANVAS_DEFAULT, accent, 0.16);
-  const highlight = palette?.highlight || mixHex(isObservatory ? '#252421' : '#FAF7F2', secondary, 0.24);
+  const secondary = palette?.secondary || mixHex(isObservatory ? '#181D23' : COSMIC_CANVAS_DEFAULT, accent, 0.16);
+  const highlight = palette?.highlight || mixHex(isObservatory ? '#1F252D' : '#FAF7F2', secondary, 0.24);
 
   const navBg = palette?.navBg
     ? (sidebarTheme === 'dark_obsidian' ? mixHex(COSMIC_OBSIDIAN_NAV_BG, palette.navBg, 0.45) : palette.navBg)
@@ -513,30 +514,31 @@ export function buildExperienceThemeStyle(
       ? mixHex(COSMIC_OBSIDIAN_SURFACE_DEFAULT, palette.deep, 0.35)
       : COSMIC_OBSIDIAN_SURFACE_DEFAULT;
     const surfaceInk = pickReadableInk(baseDark, undefined, COSMIC_OBSIDIAN_INK_DEFAULT, '#2A251F');
-    const userBubbleBase = mixHex('#23221F', accent, 0.18);
+    const userBubbleBase = mixHex('#1B2027', accent, 0.16);
     const userBubbleInk = pickReadableInk(userBubbleBase, undefined, COSMIC_OBSIDIAN_INK_DEFAULT, '#2A251F');
     return {
       '--cc-exp-backdrop-mode': effectiveMode,
       '--cc-exp-accent': accent,
       '--cc-exp-accent-soft': accentSoft,
-      '--cc-exp-hairline': hexToRgba(accent, 0.28),
+      '--cc-exp-hairline': hexToRgba(accent, 0.24),
       '--cc-exp-secondary': secondary,
       '--cc-exp-highlight': highlight,
       '--cc-exp-surface': baseDark,
-      '--cc-exp-surface-card': hexToRgba(mixHex(baseDark, '#181816', 0.4), 0.78),
-      '--cc-exp-surface-card-border': hexToRgba(accent, 0.22),
+      '--cc-exp-surface-card': hexToRgba(mixHex(baseDark, '#101419', 0.45), 0.76),
+      '--cc-exp-surface-card-border': 'rgba(236, 231, 222, 0.10)',
       '--cc-exp-surface-ink': surfaceInk,
       '--cc-exp-surface-muted': COSMIC_OBSIDIAN_MUTED_DEFAULT,
       '--cc-exp-nav-bg': navBg,
       '--cc-exp-nav-ink': navInk,
-      '--cc-exp-header-bg': hexToRgba(mixHex(baseDark, '#121210', 0.45), 0.70),
+      '--cc-exp-header-bg': hexToRgba(mixHex(baseDark, '#0E1114', 0.5), 0.74),
       '--cc-exp-header-ink': surfaceInk,
-      '--cc-exp-composer-bg': hexToRgba(mixHex(baseDark, '#141412', 0.4), 0.76),
-      '--cc-exp-composer-border': hexToRgba(accent, 0.26),
-      '--cc-exp-user-bubble-bg': hexToRgba(userBubbleBase, 0.88),
+      '--cc-exp-composer-bg': hexToRgba(mixHex(baseDark, '#101419', 0.45), 0.76),
+      '--cc-exp-composer-border': hexToRgba(accent, 0.24),
+      '--cc-exp-user-bubble-bg': hexToRgba(userBubbleBase, 0.86),
       '--cc-exp-user-bubble-editorial-bg': hexToRgba(userBubbleBase, 0.78),
       '--cc-exp-user-bubble-ink': userBubbleInk,
-      '--cc-exp-user-bubble-border': hexToRgba(accent, 0.30),
+      '--cc-exp-user-bubble-border': hexToRgba(accent, 0.24),
+      '--cc-exp-filament-optic': COSMIC_FILAMENT_OPTIC,
     } as CSSProperties;
   }
 
@@ -734,7 +736,7 @@ export async function extractPaletteFromImageUrlClientSide(
   const dominant = byCount[0]?.hex || '#8B7355';
   const totalLumWeight = clusters.reduce((sum, c) => sum + c.lum * c.count, 0);
   const avgLuminance = Math.round((totalLumWeight / sampledPixels) * 100) / 100;
-  const deep = mixHex(COSMIC_OBSIDIAN_NAV_BG, byLumAsc[0]?.hex || '#1C1B19', 0.45);
+  const deep = mixHex(COSMIC_OBSIDIAN_NAV_BG, byLumAsc[0]?.hex || '#181D23', 0.45);
   const accent = byAccentScore[0]?.hex || mixHex(dominant, COSMIC_ACCENT_BRASS, 0.35);
   const secondary =
     byCount.find((c) => c.hex !== dominant && contrastRatio(c.hex, dominant) > 1.25)?.hex ||

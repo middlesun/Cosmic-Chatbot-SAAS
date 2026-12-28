@@ -56,6 +56,7 @@
           }
           var p=localStorage.getItem('cc_display_font_preset_v2');
           var map={
+            recoleta:["'Recoleta', 'Fraunces', 'Newsreader', Georgia, serif","'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif","'JetBrains Mono', monospace","'Plus Jakarta Sans', 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif"],
             plus_jakarta_sans:["'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif","'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif","'JetBrains Mono', monospace","'Plus Jakarta Sans', 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif"],
             space_grotesk:["'Space Grotesk', sans-serif","'Inter', -apple-system, BlinkMacSystemFont, sans-serif","'JetBrains Mono', monospace","'Plus Jakarta Sans', 'DM Sans', sans-serif"],
             ibm_plex_sans:["'IBM Plex Sans', sans-serif","'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif","'IBM Plex Mono', monospace","'IBM Plex Sans', 'Plus Jakarta Sans', sans-serif"],
@@ -78,15 +79,23 @@
     </script>
     <style>
         :root {
-            --cc-font-display: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+            --cc-font-display: 'Recoleta', 'Fraunces', 'Newsreader', Georgia, serif;
             --cc-font-body: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
             --cc-font-mono: 'JetBrains Mono', monospace;
             --cc-font-num: 'Plus Jakarta Sans', 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
             --cc-font-display-weight: 600;
-            --cc-font-display-tracking: -0.022em;
+            --cc-font-display-tracking: -0.018em;
+        }
+        button, input, select, textarea {
+            font-family: var(--cc-font-body);
+        }
+        .tabular-nums {
+            font-variant-numeric: tabular-nums lining-nums;
+            font-feature-settings: "zero" 0;
         }
         .font-cc-display {
             font-family: var(--cc-font-display);
+            font-optical-sizing: auto;
         }
         @keyframes cc-waiting-dot {
             0%, 72%, 100% {
@@ -151,7 +160,7 @@
             font-feature-settings: "zero" 0;
         }
         .cc-research-landing :is(a, button, [role="tab"], input, select, textarea):focus-visible {
-            outline: 2px solid #B8965A;
+            outline: 2px solid var(--cc-accent-brass, #BFA980);
             outline-offset: 2px;
         }
         code, pre {
@@ -225,7 +234,9 @@
             --cc-radar-dark: #1F2229;
             --cc-radar-elevated: #292D36;
             --cc-radar-ink: #F4EFE6;
-            --cc-accent-brass: #B8965A;
+            --cc-accent-brass: #BFA980;
+            --cc-accent-brass-soft: #C6B38E;
+            --cc-filament-optic: rgba(159, 212, 228, 0.55);
 
             /* ============================================================
                PHASE 04 — CONTEMPORARY DIMENSIONAL MINIMALISM TOKENS
@@ -249,8 +260,8 @@
             --cc-semantic-constraint: #7A3E36;
             --cc-semantic-constraint-hover: #64312A;
             --cc-semantic-warning: #A94438;
-            --cc-semantic-brass: #B8965A;
-            --cc-semantic-brass-soft: rgba(184, 150, 90, 0.14);
+            --cc-semantic-brass: #BFA980;
+            --cc-semantic-brass-soft: rgba(191, 169, 128, 0.14);
 
             /* Geometry — Nested Radius Hierarchy */
             --cc-radius-xs: 8px;
@@ -266,7 +277,7 @@
             --cc-border-default: rgba(61, 56, 48, 0.12);
             --cc-border-strong: rgba(61, 56, 48, 0.18);
             --cc-border-focus: #8B7355;
-            --cc-border-brass: rgba(184, 150, 90, 0.36);
+            --cc-border-brass: rgba(191, 169, 128, 0.30);
             --cc-border-immersive: rgba(244, 239, 230, 0.14);
             --cc-highlight-top: inset 0 1px 0 rgba(255, 255, 255, 0.85);
             --cc-highlight-top-dark: inset 0 1px 0 rgba(244, 239, 230, 0.10);
@@ -287,8 +298,8 @@
             --cc-dur-slow: 200ms;
 
             /* Focus Ring (keyboard-only focus-visible, high contrast) */
-            --cc-focus-ring: 0 0 0 2px #FAF7F2, 0 0 0 4px #B8965A;
-            --cc-focus-ring-dark: 0 0 0 2px #25221E, 0 0 0 4px #B8965A;
+            --cc-focus-ring: 0 0 0 2px #FAF7F2, 0 0 0 4px #BFA980;
+            --cc-focus-ring-dark: 0 0 0 2px #0E1114, 0 0 0 4px #BFA980;
 
             /* Proportional Typography Weights */
             --cc-weight-body: 400;
@@ -339,6 +350,77 @@
             outline: none;
             box-shadow: var(--cc-focus-ring-dark);
         }
+
+        /* Precision Observatory Sidebar Material Pass */
+        .cc-glass-orb {
+            background-color: #151A20;
+            background-image:
+                radial-gradient(circle at 30% 25%, rgba(236, 231, 222, 0.14) 0%, rgba(236, 231, 222, 0.03) 38%, rgba(21, 26, 32, 0) 68%),
+                radial-gradient(circle at 75% 80%, rgba(194, 176, 139, 0.09) 0%, rgba(14, 17, 20, 0) 65%);
+            box-shadow:
+                inset 0 1px 0 rgba(236, 231, 222, 0.14),
+                inset 0 0 0 1px rgba(236, 231, 222, 0.07),
+                0 2px 6px -2px rgba(8, 10, 12, 0.55);
+        }
+        .cc-brass-ring {
+            box-shadow:
+                inset 0 1px 0 rgba(236, 231, 222, 0.14),
+                inset 0 0 0 1px rgba(204, 187, 152, 0.34),
+                0 2px 6px -2px rgba(8, 10, 12, 0.55);
+        }
+        .cc-brass-pill {
+            background-image: linear-gradient(180deg, #CCBB98 0%, #B8A680 100%);
+            color: #111418;
+            box-shadow:
+                inset 0 1px 0 rgba(255, 250, 240, 0.35),
+                0 4px 12px -4px rgba(8, 10, 12, 0.55);
+        }
+        .cc-slate-glass-pill {
+            background-color: rgba(194, 176, 139, 0.14);
+            color: #ECE7DE;
+        }
+        .cc-new-chat-glass {
+            background-color: #1B2027;
+            color: #ECE7DE;
+            box-shadow: inset 0 1px 0 rgba(236, 231, 222, 0.07);
+        }
+        .cc-new-chat-glass:hover {
+            background-color: #232A33;
+        }
+        .cc-filament-brass {
+            position: relative;
+        }
+        .cc-filament-brass::before {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 6px;
+            bottom: 6px;
+            width: 2px;
+            border-radius: 9999px;
+            background-color: rgba(214, 191, 148, 0.72);
+            pointer-events: none;
+        }
+        .cc-filament-ice {
+            position: relative;
+        }
+        .cc-filament-ice::before {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 6px;
+            bottom: 6px;
+            width: 2px;
+            border-radius: 9999px;
+            background-color: rgba(159, 212, 228, 0.65);
+            box-shadow: 0 0 8px rgba(159, 212, 228, 0.25);
+            pointer-events: none;
+        }
+        .cc-ice-dot {
+            background-color: rgba(159, 212, 228, 0.85);
+            box-shadow: 0 0 8px rgba(159, 212, 228, 0.25);
+        }
+
 
         html {
             scroll-behavior: smooth;
@@ -1625,8 +1707,10 @@
             background: transparent;
         }
 
-        .no-scrollbar::-webkit-scrollbar { display: none; width: 0; height: 0; }
-        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        [data-sidebar-theme="dark_obsidian"] .no-scrollbar::-webkit-scrollbar,
+        .no-scrollbar::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
+        [data-sidebar-theme="dark_obsidian"] .no-scrollbar,
+        .no-scrollbar { -ms-overflow-style: none !important; scrollbar-width: none !important; }
 
         /* Non-distracting transparent scrollbar for long landing chat transcripts */
         .cc-chat-scroll {
@@ -2124,12 +2208,12 @@
 
         /* ============================================================
            EXPERIENCE ATMOSPHERE — FRAMED & OBSERVATORY BACKDROP MODES
-           Restrained Obsidian Charcoal + Matte Antique Gold (zero #000000)
+           Cool Smoked Slate-Obsidian + Pale Brushed Champagne Brass (zero #000000)
            ============================================================ */
         [data-backdrop-mode="framed"] .cc-exp-reading-sheet {
             background-color: var(--cc-exp-surface-card, rgba(250, 247, 242, 0.94));
             border: 1px solid var(--cc-exp-surface-card-border, rgba(61, 56, 48, 0.12));
-            box-shadow: 0 18px 44px -20px rgba(18, 18, 16, 0.42);
+            box-shadow: 0 18px 44px -20px rgba(14, 17, 20, 0.40);
             backdrop-filter: blur(8px);
             -webkit-backdrop-filter: blur(8px);
         }
@@ -2145,8 +2229,8 @@
         }
 
         [data-backdrop-mode="observatory"] .cc-exp-header-bar {
-            background-color: var(--cc-exp-header-bg, rgba(16, 16, 14, 0.72)) !important;
-            border-bottom-color: var(--cc-exp-hairline, rgba(184, 150, 90, 0.28)) !important;
+            background-color: var(--cc-exp-header-bg, rgba(14, 17, 20, 0.74)) !important;
+            border-bottom-color: var(--cc-exp-hairline, rgba(191, 169, 128, 0.24)) !important;
             color: var(--cc-exp-header-ink, #ECE7DE);
             backdrop-filter: blur(14px);
             -webkit-backdrop-filter: blur(14px);
@@ -2157,20 +2241,20 @@
         }
 
         [data-backdrop-mode="observatory"] .cc-exp-header-bar :is(button, a) {
-            border-color: rgba(236, 231, 222, 0.14);
+            border-color: rgba(236, 231, 222, 0.12);
         }
 
         [data-backdrop-mode="observatory"] .cc-exp-header-bar :is(button.bg-\[\#FAF7F2\], button.bg-\[\#FFFFFF\], a.bg-\[\#FFFFFF\]) {
-            background-color: rgba(22, 22, 20, 0.65) !important;
+            background-color: rgba(16, 20, 25, 0.68) !important;
             color: #ECE7DE !important;
-            border-color: rgba(236, 231, 222, 0.16) !important;
+            border-color: rgba(236, 231, 222, 0.14) !important;
         }
 
         [data-backdrop-mode="observatory"] .cc-exp-header-bar :is(button:hover, a:hover) {
-            background-color: rgba(34, 33, 30, 0.78) !important;
+            background-color: rgba(27, 32, 39, 0.80) !important;
         }
 
-        /* Smoked obsidian cards & reading prose inside Observatory mode (never gold body text) */
+        /* Smoked slate-obsidian cards & reading prose inside Observatory mode (never gold body text) */
         [data-backdrop-mode="observatory"] .cc-exp-thread-surface :is(
             [class*="bg-[#FFFFFF]"],
             [class*="bg-[#FDFBF7]"],
@@ -2178,16 +2262,16 @@
             [class*="bg-[#F1ECE3]"],
             [class*="bg-[#EAE3D7]"]
         ) {
-            background-color: var(--cc-exp-surface-card, rgba(18, 19, 17, 0.78));
-            border-color: rgba(236, 231, 222, 0.12);
+            background-color: var(--cc-exp-surface-card, rgba(16, 20, 25, 0.76));
+            border-color: var(--cc-exp-surface-card-border, rgba(236, 231, 222, 0.10));
             backdrop-filter: blur(12px);
             -webkit-backdrop-filter: blur(12px);
         }
 
         [data-backdrop-mode="observatory"] .cc-exp-thread-surface [data-user-bubble] > div {
-            background-color: var(--cc-exp-user-bubble-bg, rgba(35, 34, 31, 0.88)) !important;
+            background-color: var(--cc-exp-user-bubble-bg, rgba(27, 32, 39, 0.86)) !important;
             color: var(--cc-exp-user-bubble-ink, #ECE7DE) !important;
-            border-color: var(--cc-exp-user-bubble-border, rgba(184, 150, 90, 0.30)) !important;
+            border-color: var(--cc-exp-user-bubble-border, rgba(191, 169, 128, 0.24)) !important;
         }
 
         [data-backdrop-mode="observatory"] .cc-exp-thread-surface :is(
@@ -2204,14 +2288,14 @@
             [class*="text-[#8B8275]"],
             [class*="text-[#7F776A]"]
         ) {
-            color: var(--cc-exp-surface-muted, #B2ABA0);
+            color: var(--cc-exp-surface-muted, #9AA2AC);
         }
 
         [data-backdrop-mode="observatory"] .cc-exp-thread-surface :is(
             [class*="border-[#3D3830]"],
             [class*="border-[rgba(61,56,48"]
         ) {
-            border-color: rgba(236, 231, 222, 0.14);
+            border-color: rgba(236, 231, 222, 0.12);
         }
 
         [data-backdrop-mode="observatory"] .cc-exp-thread-surface :is(
@@ -2219,26 +2303,26 @@
             [class*="hover:bg-[#EAE3D7]"],
             [class*="hover:bg-[#EFEAE0]"]
         ):hover {
-            background-color: rgba(236, 231, 222, 0.10);
+            background-color: rgba(236, 231, 222, 0.08);
         }
 
-        /* Smoked glass floating composer dock in Observatory mode */
+        /* Smoked slate-obsidian floating composer dock in Observatory mode */
         [data-backdrop-mode="observatory"] .cc-exp-composer-dock {
-            background-color: var(--cc-exp-composer-bg, rgba(18, 19, 17, 0.78)) !important;
-            border-color: var(--cc-exp-composer-border, rgba(184, 150, 90, 0.26)) !important;
+            background-color: var(--cc-exp-composer-bg, rgba(16, 20, 25, 0.76)) !important;
+            border-color: var(--cc-exp-composer-border, rgba(191, 169, 128, 0.24)) !important;
             color: #ECE7DE;
             backdrop-filter: blur(16px);
             -webkit-backdrop-filter: blur(16px);
-            box-shadow: 0 18px 42px -14px rgba(10, 10, 9, 0.65);
+            box-shadow: 0 18px 42px -14px rgba(8, 11, 14, 0.65);
         }
 
         [data-backdrop-mode="observatory"] .cc-exp-composer-dock :is(textarea, input) {
             color: #ECE7DE !important;
-            caret-color: var(--cc-exp-accent, #B8965A);
+            caret-color: var(--cc-exp-accent, #BFA980);
         }
 
         [data-backdrop-mode="observatory"] .cc-exp-composer-dock :is(textarea, input)::placeholder {
-            color: #A8A196 !important;
+            color: #9AA2AC !important;
         }
 
         [data-backdrop-mode="observatory"] .cc-exp-composer-dock :is(
@@ -2248,8 +2332,8 @@
             [class*="bg-[#EFEAE0]"],
             [class*="bg-[#EAE3D7]"]
         ) {
-            background-color: rgba(26, 26, 23, 0.74);
-            border-color: rgba(236, 231, 222, 0.12);
+            background-color: rgba(22, 27, 33, 0.76);
+            border-color: rgba(236, 231, 222, 0.10);
         }
 
         [data-backdrop-mode="observatory"] .cc-exp-composer-dock :is(
@@ -2263,13 +2347,13 @@
             [class*="text-[#8B8275]"],
             [class*="text-[#6E665B]"]
         ) {
-            color: #B2ABA0;
+            color: #9AA2AC;
         }
 
         /* Keep inline Settings trigger crisp & legible on dark Observatory headers */
         [data-backdrop-mode="observatory"] #cc-chat-settings-drawer {
-            background-color: rgba(20, 20, 18, 0.94);
-            border-color: rgba(184, 150, 90, 0.24);
+            background-color: rgba(16, 20, 25, 0.94);
+            border-color: rgba(191, 169, 128, 0.24);
             color: #ECE7DE;
             backdrop-filter: blur(16px);
             -webkit-backdrop-filter: blur(16px);
@@ -2280,8 +2364,8 @@
             [class*="bg-[#FAF7F2]"],
             [class*="bg-[#F1ECE3]"]
         ) {
-            background-color: rgba(30, 29, 26, 0.85);
-            border-color: rgba(236, 231, 222, 0.12);
+            background-color: rgba(27, 32, 39, 0.84);
+            border-color: rgba(236, 231, 222, 0.10);
         }
 
         [data-backdrop-mode="observatory"] #cc-chat-settings-drawer :is(
@@ -2295,7 +2379,7 @@
             [class*="text-[#8B8275]"],
             [class*="text-[#6E665B]"]
         ) {
-            color: #B2ABA0;
+            color: #9AA2AC;
         }
 
         /* Keep observatory Mini-App cards, headings, and inputs crisp & restful */
@@ -2305,8 +2389,8 @@
             [class*="bg-[#FAF7F2]"],
             [class*="bg-[#F1ECE3]"]
         ) {
-            background-color: var(--cc-exp-surface-card, rgba(18, 19, 17, 0.80));
-            border-color: rgba(236, 231, 222, 0.12);
+            background-color: var(--cc-exp-surface-card, rgba(16, 20, 25, 0.76));
+            border-color: var(--cc-exp-surface-card-border, rgba(236, 231, 222, 0.10));
             backdrop-filter: blur(12px);
             -webkit-backdrop-filter: blur(12px);
         }
@@ -2324,14 +2408,24 @@
             [class*="text-[#6E665B]"],
             [class*="text-[#8B8275]"]
         ) {
-            color: var(--cc-exp-surface-muted, #B2ABA0);
+            color: var(--cc-exp-surface-muted, #9AA2AC);
         }
 
         [data-backdrop-mode="observatory"] .cc-exp-app-surface :is(
             [class*="border-[#3D3830]"],
             [class*="border-[rgba(61,56,48"]
         ) {
-            border-color: rgba(236, 231, 222, 0.14);
+            border-color: rgba(236, 231, 222, 0.12);
+        }
+
+        /* Cool optic filament strictly reserved for active streaming & loading inside Observatory mode */
+        [data-backdrop-mode="observatory"] .cc-waiting-dot {
+            background-color: var(--cc-exp-filament-optic, var(--cc-filament-optic, rgba(159, 212, 228, 0.55)));
+            box-shadow: 0 0 8px rgba(159, 212, 228, 0.24);
+        }
+
+        [data-backdrop-mode="observatory"] :is(.cc-exp-thread-surface, .cc-exp-app-surface) .animate-spin {
+            color: var(--cc-exp-filament-optic, var(--cc-filament-optic, rgba(159, 212, 228, 0.55)));
         }
     </style>
 </head>

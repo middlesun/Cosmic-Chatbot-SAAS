@@ -3,13 +3,14 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowUpRight,
   BookOpen,
+  Bookmark,
   CalendarDays,
   ChevronDown,
   ChevronRight,
   Clock,
   Compass,
-  FolderOpen,
   Heart,
+  Home,
   Hourglass,
   LayoutGrid,
   Loader2,
@@ -36,6 +37,7 @@ import { useWorkspaceDirectory } from './WorkspaceDirectoryContext';
 import { useWorkspaceActivity } from './WorkspaceActivityContext';
 import { useOptionalActiveProfile } from './ActiveProfileContext';
 import CompanionAvatar from './CompanionAvatar';
+import AstrologerAvatar, { resolveCouncilExpertAvatarUrl } from './AstrologerAvatar';
 import ChatSidebar from './ChatSidebar';
 import SidebarProfileSwitcher from './navigation/SidebarProfileSwitcher';
 
@@ -102,6 +104,8 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
   } = useWorkspaceDirectory();
 
   const [isSearchFocused, setIsSearchFocused] = useState(false);
+  const [conversationQuery, setConversationQuery] = useState('');
+  const [guideQuery, setGuideQuery] = useState('');
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const prevModeRef = useRef(sidebarState.mode);
 
@@ -123,6 +127,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
     }
   }, [sidebarState.mode, sidebarState.scrollTopByMode]);
 
+  const isHomeActive = location.pathname === '/app/home';
   const activeView = sidebarState.viewByMode?.[sidebarState.mode] ?? sidebarState.view;
   const activeQuery =
     sidebarState.mode === 'chat' ? sidebarState.chatSearch : sidebarState.appsSearch;
@@ -191,8 +196,119 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
 
   const groupedRecentConversations = useMemo(() => {
     const knownProfileIds = Array.from(profileNameMap.keys());
-    return groupLightConversations(lightConversations, knownProfileIds);
-  }, [lightConversations, profileNameMap]);
+    const q = conversationQuery.trim().toLowerCase();
+    const pool = q
+      ? lightConversations.filter((c) => {
+          const title = (c.title || '').toLowerCase();
+          const comp = (c.companion_name || '').toLowerCase();
+          return title.includes(q) || comp.includes(q);
+        })
+      : lightConversations;
+    return groupLightConversations(pool, knownProfileIds);
+  }, [lightConversations, profileNameMap, conversationQuery]);
+
+  const filteredBridgeConversations = useMemo(() => {
+    if (!chatBridge) return [];
+    const q = conversationQuery.trim().toLowerCase();
+    if (!q) return chatBridge.conversations;
+    return chatBridge.conversations.filter((c) => {
+      if (c.pillar === 'clarity') return false;
+      const title = (c.title || '').toLowerCase();
+      const compName = (c.companion_persona_json?.name || '').toLowerCase();
+      const expertSlug = (c.expert_slug || '').toLowerCase();
+      return title.includes(q) || compName.includes(q) || expertSlug.includes(q);
+    });
+  }, [chatBridge, conversationQuery]);
+
+  const filteredLightTopRecent = useMemo(() => {
+    const q = conversationQuery.trim().toLowerCase();
+    const pool = lightConversations.filter((c) => {
+      if (c.pillar === 'clarity') return false;
+      if (!q) return true;
+      const title = (c.title || '').toLowerCase();
+      const comp = (c.companion_name || '').toLowerCase();
+      return title.includes(q) || comp.includes(q);
+    });
+    return pool
+      .slice()
+      .sort((a, b) => {
+        const bmDiff = Number(Boolean(b.is_bookmarked)) - Number(Boolean(a.is_bookmarked));
+        if (bmDiff !== 0) return bmDiff;
+        return new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime();
+      })
+      .slice(0, 5);
+  }, [lightConversations, conversationQuery]);
+
+  const filteredGuideMatches = useMemo(() => {
+    const q = guideQuery.trim();
+    if (!q) return null;
+    return searchExperienceDirectory(chatEntries, q, 'chat').chatMatches;
+  }, [chatEntries, guideQuery]);
+
+  const chatEntryBySlug = useMemo(() => {
+    const map = new Map<string, ExperienceEntry>();
+    for (const e of chatEntries) {
+      map.set(e.slug.toLowerCase(), e);
+      if (e.expertSlug) map.set(e.expertSlug.toLowerCase(), e);
+    }
+    return map;
+  }, [chatEntries]);
+
+  const pinnedFavouriteConversations = useMemo(() => {
+    if (chatBridge) {
+      return chatBridge.conversations
+        .filter((c) => c.pillar !== 'clarity' && Boolean(c.is_bookmarked))
+        .slice()
+        .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime())
+        .map((c) => {
+          const isCompanion = c.pillar === 'companion' || Boolean(c.companion_persona_json);
+          const compSlug = (c.companion_slug || c.companion_persona_json?.slug || '').toLowerCase();
+          const compCard = compSlug ? chatBridge.companionCatalog.find((k) => k.slug.toLowerCase() === compSlug) : undefined;
+          const expertSlug = c.expert_slug || 'vedic_astrologer';
+          const expertMeta = chatBridge.catalog?.experts?.find((e) => e.slug === expertSlug);
+          const displayTitle =
+            isCompanion && compCard?.name && (!c.title || c.title === 'Companion Chat')
+              ? compCard.name
+              : c.title || 'Untitled conversation';
+          return {
+            id: c.id,
+            title: displayTitle,
+            isCompanion,
+            avatarUrl: isCompanion
+              ? compCard?.avatar_url ?? c.companion_persona_json?.avatar_url ?? null
+              : resolveCouncilExpertAvatarUrl(expertSlug, chatBridge.catalog),
+            avatarName: isCompanion
+              ? compCard?.name || c.companion_persona_json?.name || displayTitle
+              : expertMeta?.displayName || 'Astrologer',
+            palette: isCompanion
+              ? compCard?.monogram_palette ?? c.companion_persona_json?.monogram_palette ?? undefined
+              : undefined,
+            expertSlug,
+          };
+        });
+    }
+    return lightConversations
+      .filter((c) => c.pillar !== 'clarity' && Boolean(c.is_bookmarked))
+      .slice()
+      .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime())
+      .map((c) => {
+        const isCompanion = c.pillar === 'companion';
+        const matchEntry = c.companion_slug
+          ? chatEntryBySlug.get(c.companion_slug.toLowerCase())
+          : !isCompanion
+          ? chatEntryBySlug.get('vedic_astrologer')
+          : undefined;
+        return {
+          id: c.id,
+          title: c.title || c.companion_name || 'Untitled conversation',
+          isCompanion,
+          avatarUrl: matchEntry?.avatarUrl ?? null,
+          avatarName: c.companion_name || matchEntry?.title || (isCompanion ? 'Companion' : 'Astrologer'),
+          palette: matchEntry?.monogramPalette ?? undefined,
+          expertSlug: 'vedic_astrologer',
+        };
+      });
+  }, [chatBridge, lightConversations, chatEntryBySlug]);
 
   const starterEntries = useMemo(() => {
     const pool = sidebarState.mode === 'chat' ? chatEntries : appEntries;
@@ -269,24 +385,27 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
 
   // Theme tokens using explicit hex/rgba (safe for Tailwind Play CDN v3)
   const shellBg = isDark
-    ? 'bg-[#141413] text-[#ECE7DE] border-[#23221F]'
+    ? 'bg-[#13171B] text-[#ECE7DE] border-[rgba(236,231,222,0.06)]'
     : 'bg-[#F3EFE7] text-[#3D3830] border-[rgba(61,56,48,0.12)]';
-  const divider = isDark ? 'border-[#23221F]' : 'border-[rgba(61,56,48,0.10)]';
-  const mutedText = isDark ? 'text-[#A69E91]' : 'text-[#6E665B]';
+  const divider = isDark ? 'border-[rgba(236,231,222,0.06)]' : 'border-[rgba(61,56,48,0.10)]';
+  const mutedText = isDark ? 'text-[#9AA2AC]' : 'text-[#6E665B]';
   const activeRowClass = isDark
-    ? 'bg-[#252420] text-[#ECE7DE] border border-[#3B362C]'
+    ? 'bg-[#1F252D] text-[#ECE7DE]'
     : 'bg-[#FFFFFF] text-[#3D3830] border border-[rgba(61,56,48,0.14)] shadow-[0_1px_2px_rgba(61,56,48,0.06)]';
   const idleRowClass = isDark
-    ? 'text-[#DED7CB] border border-transparent hover:bg-[#1D1C1A]'
+    ? 'text-[#ECE7DE]/90 hover:bg-[#1B2027]'
     : 'text-[#3D3830] border border-transparent hover:bg-[rgba(255,255,255,0.65)]';
   const trackBg = isDark
-    ? 'bg-[#0F0F0E] border border-[#23221F]'
+    ? 'bg-[#0B0E11]'
     : 'bg-[#E8E1D4] border border-[rgba(61,56,48,0.10)]';
-  const pillSelected = isDark
-    ? 'bg-[#2B2924] text-[#ECE7DE] border border-[#403B30]'
+  const primaryPillSelected = isDark
+    ? 'cc-brass-pill'
+    : 'bg-[#FFFFFF] text-[#3D3830] border border-[rgba(61,56,48,0.14)] shadow-[0_1px_2px_rgba(61,56,48,0.07)]';
+  const secondaryPillSelected = isDark
+    ? 'cc-slate-glass-pill'
     : 'bg-[#FFFFFF] text-[#3D3830] border border-[rgba(61,56,48,0.14)] shadow-[0_1px_2px_rgba(61,56,48,0.07)]';
   const pillIdle = isDark
-    ? 'text-[#A69E91] hover:text-[#ECE7DE]'
+    ? 'text-[#9AA2AC] hover:text-[#ECE7DE]'
     : 'text-[#5C5449] hover:text-[#3D3830]';
 
   const handleOpenConversation = (conversationId: string) => {
@@ -330,10 +449,12 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
             </div>
           ) : (
             <span
-              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border ${
+              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
                 isDark
-                  ? 'bg-[#28241E] border-[#3A332A] text-[#D4B47A]'
-                  : 'bg-[#FAF7F2] border-[rgba(61,56,48,0.12)] text-[#8B7355]'
+                  ? active
+                    ? 'cc-glass-orb text-[#D6BF94]'
+                    : 'cc-glass-orb text-[#9AA2AC] group-hover:text-[#CBB894]'
+                  : 'bg-[#FAF7F2] border border-[rgba(61,56,48,0.12)] text-[#8B7355]'
               }`}
               style={
                 !isDark && entry.monogramPalette
@@ -355,7 +476,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
                 {entry.title}
               </span>
               {entry.publishStatus === 'admin_preview' && (
-                <span className="shrink-0 rounded px-1 py-0.5 text-[9px] font-bold uppercase tracking-wider bg-[#B8965A] text-[#111110]">
+                <span className="shrink-0 rounded px-1 py-0.5 text-[9px] font-bold uppercase tracking-wider bg-[#CBB894] text-[#111418]">
                   Draft
                 </span>
               )}
@@ -376,11 +497,11 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
           }}
           aria-pressed={fav}
           aria-label={fav ? `Remove ${entry.title} from favourites` : `Pin ${entry.title} to favourites`}
-          className={`shrink-0 rounded-lg p-1.5 transition-colors cursor-pointer ${
+          className={`shrink-0 rounded-lg p-1.5 transition-colors motion-reduce:transition-none cursor-pointer ${
             fav
               ? 'text-[#C26D5C] opacity-100'
               : isDark
-              ? 'text-[#7F776A] opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-[#2B2924] hover:text-[#E8C5B8]'
+              ? 'text-[#9AA2AC] opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-[#1B2027] hover:text-[#E8C5B8]'
               : 'text-[#8B8275] opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-[#EFEAE0] hover:text-[#B85A47]'
           }`}
         >
@@ -394,14 +515,43 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
     const { chatMatches, appMatches, crossScopeHint } = searchResult;
     const isChatScope = effectiveSearchScope === 'chat';
     const visibleItems = isChatScope ? chatMatches : appMatches;
-    const hasResults = visibleItems.length > 0;
+    const qLower = activeQuery.trim().toLowerCase();
+    const convMatches = isChatScope && qLower
+      ? (chatBridge
+          ? chatBridge.conversations
+              .filter((c) => c.pillar !== 'clarity' && (c.title || '').toLowerCase().includes(qLower))
+              .map((c) => ({ id: c.id, title: c.title || 'Untitled conversation' }))
+          : lightConversations
+              .filter((c) => (c.title || '').toLowerCase().includes(qLower))
+              .map((c) => ({ id: c.id, title: c.title })))
+      : [];
+    const hasResults = visibleItems.length > 0 || convMatches.length > 0;
 
     return (
       <div className="space-y-3">
-        {hasResults && (
+        {convMatches.length > 0 && (
           <div className="space-y-1">
             <p className={`px-2 text-[10.5px] font-bold uppercase tracking-[0.09em] ${mutedText}`}>
-              {isChatScope ? 'Chat' : 'Apps'} ({visibleItems.length})
+              Conversations
+            </p>
+            {convMatches.slice(0, 12).map((conv) => (
+              <button
+                key={conv.id}
+                type="button"
+                onClick={() => handleOpenConversation(conv.id)}
+                className={`w-full flex items-center gap-2 rounded-xl px-2 py-1.5 text-left transition-colors cursor-pointer ${idleRowClass}`}
+              >
+                <MessageSquare className={`h-3.5 w-3.5 shrink-0 ${mutedText}`} />
+                <span className="truncate text-[12px] font-medium flex-1">{conv.title}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {visibleItems.length > 0 && (
+          <div className="space-y-1">
+            <p className={`px-2 text-[10.5px] font-bold uppercase tracking-[0.09em] ${mutedText}`}>
+              {isChatScope ? 'Chat' : 'Apps'}
             </p>
             {visibleItems.map((entry) => renderExperienceRow(entry, false))}
           </div>
@@ -409,22 +559,22 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
 
         {!hasResults && (
           <div
-            className={`rounded-xl border px-3 py-4 text-center space-y-2 ${
+            className={`rounded-xl px-3 py-4 text-center space-y-2 ${
               isDark
-                ? 'bg-[#1A1917] border-[#2B2924]'
-                : 'bg-[#FAF7F2] border-[rgba(61,56,48,0.12)]'
+                ? 'bg-[#181D23]'
+                : 'bg-[#FAF7F2] border border-[rgba(61,56,48,0.12)]'
             }`}
           >
-            <p className={`text-xs font-semibold ${isDark ? 'text-[#E8E2D7]' : 'text-[#3D3830]'}`}>
+            <p className={`text-xs font-semibold ${isDark ? 'text-[#ECE7DE]' : 'text-[#3D3830]'}`}>
               No matches in {isChatScope ? 'Chat' : 'Apps'}
             </p>
             {crossScopeHint && (
               <button
                 type="button"
                 onClick={() => setSearchScope(crossScopeHint.type === 'chat' ? 'chat' : 'apps')}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition-colors cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition-colors motion-reduce:transition-none cursor-pointer ${
                   isDark
-                    ? 'bg-[#2B2720] text-[#DFC592] hover:bg-[#353026]'
+                    ? 'bg-[rgba(194,176,139,0.14)] text-[#D6BF94] hover:bg-[rgba(194,176,139,0.22)]'
                     : 'bg-[#EFEAE0] text-[#5C4A2C] hover:bg-[#E5DCCB]'
                 }`}
               >
@@ -453,7 +603,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
         activeExperienceNav
           ? {
               backgroundColor: activeExperienceNav.navBg,
-              borderRightColor: isDark ? 'rgba(184, 150, 90, 0.16)' : undefined,
+              borderRightColor: isDark ? 'rgba(204, 187, 152, 0.14)' : undefined,
               ['--cc-exp-accent' as string]: activeExperienceNav.accent,
             }
           : undefined
@@ -462,21 +612,41 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
         inMobileDrawer ? 'w-full border-r-0' : 'w-[288px]'
       } ${shellBg}`}
     >
-      {/* Prominent Active Birth Profile */}
-      <div className={`px-3 pt-3 pb-2.5 space-y-2.5 border-b ${divider}`}>
-        <div className="rounded-xl overflow-hidden">
+      {/* Prominent Active Birth Profile (no overflow-hidden so dropdown renders freely) */}
+      <div className={`px-3 pt-2.5 pb-2 space-y-2 border-b ${divider}`}>
+        <div className="-mx-2.5 -mt-1">
           <SidebarProfileSwitcher isDark={isDark} onNavigate={onNavigate} />
         </div>
 
-        {/* Chat | Apps Mode Toggle */}
-        <div className={`flex items-center gap-1 rounded-xl p-0.5 ${trackBg}`} role="tablist" aria-label="Workspace mode">
+        {/* [ Home ] [ Chat ] [ Apps ] Destination Buttons */}
+        <div className={`flex items-center gap-1 rounded-xl p-0.5 ${trackBg}`} role="tablist" aria-label="Workspace destination">
           <button
             type="button"
             role="tab"
-            aria-selected={sidebarState.mode === 'chat'}
-            onClick={() => setMode('chat')}
-            className={`flex-1 rounded-lg py-1.5 text-xs font-bold transition-colors cursor-pointer ${
-              sidebarState.mode === 'chat' ? pillSelected : pillIdle
+            aria-selected={isHomeActive}
+            aria-label="Home"
+            title="Home"
+            onClick={() => {
+              onNavigate?.();
+              navigate('/app/home');
+            }}
+            className={`shrink-0 inline-flex items-center justify-center rounded-lg px-2.5 py-1.5 transition-colors motion-reduce:transition-none cursor-pointer ${
+              isHomeActive ? primaryPillSelected : pillIdle
+            }`}
+          >
+            <Home className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={!isHomeActive && sidebarState.mode === 'chat'}
+            onClick={() => {
+              setMode('chat');
+              onNavigate?.();
+              navigate('/app/consultants');
+            }}
+            className={`flex-1 rounded-lg py-1.5 text-xs font-bold transition-colors motion-reduce:transition-none cursor-pointer ${
+              !isHomeActive && sidebarState.mode === 'chat' ? primaryPillSelected : pillIdle
             }`}
           >
             Chat
@@ -484,111 +654,114 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
           <button
             type="button"
             role="tab"
-            aria-selected={sidebarState.mode === 'apps'}
-            onClick={() => setMode('apps')}
-            className={`flex-1 rounded-lg py-1.5 text-xs font-bold transition-colors cursor-pointer ${
-              sidebarState.mode === 'apps' ? pillSelected : pillIdle
+            aria-selected={!isHomeActive && sidebarState.mode === 'apps'}
+            onClick={() => {
+              setMode('apps');
+              onNavigate?.();
+              navigate('/app/apps');
+            }}
+            className={`flex-1 rounded-lg py-1.5 text-xs font-bold transition-colors motion-reduce:transition-none cursor-pointer ${
+              !isHomeActive && sidebarState.mode === 'apps' ? primaryPillSelected : pillIdle
             }`}
           >
             Apps
           </button>
         </div>
 
-        {/* Explore Chat / Explore Apps action */}
-        <button
-          type="button"
-          onClick={() => {
-            onNavigate?.();
-            navigate(sidebarState.mode === 'chat' ? '/app/consultants' : '/app/apps');
-          }}
-          className={`w-full flex items-center justify-between gap-2 rounded-xl border px-3 py-1.5 text-[11.5px] font-semibold transition-colors cursor-pointer ${
-            isDark
-              ? 'border-[#2B2924] bg-[#191816] text-[#E6DEC9] hover:bg-[#242320]'
-              : 'border-[rgba(61,56,48,0.12)] bg-[#FAF7F2] text-[#3D3830] hover:bg-[#FFFFFF]'
-          }`}
-        >
-          <span className="inline-flex items-center gap-1.5">
-            {sidebarState.mode === 'chat' ? (
-              <Compass className="h-3.5 w-3.5 text-[#B8965A]" />
-            ) : (
-              <LayoutGrid className="h-3.5 w-3.5 text-[#B8965A]" />
-            )}
-            <span>{sidebarState.mode === 'chat' ? 'Explore Chat' : 'Explore Apps'}</span>
-          </span>
-          <ArrowUpRight className={`h-3.5 w-3.5 ${mutedText}`} />
-        </button>
+        {/* Direct New Chat action on Home and Chat (Explore now lives directly on the Chat & Apps tabs) */}
+        {(isHomeActive || sidebarState.mode === 'chat') && (
+          <button
+            type="button"
+            onClick={handleNewChat}
+            className={`w-full inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition-colors motion-reduce:transition-none cursor-pointer ${
+              isDark
+                ? 'cc-new-chat-glass'
+                : 'bg-[#4A453D] text-[#FAF7F2] hover:bg-[#38342E]'
+            }`}
+          >
+            <MessageSquarePlus className={`h-3.5 w-3.5 shrink-0 ${isDark ? 'text-[#CBB894]' : ''}`} />
+            <span>New Chat</span>
+          </button>
+        )}
 
-        {/* Dual-level alias-aware search */}
-        <div className="space-y-1.5">
-          <div className="relative">
-            <Search className={`pointer-events-none h-3.5 w-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 ${mutedText}`} />
-            <input
-              type="text"
-              value={activeQuery}
-              onFocus={() => setIsSearchFocused(true)}
-              onBlur={() => {
-                window.setTimeout(() => setIsSearchFocused(false), 160);
-              }}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={
-                sidebarState.mode === 'chat'
-                  ? 'Search experts, topics…'
-                  : 'Search apps, money, love…'
-              }
-              aria-label="Search workspace directory"
-              className={`w-full rounded-xl border pl-8 pr-7 py-1.5 text-xs focus:outline-none ${
-                isDark
-                  ? 'bg-[#0F0F0E] border-[#242320] text-[#ECE7DE] placeholder:text-[#7E7668] focus:border-[#B8965A]'
-                  : 'bg-[#FFFFFF] border-[rgba(61,56,48,0.12)] text-[#3D3830] placeholder:text-[#8B8275] focus:border-[#8B7355]'
-              }`}
-            />
-            {activeQuery && (
-              <button
-                type="button"
-                aria-label="Clear search"
-                onClick={() => setSearchQuery('')}
-                className={`absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 cursor-pointer ${mutedText}`}
-              >
-                <X className="h-3 w-3" />
-              </button>
+        {/* Dual-level alias-aware search (Apps mode only — Chat uses separate searches inside Conversations and Guides) */}
+        {!isHomeActive && sidebarState.mode === 'apps' && (
+          <div className="space-y-1.5">
+            <div className="relative">
+              <Search className={`pointer-events-none h-3.5 w-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 ${mutedText}`} />
+              <input
+                type="text"
+                value={activeQuery}
+                onFocus={() => setIsSearchFocused(true)}
+                onBlur={() => {
+                  window.setTimeout(() => setIsSearchFocused(false), 160);
+                }}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={
+                  sidebarState.mode === 'chat'
+                    ? 'Search experts, topics…'
+                    : 'Search apps, money, love…'
+                }
+                aria-label="Search workspace directory"
+                className={`w-full rounded-xl pl-8 pr-7 py-1.5 text-xs focus:outline-none ${
+                  isDark
+                    ? 'bg-[#0B0E11] text-[#ECE7DE] placeholder:text-[#9AA2AC]/70 focus:ring-1 focus:ring-[#CBB894]/40'
+                    : 'border border-[rgba(61,56,48,0.12)] bg-[#FFFFFF] text-[#3D3830] placeholder:text-[#8B8275] focus:border-[#8B7355]'
+                }`}
+              />
+              {activeQuery && (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  onClick={() => setSearchQuery('')}
+                  className={`absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 cursor-pointer ${mutedText}`}
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+            </div>
+
+            {showSearchChips && (
+              <div className="flex items-center justify-between gap-2 px-0.5">
+                <span className={`text-[10.5px] font-medium ${mutedText}`}>
+                  Showing {effectiveSearchScope === 'chat' ? 'Chat' : 'Apps'} matches
+                </span>
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => setSearchScope(null)}
+                  className={`text-[10.5px] font-semibold cursor-pointer ${
+                    isDark ? 'text-[#D6BF94] hover:underline' : 'text-[#7A613A] hover:underline'
+                  }`}
+                >
+                  Back to {sidebarState.mode === 'chat' ? 'Chat' : 'Apps'}
+                </button>
+              </div>
             )}
           </div>
+        )}
 
-          {showSearchChips && (
-            <div className="flex items-center justify-between gap-2 px-0.5">
-              <span className={`text-[10.5px] font-medium ${mutedText}`}>
-                Showing {effectiveSearchScope === 'chat' ? 'Chat' : 'Apps'} matches
-              </span>
-              <button
-                type="button"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => setSearchScope(null)}
-                className={`text-[10.5px] font-semibold cursor-pointer ${
-                  isDark ? 'text-[#DFC592] hover:underline' : 'text-[#7A613A] hover:underline'
-                }`}
-              >
-                Back to {sidebarState.mode === 'chat' ? 'Chat' : 'Apps'}
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* Recent | Favourites | All view tabs (independent per mode) */}
-        {!activeQuery.trim() && (
+        {/* Mode-specific view tabs */}
+        {!isHomeActive && (sidebarState.mode === 'chat' || !activeQuery.trim()) && (
           <div className={`flex items-center gap-1 rounded-xl p-0.5 ${trackBg}`}>
-            {(
-              [
-                { id: 'recent', label: 'Recent' },
-                { id: 'favourites', label: 'Favourites' },
-                { id: 'all', label: 'All' },
-              ] as const
+            {(sidebarState.mode === 'chat'
+              ? ([
+                  { id: 'recent', label: 'Conversations' },
+                  { id: 'favourites', label: 'Favourites' },
+                  { id: 'all', label: 'Guides' },
+                ] as const)
+              : ([
+                  { id: 'recent', label: 'Recent' },
+                  { id: 'favourites', label: 'Favourites' },
+                  { id: 'all', label: 'All' },
+                ] as const)
             ).map((tab) => (
               <button
                 key={tab.id}
                 type="button"
                 onClick={() => setView(tab.id)}
-                className={`flex-1 rounded-lg py-1 text-[11px] font-bold transition-colors cursor-pointer ${
-                  activeView === tab.id ? pillSelected : pillIdle
+                className={`flex-1 rounded-lg py-1 text-[11px] font-bold transition-colors motion-reduce:transition-none cursor-pointer ${
+                  activeView === tab.id ? secondaryPillSelected : pillIdle
                 }`}
               >
                 {tab.label}
@@ -596,33 +769,69 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
             ))}
           </div>
         )}
-
-        {/* New Chat lives exclusively inside Chat mode, directly below Recent | Favourites | All */}
-        {sidebarState.mode === 'chat' && !activeQuery.trim() && (
-          <button
-            type="button"
-            onClick={handleNewChat}
-            className={`w-full inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-bold transition-colors cursor-pointer ${
-              isDark
-                ? 'bg-[#ECE7DE] text-[#111110] hover:bg-[#FFFFFF]'
-                : 'bg-[#4A453D] text-[#FAF7F2] hover:bg-[#38342E]'
-            }`}
-          >
-            <MessageSquarePlus className="h-3.5 w-3.5 shrink-0" />
-            <span>New Chat</span>
-          </button>
-        )}
       </div>
 
-      {/* Scrollable Directory / Conversations Content */}
+      {/* Scrollable Directory / Conversations / Home Outline Content */}
       <div
         ref={scrollContainerRef}
         onScroll={(e) => {
-          setModeScrollTop(sidebarState.mode, e.currentTarget.scrollTop);
+          if (!isHomeActive) {
+            setModeScrollTop(sidebarState.mode, e.currentTarget.scrollTop);
+          }
         }}
         className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-2.5 py-2.5 space-y-3"
       >
-        {activeQuery.trim() ? (
+        {isHomeActive ? (
+          <div className="space-y-3">
+            <div className="space-y-0.5">
+              <p className={`px-2 pb-1 text-[10.5px] font-bold uppercase tracking-[0.09em] ${mutedText}`}>
+                On This Page
+              </p>
+              {(
+                [
+                  { id: 'home-timing', label: 'Your Time' },
+                  { id: 'home-explore', label: 'Explore Modules' },
+                  { id: 'home-continue', label: 'Continue' },
+                  { id: 'home-favourites', label: 'Favourites' },
+                ] as const
+              ).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    onNavigate?.();
+                    const el = document.getElementById(item.id);
+                    if (el) {
+                      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }
+                  }}
+                  className={`w-full flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-[12px] font-medium transition-colors motion-reduce:transition-none cursor-pointer ${idleRowClass}`}
+                >
+                  <span className="truncate">{item.label}</span>
+                  <ChevronRight className={`h-3 w-3 shrink-0 ${mutedText}`} />
+                </button>
+              ))}
+            </div>
+
+            {chatBridge?.activeConversationId && (
+              <div className={`pt-2.5 border-t space-y-1 ${divider}`}>
+                <p className={`px-2 text-[10.5px] font-bold uppercase tracking-[0.09em] ${mutedText}`}>
+                  Active Thread
+                </p>
+                <button
+                  type="button"
+                  onClick={() => handleOpenConversation(chatBridge.activeConversationId!)}
+                  className={`w-full flex items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors motion-reduce:transition-none cursor-pointer ${idleRowClass}`}
+                >
+                  <MessageSquare className={`h-3.5 w-3.5 shrink-0 ${isDark ? 'text-[#CBB894]' : 'text-[#8B7355]'}`} />
+                  <span className="truncate text-[12px] font-medium flex-1">
+                    Return to conversation
+                  </span>
+                </button>
+              </div>
+            )}
+          </div>
+        ) : sidebarState.mode === 'apps' && activeQuery.trim() ? (
           renderSearchResults()
         ) : activeView === 'recent' ? (
           sidebarState.mode === 'apps' ? (
@@ -665,11 +874,17 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
                           onNavigate?.();
                           navigate(target);
                         }}
-                        className={`w-full flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors cursor-pointer ${idleRowClass}`}
+                        className={`w-full flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors motion-reduce:transition-none cursor-pointer ${idleRowClass} ${
+                          isDark && run.status === 'running' ? 'cc-filament-ice' : ''
+                        }`}
                       >
                         <span
                           className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
-                            isDark ? 'bg-[#2A251F] text-[#D4B47A]' : 'bg-[#EAE3D7] text-[#8B7355]'
+                            isDark
+                              ? run.status === 'running'
+                                ? 'cc-glass-orb text-[#9FD4E4]'
+                                : 'cc-glass-orb text-[#CBB894]'
+                              : 'bg-[#EAE3D7] text-[#8B7355]'
                           }`}
                         >
                           {run.status === 'running' ? (
@@ -682,7 +897,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
                           {run.appTitle}
                         </span>
                         {run.status === 'running' && (
-                          <span className={`shrink-0 text-[10px] font-medium ${mutedText}`}>
+                          <span className={`shrink-0 text-[10px] font-medium ${isDark ? 'text-[#9FD4E4]' : mutedText}`}>
                             Running
                           </span>
                         )}
@@ -693,13 +908,89 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
               )}
             </div>
           ) : (
-            /* RECENT — CHAT MODE: Auto-grouped collapsible folders */
-            <div className="space-y-3">
-              {(() => {
+            /* CONVERSATIONS — CHAT MODE: Dedicated search + RECENT (with DPs & ... menu) + flat Chart Folders (no "Charts" wrapper header) */
+            <div className="space-y-2.5">
+              <div className="relative">
+                <Search className={`pointer-events-none h-3.5 w-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 ${mutedText}`} />
+                <input
+                  type="text"
+                  value={conversationQuery}
+                  onChange={(e) => setConversationQuery(e.target.value)}
+                  placeholder="Search conversations…"
+                  aria-label="Search conversations"
+                  className={`w-full rounded-xl pl-8 pr-7 py-1.5 text-xs focus:outline-none ${
+                    isDark
+                      ? 'bg-[#0B0E11] text-[#ECE7DE] placeholder:text-[#9AA2AC]/70 focus:ring-1 focus:ring-[#CBB894]/40'
+                      : 'border border-[rgba(61,56,48,0.12)] bg-[#FFFFFF] text-[#3D3830] placeholder:text-[#8B8275] focus:border-[#8B7355]'
+                  }`}
+                />
+                {conversationQuery && (
+                  <button
+                    type="button"
+                    aria-label="Clear conversations search"
+                    onClick={() => setConversationQuery('')}
+                    className={`absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 cursor-pointer ${mutedText}`}
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+
+              {chatBridge ? (
+                <ChatSidebar
+                  embeddedInWorkspaceSidebar
+                  profiles={chatBridge.profiles}
+                  conversations={filteredBridgeConversations}
+                  catalog={chatBridge.catalog}
+                  companionCatalog={chatBridge.companionCatalog}
+                  activeConversationId={chatBridge.activeConversationId}
+                  activeTabConversationIds={chatBridge.activeTabConversationIds}
+                  maxActiveTabs={chatBridge.maxActiveTabs}
+                  favorites={chatBridge.favorites}
+                  searchQuery={conversationQuery}
+                  sortBy={chatBridge.sortBy}
+                  isLocked={false}
+                  isCollapsed={false}
+                  showMobileDrawer={false}
+                  onCloseMobileDrawer={() => onNavigate?.()}
+                  onToggleCollapse={() => {}}
+                  onToggleLock={() => {}}
+                  onSearchChange={setConversationQuery}
+                  onSortChange={chatBridge.onSortChange}
+                  onSelectConversation={(id) => {
+                    onNavigate?.();
+                    if (!location.pathname.startsWith('/app/chat')) {
+                      navigate(`/app/chat/${id}`);
+                    }
+                    chatBridge.onSelectConversation(id);
+                  }}
+                  onToggleActiveTab={chatBridge.onToggleActiveTab}
+                  onCreateConversation={(pid, modeType) => {
+                    onNavigate?.();
+                    if (!location.pathname.startsWith('/app/chat')) {
+                      navigate('/app/chat');
+                    }
+                    chatBridge.onCreateConversation(pid, modeType);
+                  }}
+                  onStartNewCompanion={() => {
+                    onNavigate?.();
+                    navigate('/app/consultants');
+                  }}
+                  onOpenClarity={chatBridge.onOpenClarity}
+                  onOpenAddChartModal={chatBridge.onOpenAddChartModal}
+                  onToggleBookmark={chatBridge.onToggleBookmark}
+                  onRenameConversation={chatBridge.onRenameConversation}
+                  onSaveConversationToNotes={chatBridge.onSaveConversationToNotes}
+                  savedConversationIds={chatBridge.savedConversationIds}
+                  onDeleteConversation={chatBridge.onDeleteConversation}
+                  onLoadFavorites={chatBridge.onLoadFavorites}
+                />
+              ) : (() => {
                 const profileEntries = Object.entries(groupedRecentConversations.byProfile).filter(
                   ([, list]) => list.length > 0
                 );
                 const hasAny =
+                  filteredLightTopRecent.length > 0 ||
                   profileEntries.length > 0 ||
                   groupedRecentConversations.learning.length > 0 ||
                   groupedRecentConversations.general.length > 0;
@@ -707,343 +998,424 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
                 if (!hasAny) {
                   return (
                     <div
-                      className={`rounded-xl border px-3 py-5 text-center space-y-2 ${
+                      className={`rounded-xl px-3 py-5 text-center space-y-2 ${
                         isDark
-                          ? 'bg-[#1A1917] border-[#2B2924]'
-                          : 'bg-[#FAF7F2] border-[rgba(61,56,48,0.12)]'
+                          ? 'bg-[#181D23]'
+                          : 'bg-[#FAF7F2] border border-[rgba(61,56,48,0.12)]'
                       }`}
                     >
-                      <MessageSquare className="mx-auto h-5 w-5 text-[#B8965A]" />
+                      <MessageSquare className={`mx-auto h-5 w-5 ${isDark ? 'text-[#CBB894]' : 'text-[#B8965A]'}`} />
                       <p className={`text-xs font-semibold ${isDark ? 'text-[#ECE7DE]' : 'text-[#3D3830]'}`}>
-                        No recent conversations yet
+                        {conversationQuery.trim() ? 'No matching conversations' : 'No conversations yet'}
                       </p>
                       <p className={`text-[11px] leading-relaxed ${mutedText}`}>
-                        Start a new chat to organize threads by birth chart, learning, and general topics.
+                        {conversationQuery.trim()
+                          ? 'Try a different keyword.'
+                          : 'Start a new chat to organize threads by birth chart.'}
                       </p>
                     </div>
                   );
                 }
 
-                const renderConvRow = (conv: (typeof lightConversations)[number]) => {
-                  const isActiveConv =
-                    location.pathname === `/app/chat/${conv.id}` ||
-                    chatBridge?.activeConversationId === conv.id;
+                const renderLightConvRow = (conv: (typeof lightConversations)[number], keyPrefix = '') => {
+                  const isActiveConv = location.pathname === `/app/chat/${conv.id}`;
+                  const isCompanion = conv.pillar === 'companion';
+                  const matchEntry = conv.companion_slug
+                    ? chatEntryBySlug.get(conv.companion_slug.toLowerCase())
+                    : !isCompanion
+                    ? chatEntryBySlug.get('vedic_astrologer')
+                    : undefined;
                   return (
                     <button
-                      key={conv.id}
+                      key={`${keyPrefix}${conv.id}`}
                       type="button"
                       onClick={() => handleOpenConversation(conv.id)}
-                      className={`w-full flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors cursor-pointer ${
+                      className={`w-full flex items-center gap-2 rounded-xl px-2 py-1.5 text-left transition-colors motion-reduce:transition-none cursor-pointer ${
                         isActiveConv ? activeRowClass : idleRowClass
                       }`}
                     >
-                      <span
-                        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${
-                          isDark ? 'bg-[#26231D] text-[#D4B47A]' : 'bg-[#EAE3D7] text-[#8B7355]'
-                        }`}
-                      >
-                        <MessageSquare className="h-3 w-3" />
-                      </span>
-                      <span className="truncate text-[12px] font-medium flex-1">
-                        {conv.title}
+                      {isCompanion ? (
+                        <CompanionAvatar
+                          name={conv.companion_name || matchEntry?.title || conv.title}
+                          avatarUrl={matchEntry?.avatarUrl ?? null}
+                          palette={matchEntry?.monogramPalette ?? undefined}
+                          size="xs"
+                          shape="circle"
+                        />
+                      ) : (
+                        <AstrologerAvatar
+                          name={matchEntry?.title || 'Astrologer'}
+                          slug={matchEntry?.expertSlug || 'vedic_astrologer'}
+                          avatarUrl={matchEntry?.avatarUrl ?? null}
+                          size="xs"
+                        />
+                      )}
+                      <span className="flex items-center gap-1.5 min-w-0 flex-1">
+                        {conv.is_bookmarked && (
+                          <Bookmark
+                            aria-label="Pinned conversation"
+                            className={`h-3 w-3 shrink-0 ${
+                              isDark ? 'fill-[#CBB894] text-[#CBB894]' : 'fill-[#8B7355] text-[#8B7355]'
+                            }`}
+                          />
+                        )}
+                        <span className="truncate text-[12.5px] font-medium flex-1">
+                          {conv.title}
+                        </span>
                       </span>
                     </button>
                   );
                 };
 
-                const chartsTotal = profileEntries.reduce((acc, [, list]) => acc + list.length, 0);
-                const chartsOpen = isSectionOpen('recent-chat:charts', true);
+                const recentOpen = isSectionOpen('recent-chat:top-recent', true);
                 const learningOpen = isSectionOpen('recent-chat:learning', true);
                 const generalOpen = isSectionOpen('recent-chat:general', true);
 
                 return (
-                  <>
-                    {chartsTotal > 0 && (
+                  <div className="space-y-2.5">
+                    {/* Top 5 Recent Chats directly with Astrologer / Companion DPs */}
+                    {filteredLightTopRecent.length > 0 && (
                       <section className="space-y-1">
                         <button
                           type="button"
-                          onClick={() => toggleSectionExpanded('recent-chat:charts', true)}
-                          className={`w-full flex items-center justify-between px-2 py-1 text-[10.5px] font-bold uppercase tracking-[0.09em] cursor-pointer ${mutedText}`}
+                          onClick={() => toggleSectionExpanded('recent-chat:top-recent', true)}
+                          className={`w-full flex items-center gap-1.5 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-[0.08em] cursor-pointer ${mutedText}`}
                         >
-                          <span className="inline-flex items-center gap-1">
-                            {chartsOpen ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
-                            <span>Charts</span>
-                          </span>
-                          <span className="font-mono text-[10px]">{chartsTotal}</span>
+                          {recentOpen ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+                          <span>Recent</span>
                         </button>
-                        {chartsOpen && (
-                          <div className="space-y-1.5 pl-1">
-                            {profileEntries.map(([profileId, list]) => {
-                              const folderKey = `recent-chat:profile:${profileId}`;
-                              const folderOpen = isSectionOpen(folderKey, true);
-                              const label = profileNameMap.get(profileId) || 'Birth Chart';
-                              return (
-                                <div key={profileId} className="space-y-0.5">
-                                  <button
-                                    type="button"
-                                    onClick={() => toggleSectionExpanded(folderKey, true)}
-                                    className={`w-full flex items-center justify-between gap-2 rounded-lg px-2 py-1 text-[11px] font-semibold cursor-pointer ${
-                                      isDark
-                                        ? 'text-[#D6CEC0] hover:bg-[#1D1C1A]'
-                                        : 'text-[#4A443B] hover:bg-[rgba(255,255,255,0.65)]'
-                                    }`}
-                                  >
-                                    <span className="inline-flex items-center gap-1.5 min-w-0">
-                                      <FolderOpen className="h-3.5 w-3.5 shrink-0 text-[#B8965A]" />
-                                      <span className="truncate">{label}</span>
-                                    </span>
-                                    <span className={`font-mono text-[10px] ${mutedText}`}>
-                                      {list.length}
-                                    </span>
-                                  </button>
-                                  {folderOpen && (
-                                    <div className="space-y-0.5 pl-2">
-                                      {list.map(renderConvRow)}
-                                    </div>
-                                  )}
-                                </div>
-                              );
-                            })}
+                        {recentOpen && (
+                          <div className="space-y-0.5">
+                            {filteredLightTopRecent.map((conv) => renderLightConvRow(conv, 'light-top-'))}
                           </div>
                         )}
                       </section>
                     )}
+
+                    {/* Chart Folders directly — NO separate "Charts" wrapper heading */}
+                    {profileEntries.map(([profileId, list]) => {
+                      const folderKey = `recent-chat:profile:${profileId}`;
+                      const folderOpen = isSectionOpen(folderKey, false);
+                      const label = profileNameMap.get(profileId) || 'Birth Chart';
+                      return (
+                        <div
+                          key={profileId}
+                          className={`rounded-2xl p-2 space-y-1 ${
+                            isDark
+                              ? 'bg-[#181D23]/75'
+                              : 'border bg-[#EAE3D7]/60 border-[#3D3830]/10'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between px-1">
+                            <button
+                              type="button"
+                              onClick={() => toggleSectionExpanded(folderKey, false)}
+                              className={`flex items-center gap-1.5 text-left min-w-0 flex-1 py-1 text-xs font-bold cursor-pointer ${
+                                isDark
+                                  ? 'text-[#ECE7DE] hover:text-[#D6BF94]'
+                                  : 'text-[#3D3830] hover:text-[#5C5449]'
+                              }`}
+                            >
+                              {folderOpen ? (
+                                <ChevronDown className={`h-3.5 w-3.5 shrink-0 ${mutedText}`} />
+                              ) : (
+                                <ChevronRight className={`h-3.5 w-3.5 shrink-0 ${mutedText}`} />
+                              )}
+                              <span className="truncate">{label}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onNavigate?.();
+                                queueChatLaunch({ kind: 'new', profileId });
+                                navigate(`/app/chat?profileId=${encodeURIComponent(profileId)}&new=1`);
+                              }}
+                              aria-label={`New chat for ${label}`}
+                              className={`p-1 rounded cursor-pointer ${mutedText} ${
+                                isDark ? 'hover:text-[#ECE7DE]' : 'hover:text-[#3D3830]'
+                              }`}
+                            >
+                              <MessageSquarePlus className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                          {folderOpen && (
+                            <div className="space-y-0.5 pl-1">
+                              {list.map((conv) => renderLightConvRow(conv, `light-prof-${profileId}-`))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
 
                     {groupedRecentConversations.learning.length > 0 && (
-                      <section className={`space-y-1 ${chartsTotal > 0 ? `pt-2 border-t ${divider}` : ''}`}>
-                        <button
-                          type="button"
-                          onClick={() => toggleSectionExpanded('recent-chat:learning', true)}
-                          className={`w-full flex items-center justify-between px-2 py-1 text-[10.5px] font-bold uppercase tracking-[0.09em] cursor-pointer ${mutedText}`}
-                        >
-                          <span className="inline-flex items-center gap-1">
-                            {learningOpen ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
-                            <BookOpen className="h-3 w-3 text-[#B8965A]" />
-                            <span>Learning</span>
-                          </span>
-                          <span className="font-mono text-[10px]">
-                            {groupedRecentConversations.learning.length}
-                          </span>
-                        </button>
-                        {learningOpen && (
-                          <div className="space-y-0.5">
-                            {groupedRecentConversations.learning.map(renderConvRow)}
-                          </div>
-                        )}
-                      </section>
-                    )}
-
-                    {groupedRecentConversations.general.length > 0 && (
-                      <section
-                        className={`space-y-1 ${
-                          chartsTotal > 0 || groupedRecentConversations.learning.length > 0
-                            ? `pt-2 border-t ${divider}`
-                            : ''
+                      <div
+                        className={`rounded-2xl p-2 space-y-1 ${
+                          isDark
+                            ? 'bg-[#181D23]/75'
+                            : 'border bg-[#EAE3D7]/60 border-[#3D3830]/10'
                         }`}
                       >
                         <button
                           type="button"
-                          onClick={() => toggleSectionExpanded('recent-chat:general', true)}
-                          className={`w-full flex items-center justify-between px-2 py-1 text-[10.5px] font-bold uppercase tracking-[0.09em] cursor-pointer ${mutedText}`}
+                          onClick={() => toggleSectionExpanded('recent-chat:learning', false)}
+                          className={`w-full flex items-center gap-1.5 px-1 py-1 text-xs font-bold cursor-pointer ${
+                            isDark ? 'text-[#ECE7DE]' : 'text-[#3D3830]'
+                          }`}
                         >
-                          <span className="inline-flex items-center gap-1">
-                            {generalOpen ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
-                            <span>General</span>
-                          </span>
-                          <span className="font-mono text-[10px]">
-                            {groupedRecentConversations.general.length}
-                          </span>
+                          {learningOpen ? <ChevronDown className={`h-3.5 w-3.5 shrink-0 ${mutedText}`} /> : <ChevronRight className={`h-3.5 w-3.5 shrink-0 ${mutedText}`} />}
+                          <BookOpen className={`h-3.5 w-3.5 shrink-0 ${isDark ? 'text-[#CBB894]' : 'text-[#B8965A]'}`} />
+                          <span>Learning</span>
                         </button>
-                        {generalOpen && (
-                          <div className="space-y-0.5">
-                            {groupedRecentConversations.general.map(renderConvRow)}
+                        {learningOpen && (
+                          <div className="space-y-0.5 pl-1">
+                            {groupedRecentConversations.learning.map((conv) => renderLightConvRow(conv, 'light-learn-'))}
                           </div>
                         )}
-                      </section>
+                      </div>
                     )}
-                  </>
+
+                    {groupedRecentConversations.general.length > 0 && (
+                      <div
+                        className={`rounded-2xl p-2 space-y-1 ${
+                          isDark
+                            ? 'bg-[#181D23]/75'
+                            : 'border bg-[#EAE3D7]/60 border-[#3D3830]/10'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => toggleSectionExpanded('recent-chat:general', false)}
+                          className={`w-full flex items-center gap-1.5 px-1 py-1 text-xs font-bold cursor-pointer ${
+                            isDark ? 'text-[#ECE7DE]' : 'text-[#3D3830]'
+                          }`}
+                        >
+                          {generalOpen ? <ChevronDown className={`h-3.5 w-3.5 shrink-0 ${mutedText}`} /> : <ChevronRight className={`h-3.5 w-3.5 shrink-0 ${mutedText}`} />}
+                          <span>General Conversations</span>
+                        </button>
+                        {generalOpen && (
+                          <div className="space-y-0.5 pl-1">
+                            {groupedRecentConversations.general.map((conv) => renderLightConvRow(conv, 'light-gen-'))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 );
               })()}
             </div>
           )
         ) : activeView === 'favourites' ? (
-          <div className="space-y-2">
-            {favouriteEntries.length === 0 ? (
-              <div
-                className={`rounded-xl border px-3 py-5 text-center space-y-2.5 ${
-                  isDark
-                    ? 'bg-[#1A1917] border-[#2B2924]'
-                    : 'bg-[#FAF7F2] border-[rgba(61,56,48,0.12)]'
-                }`}
-              >
-                <Heart className="mx-auto h-5 w-5 text-[#B8965A]" />
-                <p className={`text-xs font-semibold ${isDark ? 'text-[#ECE7DE]' : 'text-[#3D3830]'}`}>
-                  No pinned {sidebarState.mode === 'chat' ? 'chats' : 'apps'} yet
-                </p>
-                <p className={`text-[11px] leading-relaxed ${mutedText}`}>
-                  Tap the heart next to any {sidebarState.mode === 'chat' ? 'guide' : 'app'} to keep it pinned here.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onNavigate?.();
-                    navigate(sidebarState.mode === 'chat' ? '/app/consultants' : '/app/apps');
-                  }}
-                  className={`inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-[11px] font-bold cursor-pointer ${
+          sidebarState.mode === 'chat' ? (
+            /* FAVOURITES — CHAT MODE: Two clean groups (Conversations + Guides) */
+            <div className="space-y-3">
+              {pinnedFavouriteConversations.length === 0 && favouriteEntries.length === 0 ? (
+                <div
+                  className={`rounded-xl px-3 py-5 text-center space-y-2.5 ${
                     isDark
-                      ? 'bg-[#ECE7DE] text-[#111110]'
-                      : 'bg-[#4A453D] text-[#FAF7F2]'
+                      ? 'bg-[#181D23]'
+                      : 'bg-[#FAF7F2] border border-[rgba(61,56,48,0.12)]'
                   }`}
                 >
-                  <span>{sidebarState.mode === 'chat' ? 'Explore Chat' : 'Explore Apps'}</span>
-                  <ArrowUpRight className="h-3 w-3" />
-                </button>
-              </div>
-            ) : (
-              <div className="space-y-1">
-                {favouriteEntries.map((entry) => renderExperienceRow(entry, false))}
-              </div>
-            )}
-          </div>
-        ) : sidebarState.mode === 'chat' ? (
-          /* ALL — CHAT MODE */
-          <div className="space-y-3">
-            {chatGroups.map((group) => {
-              const open = isSectionOpen(group.key, true);
-              return (
-                <section key={group.key} className="space-y-1">
+                  <Heart className={`mx-auto h-5 w-5 ${isDark ? 'text-[#CBB894]' : 'text-[#B8965A]'}`} />
+                  <p className={`text-xs font-semibold ${isDark ? 'text-[#ECE7DE]' : 'text-[#3D3830]'}`}>
+                    No favourites yet
+                  </p>
+                  <p className={`text-[11px] leading-relaxed ${mutedText}`}>
+                    Pin a conversation from its menu or tap the heart next to any guide to keep it here.
+                  </p>
                   <button
                     type="button"
-                    onClick={() => toggleSectionExpanded(group.key, true)}
-                    className={`w-full flex items-center justify-between px-2 py-1 text-[10.5px] font-bold uppercase tracking-[0.09em] cursor-pointer ${mutedText}`}
+                    onClick={() => setView('all')}
+                    className={`inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-[11px] font-bold cursor-pointer ${
+                      isDark ? 'cc-new-chat-glass' : 'bg-[#4A453D] text-[#FAF7F2]'
+                    }`}
                   >
-                    <span className="inline-flex items-center gap-1">
-                      {open ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
-                      <span>{group.label}</span>
-                    </span>
-                    <span className="font-mono text-[10px]">{group.entries.length}</span>
+                    <span>Browse Guides</span>
+                    <ArrowUpRight className="h-3 w-3" />
                   </button>
-                  {open && (
-                    <div className="space-y-0.5">
-                      {group.entries.map((entry) => renderExperienceRow(entry, true))}
-                    </div>
+                </div>
+              ) : (
+                <>
+                  {pinnedFavouriteConversations.length > 0 && (
+                    <section className="space-y-1">
+                      <p className={`px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-[0.09em] ${mutedText}`}>
+                        Conversations
+                      </p>
+                      <div className="space-y-0.5">
+                        {pinnedFavouriteConversations.map((conv) => (
+                          <button
+                            key={conv.id}
+                            type="button"
+                            onClick={() => handleOpenConversation(conv.id)}
+                            className={`w-full flex items-center gap-2 rounded-xl px-2 py-1.5 text-left transition-colors motion-reduce:transition-none cursor-pointer ${
+                              location.pathname === `/app/chat/${conv.id}` ? activeRowClass : idleRowClass
+                            }`}
+                          >
+                            {conv.isCompanion ? (
+                              <CompanionAvatar
+                                name={conv.avatarName}
+                                avatarUrl={conv.avatarUrl}
+                                palette={conv.palette}
+                                size="xs"
+                                shape="circle"
+                              />
+                            ) : (
+                              <AstrologerAvatar
+                                name={conv.avatarName}
+                                slug={conv.expertSlug}
+                                avatarUrl={conv.avatarUrl}
+                                size="xs"
+                              />
+                            )}
+                            <span className="flex items-center gap-1.5 min-w-0 flex-1">
+                              <Bookmark
+                                className={`h-3 w-3 shrink-0 ${
+                                  isDark ? 'fill-[#CBB894] text-[#CBB894]' : 'fill-[#8B7355] text-[#8B7355]'
+                                }`}
+                              />
+                              <span className="truncate text-[12.5px] font-medium flex-1">
+                                {conv.title}
+                              </span>
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </section>
                   )}
-                </section>
-              );
-            })}
 
-            {/* Unified Your Conversations folders */}
-            <section className={`pt-2.5 border-t space-y-1.5 ${divider}`}>
-              <button
-                type="button"
-                onClick={() => toggleSectionExpanded('chat-group:your-conversations', true)}
-                className={`w-full flex items-center justify-between px-2 py-1 text-[10.5px] font-bold uppercase tracking-[0.09em] cursor-pointer ${mutedText}`}
-              >
-                <span className="inline-flex items-center gap-1">
-                  {isSectionOpen('chat-group:your-conversations', true) ? (
-                    <ChevronDown className="h-3 w-3" />
-                  ) : (
-                    <ChevronRight className="h-3 w-3" />
-                  )}
-                  <span>Your Conversations</span>
-                </span>
-                <span className="font-mono text-[10px]">
-                  {chatBridge
-                    ? chatBridge.conversations.filter((c) => c.pillar !== 'clarity').length
-                    : lightConversations.length}
-                </span>
-              </button>
-
-              {isSectionOpen('chat-group:your-conversations', true) && (
-                chatBridge ? (
-                  <div className="rounded-xl overflow-hidden">
-                    <ChatSidebar
-                      embeddedInWorkspaceSidebar
-                      profiles={chatBridge.profiles}
-                      conversations={chatBridge.conversations}
-                      catalog={chatBridge.catalog}
-                      companionCatalog={chatBridge.companionCatalog}
-                      activeConversationId={chatBridge.activeConversationId}
-                      activeTabConversationIds={chatBridge.activeTabConversationIds}
-                      maxActiveTabs={chatBridge.maxActiveTabs}
-                      favorites={chatBridge.favorites}
-                      searchQuery={chatBridge.searchQuery}
-                      sortBy={chatBridge.sortBy}
-                      isLocked={false}
-                      isCollapsed={false}
-                      showMobileDrawer={false}
-                      onCloseMobileDrawer={() => onNavigate?.()}
-                      onToggleCollapse={() => {}}
-                      onToggleLock={() => {}}
-                      onSearchChange={chatBridge.onSearchChange}
-                      onSortChange={chatBridge.onSortChange}
-                      onSelectConversation={(id) => {
-                        onNavigate?.();
-                        if (!location.pathname.startsWith('/app/chat')) {
-                          navigate(`/app/chat/${id}`);
-                        }
-                        chatBridge.onSelectConversation(id);
-                      }}
-                      onToggleActiveTab={chatBridge.onToggleActiveTab}
-                      onCreateConversation={(pid, modeType) => {
-                        onNavigate?.();
-                        if (!location.pathname.startsWith('/app/chat')) {
-                          navigate('/app/chat');
-                        }
-                        chatBridge.onCreateConversation(pid, modeType);
-                      }}
-                      onStartNewCompanion={() => {
-                        onNavigate?.();
-                        navigate('/app/consultants');
-                      }}
-                      onOpenClarity={chatBridge.onOpenClarity}
-                      onOpenAddChartModal={chatBridge.onOpenAddChartModal}
-                      onToggleBookmark={chatBridge.onToggleBookmark}
-                      onRenameConversation={chatBridge.onRenameConversation}
-                      onSaveConversationToNotes={chatBridge.onSaveConversationToNotes}
-                      savedConversationIds={chatBridge.savedConversationIds}
-                      onDeleteConversation={chatBridge.onDeleteConversation}
-                      onLoadFavorites={chatBridge.onLoadFavorites}
-                    />
-                  </div>
-                ) : lightConversations.length > 0 ? (
-                  <div className="space-y-0.5">
-                    {lightConversations.slice(0, 8).map((conv) => (
-                      <button
-                        key={conv.id}
-                        type="button"
-                        onClick={() => {
-                          onNavigate?.();
-                          navigate(`/app/chat/${conv.id}`);
-                        }}
-                        className={`w-full flex items-center gap-2 rounded-xl px-2 py-1.5 text-left transition-colors cursor-pointer ${idleRowClass}`}
-                      >
-                        <MessageSquare className={`h-3.5 w-3.5 shrink-0 ${mutedText}`} />
-                        <span className="truncate text-[12px] font-medium flex-1">
-                          {conv.title}
-                        </span>
-                      </button>
-                    ))}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onNavigate?.();
-                        navigate('/app/chat');
-                      }}
-                      className={`w-full rounded-xl px-2 py-1.5 text-[11px] font-semibold text-left cursor-pointer ${
-                        isDark ? 'text-[#DFC592] hover:bg-[#1D1C1A]' : 'text-[#7A613A] hover:bg-[#EAE3D7]'
+                  {favouriteEntries.length > 0 && (
+                    <section
+                      className={`space-y-1 ${
+                        pinnedFavouriteConversations.length > 0 ? `pt-2.5 border-t ${divider}` : ''
                       }`}
                     >
-                      Open all folders in Chat →
-                    </button>
-                  </div>
-                ) : (
-                  <p className={`px-2 py-1.5 text-[11px] ${mutedText}`}>
-                    Start a conversation to organize threads by birth chart.
-                  </p>
-                )
+                      <p className={`px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-[0.09em] ${mutedText}`}>
+                        Guides
+                      </p>
+                      <div className="space-y-0.5">
+                        {favouriteEntries.map((entry) => renderExperienceRow(entry, false))}
+                      </div>
+                    </section>
+                  )}
+                </>
               )}
-            </section>
+            </div>
+          ) : (
+            /* FAVOURITES — APPS MODE */
+            <div className="space-y-2">
+              {favouriteEntries.length === 0 ? (
+                <div
+                  className={`rounded-xl px-3 py-5 text-center space-y-2.5 ${
+                    isDark
+                      ? 'bg-[#181D23]'
+                      : 'bg-[#FAF7F2] border border-[rgba(61,56,48,0.12)]'
+                  }`}
+                >
+                  <Heart className={`mx-auto h-5 w-5 ${isDark ? 'text-[#CBB894]' : 'text-[#B8965A]'}`} />
+                  <p className={`text-xs font-semibold ${isDark ? 'text-[#ECE7DE]' : 'text-[#3D3830]'}`}>
+                    No pinned apps yet
+                  </p>
+                  <p className={`text-[11px] leading-relaxed ${mutedText}`}>
+                    Tap the heart next to any app to keep it pinned here.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onNavigate?.();
+                      navigate('/app/apps');
+                    }}
+                    className={`inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-[11px] font-bold cursor-pointer ${
+                      isDark ? 'cc-new-chat-glass' : 'bg-[#4A453D] text-[#FAF7F2]'
+                    }`}
+                  >
+                    <span>Explore Apps</span>
+                    <ArrowUpRight className="h-3 w-3" />
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-1">
+                  {favouriteEntries.map((entry) => renderExperienceRow(entry, false))}
+                </div>
+              )}
+            </div>
+          )
+        ) : sidebarState.mode === 'chat' ? (
+          /* GUIDES — CHAT MODE: Strictly Astrologers, Guides & Companions with its own Search (zero conversations) */
+          <div className="space-y-3">
+            <div className="relative">
+              <Search className={`pointer-events-none h-3.5 w-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 ${mutedText}`} />
+              <input
+                type="text"
+                value={guideQuery}
+                onChange={(e) => setGuideQuery(e.target.value)}
+                placeholder="Search guides, companions…"
+                aria-label="Search guides and companions"
+                className={`w-full rounded-xl pl-8 pr-7 py-1.5 text-xs focus:outline-none ${
+                  isDark
+                    ? 'bg-[#0B0E11] text-[#ECE7DE] placeholder:text-[#9AA2AC]/70 focus:ring-1 focus:ring-[#CBB894]/40'
+                    : 'border border-[rgba(61,56,48,0.12)] bg-[#FFFFFF] text-[#3D3830] placeholder:text-[#8B8275] focus:border-[#8B7355]'
+                }`}
+              />
+              {guideQuery && (
+                <button
+                  type="button"
+                  aria-label="Clear guides search"
+                  onClick={() => setGuideQuery('')}
+                  className={`absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 cursor-pointer ${mutedText}`}
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+            </div>
+
+            {filteredGuideMatches ? (
+              filteredGuideMatches.length > 0 ? (
+                <div className="space-y-0.5">
+                  {filteredGuideMatches.map((entry) => renderExperienceRow(entry, true))}
+                </div>
+              ) : (
+                <div
+                  className={`rounded-xl px-3 py-5 text-center space-y-1.5 ${
+                    isDark
+                      ? 'bg-[#181D23]'
+                      : 'bg-[#FAF7F2] border border-[rgba(61,56,48,0.12)]'
+                  }`}
+                >
+                  <p className={`text-xs font-semibold ${isDark ? 'text-[#ECE7DE]' : 'text-[#3D3830]'}`}>
+                    No matching guides
+                  </p>
+                  <p className={`text-[11px] ${mutedText}`}>
+                    Try searching by name or specialty like &ldquo;vedic&rdquo; or &ldquo;tarot&rdquo;.
+                  </p>
+                </div>
+              )
+            ) : (
+              chatGroups.map((group, groupIdx) => {
+                const open = isSectionOpen(group.key, true);
+                return (
+                  <section
+                    key={group.key}
+                    className={`space-y-1 ${groupIdx > 0 ? `pt-2.5 border-t ${divider}` : ''}`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => toggleSectionExpanded(group.key, true)}
+                      className={`w-full flex items-center justify-between px-2 py-1 text-[10.5px] font-bold uppercase tracking-[0.09em] cursor-pointer ${mutedText}`}
+                    >
+                      <span className="inline-flex items-center gap-1">
+                        {open ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+                        <span>{group.label}</span>
+                      </span>
+                    </button>
+                    {open && (
+                      <div className="space-y-0.5">
+                        {group.entries.map((entry) => renderExperienceRow(entry, true))}
+                      </div>
+                    )}
+                  </section>
+                );
+              })
+            )}
           </div>
         ) : (
           /* ALL — APPS MODE */
@@ -1057,13 +1429,13 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
                     key={pill.id}
                     type="button"
                     onClick={() => setAppsCategoryFilter(pill.id)}
-                    className={`shrink-0 whitespace-nowrap rounded-lg px-2 py-1 text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                    className={`shrink-0 whitespace-nowrap rounded-lg px-2 py-1 text-[10.5px] font-semibold transition-colors motion-reduce:transition-none cursor-pointer ${
                       selected
                         ? isDark
-                          ? 'bg-[#363026] text-[#ECE7DE] border border-[#524839]'
+                          ? 'cc-slate-glass-pill'
                           : 'bg-[#4A453D] text-[#FAF7F2] border border-[#4A453D]'
                         : isDark
-                        ? 'text-[#A69E91] border border-[#252420] hover:text-[#ECE7DE]'
+                        ? 'bg-[#181D23] text-[#9AA2AC] hover:bg-[#1B2027] hover:text-[#ECE7DE]'
                         : 'text-[#6E665B] border border-[rgba(61,56,48,0.12)] hover:text-[#3D3830]'
                     }`}
                   >
@@ -1086,7 +1458,6 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
                       {open ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
                       <span>{group.label}</span>
                     </span>
-                    <span className="font-mono text-[10px]">{group.entries.length}</span>
                   </button>
                   {open && (
                     <div className="space-y-0.5">
@@ -1114,15 +1485,19 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
                     : '/app/chat'
                 );
               }}
-              className={`w-full flex items-center gap-2 rounded-xl border px-2.5 py-2 text-left transition-colors cursor-pointer ${
+              className={`w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-left transition-colors motion-reduce:transition-none cursor-pointer ${
                 isDark
-                  ? 'bg-[#26221C] border-[#3A332A] hover:bg-[#302A22]'
-                  : 'bg-[#FFFFFF] border-[rgba(61,56,48,0.14)] hover:bg-[#FAF7F2]'
+                  ? `bg-[#181D23] hover:bg-[#1B2027] ${chatActivity.isStreaming ? 'cc-filament-ice' : ''}`
+                  : 'border border-[rgba(61,56,48,0.14)] bg-[#FFFFFF] hover:bg-[#FAF7F2]'
               }`}
             >
               <span
                 className={`h-2 w-2 shrink-0 rounded-full ${
-                  chatActivity.isStreaming ? 'bg-[#B8965A] animate-pulse' : 'bg-[#4B8A61]'
+                  chatActivity.isStreaming
+                    ? isDark
+                      ? 'cc-ice-dot animate-pulse'
+                      : 'bg-[#B8965A] animate-pulse'
+                    : 'bg-[#4B8A61]'
                 }`}
               />
               <span className="min-w-0 flex-1">
@@ -1151,14 +1526,14 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
                     : `/app/apps/${liveAppRun.appSlug}`
                 );
               }}
-              className={`w-full flex items-center gap-2 rounded-xl border px-2.5 py-2 text-left transition-colors cursor-pointer ${
+              className={`w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-left transition-colors motion-reduce:transition-none cursor-pointer ${
                 isDark
-                  ? 'bg-[#26221C] border-[#3A332A] hover:bg-[#302A22]'
-                  : 'bg-[#FFFFFF] border-[rgba(61,56,48,0.14)] hover:bg-[#FAF7F2]'
+                  ? `bg-[#181D23] hover:bg-[#1B2027] ${liveAppRun.status === 'running' ? 'cc-filament-ice' : ''}`
+                  : 'border border-[rgba(61,56,48,0.14)] bg-[#FFFFFF] hover:bg-[#FAF7F2]'
               }`}
             >
               {liveAppRun.status === 'running' ? (
-                <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#B8965A]" />
+                <Loader2 className={`h-3.5 w-3.5 shrink-0 animate-spin ${isDark ? 'text-[#9FD4E4]' : 'text-[#B8965A]'}`} />
               ) : (
                 <span
                   className={`h-2 w-2 shrink-0 rounded-full ${

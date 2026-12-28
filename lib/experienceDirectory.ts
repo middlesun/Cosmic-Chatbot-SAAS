@@ -93,8 +93,8 @@ export const MAX_RECENT_EXPERIENCES = 15;
 
 export const DEFAULT_WORKSPACE_SIDEBAR_STATE: WorkspaceSidebarUiState = {
   mode: 'chat',
-  view: 'all',
-  viewByMode: { chat: 'all', apps: 'all' },
+  view: 'recent',
+  viewByMode: { chat: 'recent', apps: 'all' },
   chatSearch: '',
   appsSearch: '',
   searchScope: null,
@@ -919,9 +919,9 @@ export function saveScopedSidebarUiState(scope: string, state: WorkspaceSidebarU
 }
 
 /**
- * Determine whether a pathname belongs to the unified Chat | Apps workspace shell.
+ * Determine whether a pathname belongs to the unified Home | Chat | Apps workspace shell.
  * Chart Intelligence (/app/intelligence/*), Admin (/app/admin/*), Account/Billing/Settings,
- * Saved (/app/favourites), Notes, Profiles, and Home stay outside this inner sidebar.
+ * Saved (/app/favourites), Notes, Profiles, About, and Store stay outside this inner sidebar.
  */
 export function isUnifiedWorkspaceRoute(pathname: string): boolean {
   if (
@@ -933,7 +933,6 @@ export function isUnifiedWorkspaceRoute(pathname: string): boolean {
     pathname.startsWith('/app/favourites') ||
     pathname.startsWith('/app/notes') ||
     pathname.startsWith('/app/profiles') ||
-    pathname === '/app/home' ||
     pathname === '/app' ||
     pathname.startsWith('/app/about') ||
     pathname.startsWith('/app/store')
@@ -941,6 +940,7 @@ export function isUnifiedWorkspaceRoute(pathname: string): boolean {
     return false;
   }
   return (
+    pathname === '/app/home' ||
     pathname.startsWith('/app/chat') ||
     pathname.startsWith('/app/companions') ||
     pathname.startsWith('/app/consultants') ||
@@ -957,6 +957,9 @@ export function isUnifiedWorkspaceRoute(pathname: string): boolean {
 }
 
 export function inferWorkspaceModeFromPath(pathname: string): ExperienceMode | null {
+  if (pathname === '/app/home') {
+    return null;
+  }
   if (
     pathname.startsWith('/app/chat') ||
     pathname.startsWith('/app/companions') ||

@@ -51,17 +51,23 @@ export interface CustomBrandTypographyConfig {
   displayTracking: string;
 }
 
-export const DEFAULT_DISPLAY_PRESET_ID = 'plus_jakarta_sans';
+export const DEFAULT_DISPLAY_PRESET_ID = 'recoleta';
 export const DISPLAY_FONT_STORAGE_KEY = 'cc_display_font_preset_v2';
 export const BRAND_CUSTOM_TYPOGRAPHY_STORAGE_KEY = 'cc_brand_typography_custom_v1';
 export const BRAND_TYPOGRAPHY_CHANGE_EVENT = 'cc-brand-typography-changed';
 
 export const BRAND_DISPLAY_FONT_OPTIONS: BrandFontFamilyOption[] = [
   {
+    id: 'recoleta',
+    label: 'Recoleta (Editorial Serif)',
+    cssFamily: "'Recoleta', 'Fraunces', 'Newsreader', Georgia, serif",
+    roleHint: 'Warm observatory editorial serif · Brand Default',
+  },
+  {
     id: 'plus_jakarta_sans',
     label: 'Plus Jakarta Sans',
     cssFamily: "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif",
-    roleHint: 'Geometric warmth · Current Landing Primary',
+    roleHint: 'Geometric warmth · Primary UI & body',
   },
   {
     id: 'space_grotesk',
@@ -211,13 +217,29 @@ export const BRAND_NUMERIC_FONT_OPTIONS: BrandFontFamilyOption[] = [
 
 export const TYPOGRAPHY_PRESETS: TypographyPreset[] = [
   {
-    id: 'plus_jakarta_sans',
+    id: 'recoleta',
     code: 'BRAND · DEFAULT',
-    name: 'Plus Jakarta Sans',
-    category: 'Unified Brand Primary',
-    character: 'Geometric warmth · Crisp tracking · Unified Landing & App',
+    name: 'Recoleta + Plus Jakarta',
+    category: 'Observatory Editorial Primary',
+    character: 'Warm literary serif display paired with crisp geometric UI sans',
     rationale:
-      'Matches the live Landing hero & wordmark across every internal surface—Sidebar logo, Dashboard headings, Chart Intelligence banners, Chat responses, and Inner pages.',
+      'Matches the Modern Observatory Journal default across editorial titles, Life Portrait cover plates, and hero headings while locking UI controls, tables, and metadata to Plus Jakarta Sans.',
+    displayFontFamily: "'Recoleta', 'Fraunces', 'Newsreader', Georgia, serif",
+    bodyFontFamily: "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif",
+    monoFontFamily: "'JetBrains Mono', monospace",
+    numericFontFamily: "'Plus Jakarta Sans', 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif",
+    recommendedWeight: 600,
+    recommendedTracking: '-0.018em',
+    referenceVibe: 'Modern Observatory Journal · Recoleta × Plus Jakarta Sans',
+  },
+  {
+    id: 'plus_jakarta_sans',
+    code: 'OPT · 09',
+    name: 'Plus Jakarta Sans',
+    category: 'Unified Sans Primary',
+    character: 'Geometric warmth · Crisp tracking · All-sans option',
+    rationale:
+      'Clean all-sans alternative using Plus Jakarta Sans across both display headings and interface chrome.',
     displayFontFamily: "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif",
     bodyFontFamily: "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif",
     monoFontFamily: "'JetBrains Mono', monospace",

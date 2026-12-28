@@ -606,8 +606,8 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
                 to={insightsUrl}
                 className={
                   mobileCompactLayout
-                    ? 'min-h-[42px] sm:min-h-[44px] inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-full bg-gradient-to-b from-[#E0BF7A] to-[#BC954E] px-3.5 py-2 sm:px-5 sm:py-2.5 text-xs sm:text-sm font-semibold text-[#231B11] shadow-[inset_0_1px_0_rgba(255,250,235,0.65),0_6px_14px_-4px_rgba(12,9,5,0.45)] hover:brightness-105 transition-all whitespace-nowrap'
-                    : 'min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#E0BF7A] to-[#BC954E] px-5 py-2.5 text-sm font-semibold text-[#231B11] shadow-[inset_0_1px_0_rgba(255,250,235,0.65),0_6px_14px_-4px_rgba(12,9,5,0.45)] hover:brightness-105 transition-all whitespace-nowrap'
+                    ? 'cc-brass-pill min-h-[42px] sm:min-h-[44px] inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-full px-3.5 py-2 sm:px-5 sm:py-2.5 text-xs sm:text-sm font-semibold hover:brightness-[1.03] transition-all motion-reduce:transition-none whitespace-nowrap'
+                    : 'cc-brass-pill min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold hover:brightness-[1.03] transition-all motion-reduce:transition-none whitespace-nowrap'
                 }
               >
                 <Layers className={mobileCompactLayout ? 'h-3.5 w-3.5 sm:h-4 sm:w-4' : 'h-4 w-4'} />
@@ -617,15 +617,15 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
                 to={askUrl}
                 className={
                   mobileCompactLayout
-                    ? 'min-h-[42px] sm:min-h-[44px] inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-full border border-white/22 bg-white/[0.11] px-3.5 py-2 sm:px-5 sm:py-2.5 text-xs sm:text-sm font-medium text-[#FAF7F2] shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] hover:bg-white/[0.18] transition-all whitespace-nowrap'
-                    : 'min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full border border-white/22 bg-white/[0.11] px-5 py-2.5 text-sm font-medium text-[#FAF7F2] shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] hover:bg-white/[0.18] transition-all whitespace-nowrap'
+                    ? 'min-h-[42px] sm:min-h-[44px] inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-full border border-white/20 bg-white/[0.09] px-3.5 py-2 sm:px-5 sm:py-2.5 text-xs sm:text-sm font-medium text-[#FAF7F2] shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] hover:bg-white/[0.15] transition-all motion-reduce:transition-none whitespace-nowrap'
+                    : 'min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full border border-white/20 bg-white/[0.09] px-5 py-2.5 text-sm font-medium text-[#FAF7F2] shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] hover:bg-white/[0.15] transition-all motion-reduce:transition-none whitespace-nowrap'
                 }
               >
                 <MessageSquare
                   className={
                     mobileCompactLayout
-                      ? 'h-3.5 w-3.5 sm:h-4 sm:w-4 text-[#FBE4B4]'
-                      : 'h-4 w-4 text-[#FBE4B4]'
+                      ? 'h-3.5 w-3.5 sm:h-4 sm:w-4 text-[#D6C6A5]'
+                      : 'h-4 w-4 text-[#D6C6A5]'
                   }
                 />
                 <span>Ask Council</span>
