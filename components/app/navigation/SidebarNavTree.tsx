@@ -167,6 +167,8 @@ export interface SidebarNavTreeProps {
   onRequestExpandSidebar?: () => void;
   /** True when inside mobile drawer so active item scrolls into view on open */
   scrollActiveIntoView?: boolean;
+  /** True when embedded inside an outer scrollable sidebar container */
+  embedded?: boolean;
 }
 
 const SidebarNavTree: React.FC<SidebarNavTreeProps> = ({
@@ -177,6 +179,7 @@ const SidebarNavTree: React.FC<SidebarNavTreeProps> = ({
   onNavigate,
   onRequestExpandSidebar,
   scrollActiveIntoView = false,
+  embedded = false,
 }) => {
   const location = useLocation();
   const navigate = useNavigate();
@@ -551,44 +554,59 @@ const SidebarNavTree: React.FC<SidebarNavTreeProps> = ({
     <nav
       ref={navRef}
       aria-label="Primary sidebar navigation"
-      className={`flex-1 overflow-y-auto px-2.5 py-2 space-y-2 ${collapsed ? 'no-scrollbar' : ''}`}
+      className={`${
+        embedded || (schema.topShortcuts.length === 0 && schema.bottomGroups.length === 0)
+          ? 'px-0 py-0 space-y-2'
+          : 'flex-1 overflow-y-auto px-2.5 py-2 space-y-2'
+      } ${collapsed ? 'no-scrollbar' : ''}`}
     >
-      {/* Top 4 Standalone Shortcuts */}
-      <div className="space-y-0.5">
-        {schema.topShortcuts.map((item) => renderLeafLink(item, 0))}
-      </div>
+      {/* Top Standalone Shortcuts */}
+      {schema.topShortcuts.length > 0 && (
+        <div className="space-y-0.5">
+          {schema.topShortcuts.map((item) => renderLeafLink(item, 0))}
+        </div>
+      )}
 
       {/* Labeled Domain Sections */}
-      {schema.sections.map((section) => (
+      {schema.sections.map((section, sectionIdx) => {
+        const showDivider = sectionIdx > 0 || schema.topShortcuts.length > 0;
+        return (
+          <div
+            key={section.id}
+            className={`space-y-1 ${
+              showDivider
+                ? `pt-2.5 mt-2 border-t ${
+                    isDark ? 'border-[rgba(236,231,222,0.06)]' : 'border-[#3D3830]/10'
+                  }`
+                : ''
+            }`}
+          >
+            {!collapsed && (
+              <p
+                className={`px-3 pb-1 text-[10.5px] font-semibold uppercase tracking-[0.12em] whitespace-nowrap ${
+                  isDark ? 'text-[#9AA2AC]' : 'text-[#6E665B]'
+                }`}
+              >
+                {section.label}
+              </p>
+            )}
+            <div className="space-y-0.5">
+              {section.children.map((node) => renderTreeNode(node, 0))}
+            </div>
+          </div>
+        );
+      })}
+
+      {/* Bottom About CosmicCouncil Group */}
+      {schema.bottomGroups.length > 0 && (
         <div
-          key={section.id}
-          className={`pt-2.5 mt-2 border-t space-y-1 ${
+          className={`pt-2.5 mt-2 border-t space-y-0.5 ${
             isDark ? 'border-[rgba(236,231,222,0.06)]' : 'border-[#3D3830]/10'
           }`}
         >
-          {!collapsed && (
-            <p
-              className={`px-3 pb-1 text-[10.5px] font-semibold uppercase tracking-[0.12em] whitespace-nowrap ${
-                isDark ? 'text-[#9AA2AC]' : 'text-[#6E665B]'
-              }`}
-            >
-              {section.label}
-            </p>
-          )}
-          <div className="space-y-0.5">
-            {section.children.map((node) => renderTreeNode(node, 0))}
-          </div>
+          {schema.bottomGroups.map((node) => renderTreeNode(node, 0))}
         </div>
-      ))}
-
-      {/* Bottom About CosmicCouncil Group */}
-      <div
-        className={`pt-2.5 mt-2 border-t space-y-0.5 ${
-          isDark ? 'border-[rgba(236,231,222,0.06)]' : 'border-[#3D3830]/10'
-        }`}
-      >
-        {schema.bottomGroups.map((node) => renderTreeNode(node, 0))}
-      </div>
+      )}
 
       {/* Conditional Admin Panel Link */}
       {showAdminLink && (

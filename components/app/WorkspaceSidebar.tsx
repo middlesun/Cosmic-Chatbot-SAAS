@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowUpRight,
   BookOpen,
@@ -14,13 +14,18 @@ import {
   Hourglass,
   LayoutGrid,
   Loader2,
+  Lock,
+  Menu,
   MessageSquare,
   MessageSquarePlus,
   Orbit,
+  PanelLeftClose,
   PlaySquare,
   ScrollText,
   Search,
+  Settings,
   Sparkles,
+  Unlock,
   X,
 } from 'lucide-react';
 import { useSidebarTheme } from '../../lib/sidebarTheme';
@@ -29,6 +34,8 @@ import {
   groupAppExperiences,
   groupChatExperiences,
   groupLightConversations,
+  isHomeWorkspaceRoute,
+  isSettingsWorkspaceRoute,
   searchExperienceDirectory,
   type ExperienceEntry,
   type ExperienceSearchScope,
@@ -40,6 +47,10 @@ import CompanionAvatar from './CompanionAvatar';
 import AstrologerAvatar, { resolveCouncilExpertAvatarUrl } from './AstrologerAvatar';
 import ChatSidebar from './ChatSidebar';
 import SidebarProfileSwitcher from './navigation/SidebarProfileSwitcher';
+import SidebarNavTree from './navigation/SidebarNavTree';
+import { HOME_WORKSPACE_NAV_SCHEMA } from './navigation/sidebarNavSchema';
+import NotificationBell from './NotificationBell';
+import Tooltip from './Tooltip';
 
 function renderAppGlyph(iconKey: string | undefined, className = 'h-4 w-4') {
   switch (iconKey) {
@@ -67,12 +78,37 @@ function renderAppGlyph(iconKey: string | undefined, className = 'h-4 w-4') {
 interface WorkspaceSidebarProps {
   /** True when rendered inside AppLayout's mobile drawer */
   inMobileDrawer?: boolean;
+  /** Desktop narrow icon-rail mode */
+  collapsed?: boolean;
+  /** Preserved desktop sidebar lock state */
+  isSidebarLocked?: boolean;
+  onToggleCollapse?: () => void;
+  onToggleLock?: () => void;
+  /** Show the Cosmic Council brand header with collapse/lock (desktop) or close button (mobile) */
+  showBrandHeader?: boolean;
+  showNotificationBell?: boolean;
+  onCloseMobileDrawer?: () => void;
+  /** Injected Account & Settings panel rendered under the 4th (Settings) icon tab */
+  settingsPanel?: React.ReactNode;
+  isLowCredits?: boolean;
   onNavigate?: () => void;
+  /** Keeps the mobile drawer open across top-level room switches (Home / Chat / Apps / Settings) */
+  onPreserveMobileDrawerOnNavigate?: () => void;
 }
 
 const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
   inMobileDrawer = false,
+  collapsed = false,
+  isSidebarLocked = false,
+  onToggleCollapse,
+  onToggleLock,
+  showBrandHeader = false,
+  showNotificationBell = false,
+  onCloseMobileDrawer,
+  settingsPanel,
+  isLowCredits = false,
   onNavigate,
+  onPreserveMobileDrawerOnNavigate,
 }) => {
   const sidebarTheme = useSidebarTheme();
   const isDark = sidebarTheme === 'dark_obsidian';
@@ -127,7 +163,24 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
     }
   }, [sidebarState.mode, sidebarState.scrollTopByMode]);
 
-  const isHomeActive = location.pathname === '/app/home';
+  const isRailCollapsed = !inMobileDrawer && collapsed;
+  const isSettingsRoute = isSettingsWorkspaceRoute(location.pathname);
+  const [isSettingsTabOpen, setIsSettingsTabOpen] = useState<boolean>(isSettingsRoute);
+  const prevPathnameRef = useRef(location.pathname);
+
+  useEffect(() => {
+    if (prevPathnameRef.current === location.pathname) return;
+    prevPathnameRef.current = location.pathname;
+    if (isSettingsWorkspaceRoute(location.pathname)) {
+      setIsSettingsTabOpen(true);
+    } else {
+      setIsSettingsTabOpen(false);
+    }
+  }, [location.pathname]);
+
+  const isHomeActive = !isSettingsTabOpen && isHomeWorkspaceRoute(location.pathname);
+  const isChatTabActive = !isSettingsTabOpen && !isHomeActive && sidebarState.mode === 'chat';
+  const isAppsTabActive = !isSettingsTabOpen && !isHomeActive && sidebarState.mode === 'apps';
   const activeView = sidebarState.viewByMode?.[sidebarState.mode] ?? sidebarState.view;
   const activeQuery =
     sidebarState.mode === 'chat' ? sidebarState.chatSearch : sidebarState.appsSearch;
@@ -595,12 +648,171 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
     );
   };
 
+  const hasSettingsTab = Boolean(settingsPanel);
+
+  const handleSelectHomeTab = () => {
+    setIsSettingsTabOpen(false);
+    if (isRailCollapsed) onToggleCollapse?.();
+    onPreserveMobileDrawerOnNavigate?.();
+    navigate('/app/home');
+  };
+
+  const handleSelectChatTab = () => {
+    setIsSettingsTabOpen(false);
+    setMode('chat');
+    if (isRailCollapsed) onToggleCollapse?.();
+    onPreserveMobileDrawerOnNavigate?.();
+    navigate('/app/consultants');
+  };
+
+  const handleSelectAppsTab = () => {
+    setIsSettingsTabOpen(false);
+    setMode('apps');
+    if (isRailCollapsed) onToggleCollapse?.();
+    onPreserveMobileDrawerOnNavigate?.();
+    navigate('/app/apps');
+  };
+
+  const handleSelectSettingsTab = () => {
+    setIsSettingsTabOpen(true);
+    if (isRailCollapsed) onToggleCollapse?.();
+  };
+
+  const iconTabBtnClass = (active: boolean) =>
+    `relative flex-1 inline-flex items-center justify-center rounded-lg h-8 transition-colors motion-reduce:transition-none cursor-pointer ${
+      active ? primaryPillSelected : pillIdle
+    }`;
+
+  if (isRailCollapsed) {
+    const railIconBtn = (active: boolean) =>
+      `relative flex h-9 w-9 items-center justify-center rounded-[10px] transition-colors motion-reduce:transition-none cursor-pointer ${
+        active ? primaryPillSelected : pillIdle
+      }`;
+
+    return (
+      <aside
+        aria-label="Workspace navigation"
+        data-sidebar-theme={sidebarTheme}
+        className={`flex h-full w-[60px] flex-col items-center border-r shrink-0 transition-[width,background-color] duration-[180ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${shellBg}`}
+      >
+        <div className={`flex w-full flex-col items-center gap-1.5 px-2 py-2.5 border-b ${divider}`}>
+          {showNotificationBell && (
+            <NotificationBell placement="sidebar" isDarkSidebar={isDark} />
+          )}
+          {onToggleCollapse && (
+            <button
+              type="button"
+              onClick={onToggleCollapse}
+              aria-label="Expand navigation menu"
+              title="Expand navigation menu"
+              className={`p-2 rounded-[10px] active:translate-y-[0.5px] cc-control-transition cc-focus-ring motion-reduce:transition-none cursor-pointer shrink-0 ${
+                isDark
+                  ? 'bg-[#181D23] text-[#ECE7DE] hover:bg-[#1B2027]'
+                  : 'border border-[rgba(61,56,48,0.12)] bg-[#FFFFFF] text-[#3D3830] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(61,56,48,0.05)] hover:border-[rgba(61,56,48,0.22)] hover:bg-[#FDFBF7]'
+              }`}
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+          )}
+          {onToggleLock && (
+            <button
+              type="button"
+              onClick={onToggleLock}
+              aria-pressed={isSidebarLocked}
+              aria-label={isSidebarLocked ? 'Unlock sidebar state' : 'Lock sidebar state across pages'}
+              title={isSidebarLocked ? 'Unlock sidebar state' : 'Lock sidebar state across pages'}
+              className={`p-2 rounded-[10px] cc-control-transition cc-focus-ring motion-reduce:transition-none cursor-pointer shrink-0 ${
+                isSidebarLocked
+                  ? isDark
+                    ? 'bg-[rgba(194,176,139,0.14)] text-[#D6BF94] hover:bg-[rgba(194,176,139,0.20)]'
+                    : 'border border-[#8B7355]/45 bg-[#F7F1E5] text-[#3D3830] shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_1px_2px_rgba(61,56,48,0.06)] hover:bg-[#EFE4CF]'
+                  : isDark
+                  ? 'bg-[#181D23] text-[#9AA2AC] hover:text-[#ECE7DE] hover:bg-[#1B2027]'
+                  : 'border border-[rgba(61,56,48,0.12)] bg-[#FFFFFF]/80 text-[#6E665B] hover:text-[#3D3830] hover:bg-[#FFFFFF] hover:border-[rgba(61,56,48,0.20)]'
+              }`}
+            >
+              {isSidebarLocked ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
+            </button>
+          )}
+        </div>
+
+        <SidebarProfileSwitcher collapsed isDark={isDark} onNavigate={onNavigate} />
+
+        <div
+          className="flex flex-1 flex-col items-center gap-1.5 px-2 py-2.5"
+          role="tablist"
+          aria-orientation="vertical"
+          aria-label="Workspace destination"
+        >
+          <Tooltip content="Home" placement="right">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={isHomeActive}
+              aria-label="Home"
+              onClick={handleSelectHomeTab}
+              className={railIconBtn(isHomeActive)}
+            >
+              <Home className="h-4 w-4" />
+            </button>
+          </Tooltip>
+          <Tooltip content="Chat" placement="right">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={isChatTabActive}
+              aria-label="Chat"
+              onClick={handleSelectChatTab}
+              className={railIconBtn(isChatTabActive)}
+            >
+              <MessageSquare className="h-4 w-4" />
+            </button>
+          </Tooltip>
+          <Tooltip content="Apps" placement="right">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={isAppsTabActive}
+              aria-label="Apps"
+              onClick={handleSelectAppsTab}
+              className={railIconBtn(isAppsTabActive)}
+            >
+              <LayoutGrid className="h-4 w-4" />
+            </button>
+          </Tooltip>
+          {hasSettingsTab && (
+            <Tooltip content={isLowCredits ? 'Settings (Low balance)' : 'Settings'} placement="right">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={isSettingsTabOpen}
+                aria-label={isLowCredits ? 'Settings (Low balance)' : 'Settings'}
+                onClick={handleSelectSettingsTab}
+                className={railIconBtn(isSettingsTabOpen)}
+              >
+                <Settings className="h-4 w-4" />
+                {isLowCredits && (
+                  <span
+                    aria-hidden="true"
+                    className={`absolute top-1.5 right-1.5 h-2 w-2 rounded-full ${
+                      isDark ? 'bg-[#E09589] ring-2 ring-[#0E1114]' : 'bg-[#7A3E36] ring-2 ring-[#EFEAE0]'
+                    }`}
+                  />
+                )}
+              </button>
+            </Tooltip>
+          )}
+        </div>
+      </aside>
+    );
+  }
+
   return (
     <aside
-      aria-label="Chat and Apps workspace sidebar"
+      aria-label="Workspace navigation"
       data-sidebar-theme={sidebarTheme}
       style={
-        activeExperienceNav
+        activeExperienceNav && !isSettingsTabOpen
           ? {
               backgroundColor: activeExperienceNav.navBg,
               borderRightColor: isDark ? 'rgba(204, 187, 152, 0.14)' : undefined,
@@ -608,68 +820,156 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
             }
           : undefined
       }
-      className={`flex h-full flex-col border-r shrink-0 transition-[background-color,border-color] duration-300 motion-reduce:transition-none ${
+      className={`flex h-full flex-col border-r shrink-0 transition-[width,background-color,border-color] duration-[180ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
         inMobileDrawer ? 'w-full border-r-0' : 'w-[288px]'
       } ${shellBg}`}
     >
+      {/* Preserved Cosmic Council Header: Wordmark + Bell + Collapse/Expand + Lock (or Close on mobile) */}
+      {showBrandHeader && (
+        <div className={`flex items-center justify-between gap-2 px-3.5 py-3 border-b shrink-0 ${divider}`}>
+          <Link
+            to="/app/home"
+            onClick={() => {
+              setIsSettingsTabOpen(false);
+              onNavigate?.();
+            }}
+            className={`font-cc-display text-xl font-bold tracking-[-0.02em] truncate ${
+              isDark ? 'text-[#ECE7DE]' : 'text-[#3D3830]'
+            }`}
+          >
+            Cosmic Council
+          </Link>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {showNotificationBell && (
+              <NotificationBell
+                placement="sidebar"
+                isDarkSidebar={isDark}
+                onAfterNavigate={onNavigate}
+              />
+            )}
+            {!inMobileDrawer && onToggleCollapse && (
+              <button
+                type="button"
+                onClick={onToggleCollapse}
+                aria-label="Collapse navigation menu"
+                title="Collapse navigation menu"
+                className={`p-2 rounded-[10px] active:translate-y-[0.5px] cc-control-transition cc-focus-ring motion-reduce:transition-none cursor-pointer shrink-0 ${
+                  isDark
+                    ? 'bg-[#181D23] text-[#ECE7DE] hover:bg-[#1B2027]'
+                    : 'border border-[rgba(61,56,48,0.12)] bg-[#FFFFFF] text-[#3D3830] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(61,56,48,0.05)] hover:border-[rgba(61,56,48,0.22)] hover:bg-[#FDFBF7]'
+                }`}
+              >
+                <PanelLeftClose className="h-4 w-4" />
+              </button>
+            )}
+            {!inMobileDrawer && onToggleLock && (
+              <button
+                type="button"
+                onClick={onToggleLock}
+                aria-pressed={isSidebarLocked}
+                aria-label={isSidebarLocked ? 'Unlock sidebar state' : 'Lock sidebar state across pages'}
+                title={isSidebarLocked ? 'Unlock sidebar state' : 'Lock sidebar state across pages'}
+                className={`p-2 rounded-[10px] cc-control-transition cc-focus-ring motion-reduce:transition-none cursor-pointer shrink-0 ${
+                  isSidebarLocked
+                    ? isDark
+                      ? 'bg-[rgba(194,176,139,0.14)] text-[#D6BF94] hover:bg-[rgba(194,176,139,0.20)]'
+                      : 'border border-[#8B7355]/45 bg-[#F7F1E5] text-[#3D3830] shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_1px_2px_rgba(61,56,48,0.06)] hover:bg-[#EFE4CF]'
+                    : isDark
+                    ? 'bg-[#181D23] text-[#9AA2AC] hover:text-[#ECE7DE] hover:bg-[#1B2027]'
+                    : 'border border-[rgba(61,56,48,0.12)] bg-[#FFFFFF]/80 text-[#6E665B] hover:text-[#3D3830] hover:bg-[#FFFFFF] hover:border-[rgba(61,56,48,0.20)]'
+                }`}
+              >
+                {isSidebarLocked ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
+              </button>
+            )}
+            {inMobileDrawer && onCloseMobileDrawer && (
+              <button
+                type="button"
+                onClick={onCloseMobileDrawer}
+                aria-label="Close navigation menu"
+                className={`p-1.5 rounded-full cc-control-transition cc-focus-ring motion-reduce:transition-none cursor-pointer ${
+                  isDark
+                    ? 'text-[#9AA2AC] hover:text-[#ECE7DE] hover:bg-[#1B2027]'
+                    : 'text-[#6E665B] hover:text-[#3D3830] hover:bg-[#FFFFFF]/70'
+                }`}
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Prominent Active Birth Profile (no overflow-hidden so dropdown renders freely) */}
       <div className={`px-3 pt-2.5 pb-2 space-y-2 border-b ${divider}`}>
         <div className="-mx-2.5 -mt-1">
           <SidebarProfileSwitcher isDark={isDark} onNavigate={onNavigate} />
         </div>
 
-        {/* [ Home ] [ Chat ] [ Apps ] Destination Buttons */}
-        <div className={`flex items-center gap-1 rounded-xl p-0.5 ${trackBg}`} role="tablist" aria-label="Workspace destination">
+        {/* Symmetrical Icon-Only Destination Tabs: Home | Chat | Apps | Settings */}
+        <div
+          className={`flex items-center gap-1 rounded-xl p-1 ${trackBg}`}
+          role="tablist"
+          aria-label="Workspace destination"
+        >
           <button
             type="button"
             role="tab"
             aria-selected={isHomeActive}
             aria-label="Home"
             title="Home"
-            onClick={() => {
-              onNavigate?.();
-              navigate('/app/home');
-            }}
-            className={`shrink-0 inline-flex items-center justify-center rounded-lg px-2.5 py-1.5 transition-colors motion-reduce:transition-none cursor-pointer ${
-              isHomeActive ? primaryPillSelected : pillIdle
-            }`}
+            onClick={handleSelectHomeTab}
+            className={iconTabBtnClass(isHomeActive)}
           >
-            <Home className="h-3.5 w-3.5" />
+            <Home className="h-4 w-4" />
           </button>
           <button
             type="button"
             role="tab"
-            aria-selected={!isHomeActive && sidebarState.mode === 'chat'}
-            onClick={() => {
-              setMode('chat');
-              onNavigate?.();
-              navigate('/app/consultants');
-            }}
-            className={`flex-1 rounded-lg py-1.5 text-xs font-bold transition-colors motion-reduce:transition-none cursor-pointer ${
-              !isHomeActive && sidebarState.mode === 'chat' ? primaryPillSelected : pillIdle
-            }`}
+            aria-selected={isChatTabActive}
+            aria-label="Chat"
+            title="Chat"
+            onClick={handleSelectChatTab}
+            className={iconTabBtnClass(isChatTabActive)}
           >
-            Chat
+            <MessageSquare className="h-4 w-4" />
           </button>
           <button
             type="button"
             role="tab"
-            aria-selected={!isHomeActive && sidebarState.mode === 'apps'}
-            onClick={() => {
-              setMode('apps');
-              onNavigate?.();
-              navigate('/app/apps');
-            }}
-            className={`flex-1 rounded-lg py-1.5 text-xs font-bold transition-colors motion-reduce:transition-none cursor-pointer ${
-              !isHomeActive && sidebarState.mode === 'apps' ? primaryPillSelected : pillIdle
-            }`}
+            aria-selected={isAppsTabActive}
+            aria-label="Apps"
+            title="Apps"
+            onClick={handleSelectAppsTab}
+            className={iconTabBtnClass(isAppsTabActive)}
           >
-            Apps
+            <LayoutGrid className="h-4 w-4" />
           </button>
+          {hasSettingsTab && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={isSettingsTabOpen}
+              aria-label={isLowCredits ? 'Settings (Low balance)' : 'Settings'}
+              title={isLowCredits ? 'Settings (Low balance)' : 'Settings'}
+              onClick={handleSelectSettingsTab}
+              className={iconTabBtnClass(isSettingsTabOpen)}
+            >
+              <Settings className="h-4 w-4" />
+              {isLowCredits && (
+                <span
+                  aria-hidden="true"
+                  className={`absolute top-1.5 right-1.5 h-2 w-2 rounded-full ${
+                    isDark ? 'bg-[#E09589] ring-2 ring-[#0B0E11]' : 'bg-[#7A3E36] ring-2 ring-[#EAE3D7]'
+                  }`}
+                />
+              )}
+            </button>
+          )}
         </div>
 
-        {/* Direct New Chat action on Home and Chat (Explore now lives directly on the Chat & Apps tabs) */}
-        {(isHomeActive || sidebarState.mode === 'chat') && (
+        {/* Direct New Chat action on Home and Chat only */}
+        {!isSettingsTabOpen && (isHomeActive || sidebarState.mode === 'chat') && (
           <button
             type="button"
             onClick={handleNewChat}
@@ -685,7 +985,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
         )}
 
         {/* Dual-level alias-aware search (Apps mode only — Chat uses separate searches inside Conversations and Guides) */}
-        {!isHomeActive && sidebarState.mode === 'apps' && (
+        {!isSettingsTabOpen && !isHomeActive && sidebarState.mode === 'apps' && (
           <div className="space-y-1.5">
             <div className="relative">
               <Search className={`pointer-events-none h-3.5 w-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 ${mutedText}`} />
@@ -742,7 +1042,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
         )}
 
         {/* Mode-specific view tabs */}
-        {!isHomeActive && (sidebarState.mode === 'chat' || !activeQuery.trim()) && (
+        {!isSettingsTabOpen && !isHomeActive && (sidebarState.mode === 'chat' || !activeQuery.trim()) && (
           <div className={`flex items-center gap-1 rounded-xl p-0.5 ${trackBg}`}>
             {(sidebarState.mode === 'chat'
               ? ([
@@ -775,43 +1075,22 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
       <div
         ref={scrollContainerRef}
         onScroll={(e) => {
-          if (!isHomeActive) {
+          if (!isHomeActive && !isSettingsTabOpen) {
             setModeScrollTop(sidebarState.mode, e.currentTarget.scrollTop);
           }
         }}
         className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-2.5 py-2.5 space-y-3"
       >
-        {isHomeActive ? (
+        {isSettingsTabOpen && settingsPanel ? (
+          settingsPanel
+        ) : isHomeActive ? (
           <div className="space-y-3">
-            <div className="space-y-0.5">
-              <p className={`px-2 pb-1 text-[10.5px] font-bold uppercase tracking-[0.09em] ${mutedText}`}>
-                On This Page
-              </p>
-              {(
-                [
-                  { id: 'home-timing', label: 'Your Time' },
-                  { id: 'home-explore', label: 'Explore Modules' },
-                  { id: 'home-continue', label: 'Continue' },
-                  { id: 'home-favourites', label: 'Favourites' },
-                ] as const
-              ).map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => {
-                    onNavigate?.();
-                    const el = document.getElementById(item.id);
-                    if (el) {
-                      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                    }
-                  }}
-                  className={`w-full flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-[12px] font-medium transition-colors motion-reduce:transition-none cursor-pointer ${idleRowClass}`}
-                >
-                  <span className="truncate">{item.label}</span>
-                  <ChevronRight className={`h-3 w-3 shrink-0 ${mutedText}`} />
-                </button>
-              ))}
-            </div>
+            <SidebarNavTree
+              schema={HOME_WORKSPACE_NAV_SCHEMA}
+              isDark={isDark}
+              embedded
+              onNavigate={onNavigate}
+            />
 
             {chatBridge?.activeConversationId && (
               <div className={`pt-2.5 border-t space-y-1 ${divider}`}>

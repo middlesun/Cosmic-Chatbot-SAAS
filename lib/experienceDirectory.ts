@@ -956,8 +956,39 @@ export function isUnifiedWorkspaceRoute(pathname: string): boolean {
   );
 }
 
+export function isSettingsWorkspaceRoute(pathname: string): boolean {
+  return (
+    pathname.startsWith('/app/billing') ||
+    pathname.startsWith('/app/settings') ||
+    pathname.startsWith('/app/account') ||
+    pathname.startsWith('/app/admin')
+  );
+}
+
+export function isHomeWorkspaceRoute(pathname: string): boolean {
+  return (
+    pathname === '/app' ||
+    pathname === '/app/home' ||
+    pathname.startsWith('/app/life-portrait') ||
+    pathname.startsWith('/app/videos') ||
+    pathname.startsWith('/app/insights') ||
+    pathname.startsWith('/app/your-time') ||
+    pathname.startsWith('/app/timing') ||
+    pathname.startsWith('/app/birth-chart') ||
+    pathname.startsWith('/app/profiles') ||
+    pathname.startsWith('/app/birth-charts') ||
+    pathname.startsWith('/app/reports') ||
+    pathname.startsWith('/app/instant-clarity') ||
+    pathname.startsWith('/app/notes') ||
+    pathname.startsWith('/app/favourites') ||
+    pathname.startsWith('/app/intelligence') ||
+    pathname.startsWith('/app/about') ||
+    pathname.startsWith('/app/store')
+  );
+}
+
 export function inferWorkspaceModeFromPath(pathname: string): ExperienceMode | null {
-  if (pathname === '/app/home') {
+  if (isHomeWorkspaceRoute(pathname) || isSettingsWorkspaceRoute(pathname)) {
     return null;
   }
   if (

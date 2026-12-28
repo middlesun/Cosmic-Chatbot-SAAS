@@ -424,100 +424,198 @@ function filterImplementedNodes(nodes: SidebarTreeNode[]): SidebarTreeNode[] {
   return result;
 }
 
-export function buildSidebarNavSchema(options?: SidebarNavBuildOptions): SidebarNavSchema {
-  const rawSections: SidebarSectionNode[] = [
+function buildExploreChartNodes(
+  cosmicThemeGroups?: Array<{ key: string; label: string }>
+): SidebarTreeNode[] {
+  return [
     {
-      kind: 'section',
-      id: 'section-explore-chart',
-      label: 'EXPLORE YOUR CHART',
+      kind: 'link',
+      id: 'nav-life-portrait',
+      label: 'Life Portrait',
+      to: '/app/life-portrait',
+      icon: 'scroll-text',
+      activeMatchPaths: ['/app/life-portrait'],
+    },
+    {
+      kind: 'group',
+      id: 'group-discover-yourself',
+      label: 'Discover Yourself',
+      icon: 'compass',
+      to: '/app/videos?lens=my_chart&category=all',
+      children: buildDiscoverYourselfChildren(cosmicThemeGroups),
+    },
+    {
+      kind: 'group',
+      id: 'group-chart-insights',
+      label: 'Chart Breakdown',
+      icon: 'sparkles',
+      to: '/app/insights',
+      children: [
+        { kind: 'link', id: 'insights-birth-chart', label: 'Birth Chart', to: '/app/birth-chart' },
+        { kind: 'link', id: 'insights-overview', label: 'Overview', to: '/app/insights?tab=overview' },
+        { kind: 'link', id: 'insights-strengths', label: 'Strengths', to: '/app/insights?tab=strengths' },
+        { kind: 'link', id: 'insights-challenges', label: 'Challenges', to: '/app/insights?tab=challenges' },
+        { kind: 'link', id: 'insights-planets', label: 'Planets', to: '/app/insights?tab=planets' },
+        { kind: 'link', id: 'insights-houses', label: 'Houses', to: '/app/insights?tab=houses' },
+        { kind: 'link', id: 'insights-navamsa', label: 'Navamsa', to: '/app/insights?tab=navamsa' },
+        { kind: 'link', id: 'insights-special-patterns', label: 'Special Patterns', to: '/app/insights?tab=special_patterns' },
+      ],
+    },
+    {
+      kind: 'link',
+      id: 'nav-your-time',
+      label: 'Your Time',
+      to: '/app/your-time',
+      icon: 'clock',
+      activeMatchPaths: ['/app/your-time'],
+    },
+    {
+      kind: 'group',
+      id: 'group-life-timing',
+      label: 'Time Tracker',
+      icon: 'clock',
+      to: '/app/timing/time-tracker',
       children: [
         {
           kind: 'link',
-          id: 'nav-life-portrait',
-          label: 'Life Portrait',
-          to: '/app/life-portrait',
-          icon: 'scroll-text',
-          activeMatchPaths: ['/app/life-portrait'],
-        },
-        {
-          kind: 'group',
-          id: 'group-discover-yourself',
-          label: 'Discover Yourself',
-          icon: 'compass',
-          to: '/app/videos?lens=my_chart&category=all',
-          children: buildDiscoverYourselfChildren(options?.cosmicThemeGroups),
-        },
-        {
-          kind: 'group',
-          id: 'group-chart-insights',
-          label: 'Chart Breakdown',
-          icon: 'sparkles',
-          to: '/app/insights',
-          children: [
-            { kind: 'link', id: 'insights-birth-chart', label: 'Birth Chart', to: '/app/birth-chart' },
-            { kind: 'link', id: 'insights-overview', label: 'Overview', to: '/app/insights?tab=overview' },
-            { kind: 'link', id: 'insights-strengths', label: 'Strengths', to: '/app/insights?tab=strengths' },
-            { kind: 'link', id: 'insights-challenges', label: 'Challenges', to: '/app/insights?tab=challenges' },
-            { kind: 'link', id: 'insights-planets', label: 'Planets', to: '/app/insights?tab=planets' },
-            { kind: 'link', id: 'insights-houses', label: 'Houses', to: '/app/insights?tab=houses' },
-            { kind: 'link', id: 'insights-navamsa', label: 'Navamsa', to: '/app/insights?tab=navamsa' },
-            { kind: 'link', id: 'insights-special-patterns', label: 'Special Patterns', to: '/app/insights?tab=special_patterns' },
-          ],
+          id: 'timing-time-tracker',
+          label: 'Today',
+          to: '/app/timing/time-tracker',
+          implemented: true,
         },
         {
           kind: 'link',
-          id: 'nav-your-time',
-          label: 'Your Time',
-          to: '/app/your-time',
-          icon: 'clock',
-          activeMatchPaths: ['/app/your-time'],
+          id: 'timing-dasha-tracker',
+          label: 'Dasha Tracker',
+          to: '/app/timing/dasha-tracker',
+          activeMatchPaths: ['/app/timing/dasha-tracker'],
+          implemented: true,
         },
         {
-          kind: 'group',
-          id: 'group-life-timing',
-          label: 'Time Tracker',
-          icon: 'clock',
-          to: '/app/timing/time-tracker',
-          children: [
-            {
-              kind: 'link',
-              id: 'timing-time-tracker',
-              label: 'Today',
-              to: '/app/timing/time-tracker',
-              implemented: true,
-            },
-            {
-              kind: 'link',
-              id: 'timing-dasha-tracker',
-              label: 'Dasha Tracker',
-              to: '/app/timing/dasha-tracker',
-              activeMatchPaths: ['/app/timing/dasha-tracker'],
-              implemented: true,
-            },
-            {
-              kind: 'link',
-              id: 'timing-transit-tracker',
-              label: 'Transit Tracker',
-              to: '/app/timing/transit-tracker',
-              activeMatchPaths: ['/app/timing/transit-tracker'],
-              implemented: true,
-            },
-            {
-              kind: 'link',
-              id: 'timing-radar',
-              label: 'Timing Radar',
-              to: '/app/your-time/overview',
-              implemented: true,
-            },
-            {
-              kind: 'link',
-              id: 'timing-intelligence',
-              label: 'Timing Intelligence',
-              to: '/app/intelligence/timing/current-period-overview',
-              implemented: true,
-            },
-          ],
+          kind: 'link',
+          id: 'timing-transit-tracker',
+          label: 'Transit Tracker',
+          to: '/app/timing/transit-tracker',
+          activeMatchPaths: ['/app/timing/transit-tracker'],
+          implemented: true,
         },
+        {
+          kind: 'link',
+          id: 'timing-radar',
+          label: 'Timing Radar',
+          to: '/app/your-time/overview',
+          implemented: true,
+        },
+        {
+          kind: 'link',
+          id: 'timing-intelligence',
+          label: 'Timing Intelligence',
+          to: '/app/intelligence/timing/current-period-overview',
+          implemented: true,
+        },
+      ],
+    },
+    {
+      kind: 'group',
+      id: 'home-group-chart-intelligence',
+      label: 'Chart Intelligence',
+      icon: 'orbit',
+      to: '/app/intelligence/overview/chart-intelligence-overview',
+      children: buildChartIntelligenceChildren(),
+    },
+  ];
+}
+
+export function buildHomeWorkspaceNavSchema(options?: SidebarNavBuildOptions): SidebarNavSchema {
+  const topShortcuts: SidebarLinkNode[] = [
+    {
+      kind: 'link',
+      id: 'home-shortcut-profiles',
+      label: 'Birth Charts',
+      to: '/app/profiles',
+      icon: 'users',
+      activeMatchPaths: ['/app/profiles', '/app/birth-charts'],
+    },
+    {
+      kind: 'link',
+      id: 'home-shortcut-chat',
+      label: 'Chat',
+      to: '/app/consultants',
+      icon: 'message-square',
+      activeMatchPaths: ['/app/chat', '/app/consultants', '/app/companions'],
+    },
+    {
+      kind: 'link',
+      id: 'home-shortcut-apps',
+      label: 'Apps',
+      to: '/app/apps',
+      icon: 'layout-grid',
+      activeMatchPaths: ['/app/apps'],
+    },
+    {
+      kind: 'link',
+      id: 'home-nav-reports',
+      label: 'Your Analyses',
+      to: '/app/reports',
+      icon: 'scroll-text',
+      activeMatchPaths: ['/app/reports', '/app/instant-clarity'],
+    },
+    {
+      kind: 'link',
+      id: 'home-nav-my-notes',
+      label: 'My Notes',
+      to: '/app/notes',
+      icon: 'notebook-pen',
+    },
+    {
+      kind: 'link',
+      id: 'home-nav-favourites',
+      label: 'Saved',
+      to: '/app/favourites',
+      icon: 'bookmark',
+    },
+  ];
+
+  const bottomGroups: SidebarTreeNode[] = [
+    {
+      kind: 'group',
+      id: 'home-group-about-cosmiccouncil',
+      label: 'About CosmicCouncil',
+      icon: 'info',
+      to: '/app/about?section=overview',
+      children: [
+        { kind: 'link', id: 'home-about-overview', label: 'Overview', to: '/app/about?section=overview' },
+        { kind: 'link', id: 'home-about-capabilities', label: 'Capabilities', to: '/app/about?section=capabilities' },
+        { kind: 'link', id: 'home-about-compare', label: 'Comparison', to: '/app/about?section=compare' },
+        { kind: 'link', id: 'home-about-who', label: "Who It's For", to: '/app/about?section=who-can-use' },
+        { kind: 'link', id: 'home-about-pricing', label: 'Pricing', to: '/app/about?section=pricing' },
+      ],
+    },
+  ];
+
+  return {
+    topShortcuts: topShortcuts.filter((n) => n.implemented !== false),
+    sections: [
+      {
+        kind: 'section',
+        id: 'section-home-explore-chart',
+        label: 'EXPLORE YOUR CHART',
+        children: filterImplementedNodes(buildExploreChartNodes(options?.cosmicThemeGroups)),
+      },
+    ],
+    bottomGroups: filterImplementedNodes(bottomGroups),
+  };
+}
+
+export const HOME_WORKSPACE_NAV_SCHEMA: SidebarNavSchema = buildHomeWorkspaceNavSchema();
+
+export function buildSidebarNavSchema(_options?: SidebarNavBuildOptions): SidebarNavSchema {
+  const rawSections: SidebarSectionNode[] = [
+    {
+      kind: 'section',
+      id: 'section-observatory',
+      label: 'OBSERVATORY',
+      children: [
         {
           kind: 'group',
           id: 'group-chart-intelligence',
@@ -530,25 +628,9 @@ export function buildSidebarNavSchema(options?: SidebarNavBuildOptions): Sidebar
     },
     {
       kind: 'section',
-      id: 'section-personal-guidance',
-      label: 'PERSONAL GUIDANCE',
+      id: 'section-my-space',
+      label: 'MY SPACE',
       children: [
-        {
-          kind: 'link',
-          id: 'nav-consultants',
-          label: 'Consultants',
-          to: '/app/consultants',
-          icon: 'heart-handshake',
-          activeMatchPaths: ['/app/consultants', '/app/companions'],
-        },
-        {
-          kind: 'group',
-          id: 'group-apps',
-          label: 'Apps',
-          icon: 'layout-grid',
-          to: '/app/apps',
-          children: buildAppsChildren(),
-        },
         {
           kind: 'link',
           id: 'nav-reports',
@@ -557,22 +639,6 @@ export function buildSidebarNavSchema(options?: SidebarNavBuildOptions): Sidebar
           icon: 'scroll-text',
           activeMatchPaths: ['/app/reports', '/app/instant-clarity'],
         },
-        {
-          kind: 'link',
-          id: 'nav-store',
-          label: 'Store',
-          to: '/app/store',
-          icon: 'shopping-bag',
-          activeMatchPaths: ['/app/store'],
-          implemented: false,
-        },
-      ],
-    },
-    {
-      kind: 'section',
-      id: 'section-my-space',
-      label: 'MY SPACE',
-      children: [
         {
           kind: 'link',
           id: 'nav-my-notes',
@@ -586,6 +652,15 @@ export function buildSidebarNavSchema(options?: SidebarNavBuildOptions): Sidebar
           label: 'Saved',
           to: '/app/favourites',
           icon: 'bookmark',
+        },
+        {
+          kind: 'link',
+          id: 'nav-store',
+          label: 'Store',
+          to: '/app/store',
+          icon: 'shopping-bag',
+          activeMatchPaths: ['/app/store'],
+          implemented: false,
         },
       ],
     },
@@ -611,22 +686,6 @@ export function buildSidebarNavSchema(options?: SidebarNavBuildOptions): Sidebar
   return {
     topShortcuts: [
       { kind: 'link', id: 'shortcut-home', label: 'Home', to: '/app/home', icon: 'home' },
-      {
-        kind: 'link',
-        id: 'shortcut-instant-clarity',
-        label: 'Instant Clarity',
-        to: '/app/reports',
-        icon: 'sparkles',
-        activeMatchPaths: ['/app/reports', '/app/instant-clarity'],
-      },
-      {
-        kind: 'link',
-        id: 'shortcut-videos',
-        label: 'Videos',
-        to: '/app/videos',
-        icon: 'play-square',
-        activeMatchPaths: ['/app/videos/library', '/app/videos/watch'],
-      },
       {
         kind: 'link',
         id: 'shortcut-chat',
@@ -783,7 +842,11 @@ export function isSidebarGroupDirectlyActive(
   if (group.id === 'group-apps') {
     return currentPathname === '/app/apps' && !currentParams.has('category');
   }
-  if (group.id === 'group-chart-intelligence' || group.id.startsWith('ci-pillar-')) {
+  if (
+    group.id === 'group-chart-intelligence' ||
+    group.id === 'home-group-chart-intelligence' ||
+    group.id.startsWith('ci-pillar-')
+  ) {
     if (currentParams.get('workstation') === '1') return false;
     return currentPathname === target.pathname;
   }

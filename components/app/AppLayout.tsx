@@ -10,6 +10,7 @@ import {
   Menu,
   PanelLeftClose,
   Settings,
+  ShieldCheck,
   Unlock,
   X,
 } from 'lucide-react';
@@ -46,6 +47,8 @@ import {
 
 const APP_SIDEBAR_LOCK_KEY = 'cc_app_sidebar_locked';
 const APP_SIDEBAR_OPEN_KEY = 'cc_app_sidebar_open';
+/** Reversible switch: flip to false to restore the dual-sidebar legacy layout without code deletion. */
+const UNIFIED_SINGLE_SIDEBAR_ENABLED = true;
 
 interface AppShellContextValue {
   openSupport: () => void;
@@ -138,7 +141,7 @@ const AppLayout: React.FC = () => {
     if (savedOpen === 'true' || savedOpen === 'false') {
       return savedOpen === 'true';
     }
-    return !isUnifiedWorkspace;
+    return UNIFIED_SINGLE_SIDEBAR_ENABLED ? true : !isUnifiedWorkspace;
   });
   const [showMobileNavDrawer, setShowMobileNavDrawer] = useState(false);
 
@@ -151,6 +154,7 @@ const AppLayout: React.FC = () => {
   );
   const [mobileChatsHostEl, setMobileChatsHostEl] = useState<HTMLDivElement | null>(null);
   const mainScrollRef = useRef<HTMLDivElement | null>(null);
+  const suppressNextDrawerCloseRef = useRef(false);
   const activeProfileCtx = useOptionalActiveProfile();
   const activeProfileId = activeProfileCtx?.activeProfileId || '';
   const prevProfileIdRef = useRef<string>(activeProfileId);
@@ -171,7 +175,12 @@ const AppLayout: React.FC = () => {
   }, [chartSwitchPulse]);
 
   // Close mobile drawer on route, query, or hash navigation while preserving desktop sidebar state
+  // (skipped when switching top-level Home / Chat / Apps room tabs inside the drawer)
   useEffect(() => {
+    if (suppressNextDrawerCloseRef.current) {
+      suppressNextDrawerCloseRef.current = false;
+      return;
+    }
     setShowMobileNavDrawer(false);
   }, [location.pathname, location.search, location.hash]);
 
@@ -195,16 +204,16 @@ const AppLayout: React.FC = () => {
     if (savedOpen === 'true' || savedOpen === 'false') {
       setIsDesktopSidebarOpen(savedOpen === 'true');
     } else {
-      setIsDesktopSidebarOpen(!isUnifiedWorkspace);
+      setIsDesktopSidebarOpen(UNIFIED_SINGLE_SIDEBAR_ENABLED ? true : !isUnifiedWorkspace);
     }
   }, [chatScopeKey]);
 
-  // Lazily mount ChatWorkspace on first visit to /app/chat, and auto-collapse outer rail on unified workspace routes only if user has no saved preference
+  // Lazily mount ChatWorkspace on first visit to /app/chat, and auto-collapse legacy outer rail only when dual-sidebar mode is active
   useEffect(() => {
     if (isChatRoute) {
       setHasMountedChat(true);
     }
-    if (isUnifiedWorkspace) {
+    if (!UNIFIED_SINGLE_SIDEBAR_ENABLED && isUnifiedWorkspace) {
       const savedOpen = readScopedString(APP_SIDEBAR_OPEN_KEY, chatScopeKey);
       if (savedOpen !== 'true' && savedOpen !== 'false') {
         setIsDesktopSidebarOpen(false);
@@ -277,6 +286,227 @@ const AppLayout: React.FC = () => {
       : 'text-[#5C5449] hover:bg-[#FFFFFF]/80 hover:text-[#3D3830]'
   }`;
 
+  const renderUnifiedSettingsPanel = (inMobileDrawer: boolean) => {
+    const closeIfMobile = () => {
+      if (inMobileDrawer) setShowMobileNavDrawer(false);
+    };
+    const rowBase = `w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors motion-reduce:transition-none cursor-pointer ${
+      isDarkSidebar
+        ? 'text-[#ECE7DE] hover:bg-[#1B2027]'
+        : 'text-[#3D3830] hover:bg-[#EFEAE0]/75'
+    }`;
+    const iconTone = isDarkSidebar ? 'text-[#9AA2AC]' : 'text-[#5C5449]';
+
+    return (
+      <div className="space-y-3">
+        <p
+          className={`px-2 text-[10.5px] font-bold uppercase tracking-[0.12em] ${
+            isDarkSidebar ? 'text-[#9AA2AC]' : 'text-[#6E665B]'
+          }`}
+        >
+          Account &amp; Settings
+        </p>
+
+        {isPreviewMode ? (
+          <div
+            className={`rounded-2xl px-3.5 py-3 text-xs ${
+              isDarkSidebar
+                ? 'bg-[#181D23] text-[#9AA2AC] border border-[rgba(236,231,222,0.08)]'
+                : 'bg-[#F7F1E5] border border-[#B8965A]/25 text-[#5C5449]'
+            }`}
+          >
+            <p className={`font-bold ${isDarkSidebar ? 'text-[#ECE7DE]' : 'text-[#3D3830]'}`}>
+              Design Preview Mode
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                closeIfMobile();
+                void handleSignOut();
+              }}
+              className={`mt-1.5 font-semibold underline underline-offset-4 cc-focus-ring rounded cursor-pointer ${
+                isDarkSidebar ? 'text-[#D6BF94]' : 'text-[#3D3830]'
+              }`}
+            >
+              Go to Sign In
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              closeIfMobile();
+              setShowAccountSettingsModal(true);
+            }}
+            className={`w-full flex items-center gap-2.5 rounded-2xl px-3 py-2.5 text-left transition-colors motion-reduce:transition-none cursor-pointer ${
+              isDarkSidebar
+                ? 'bg-[#181D23] hover:bg-[#1F252D] border border-[rgba(236,231,222,0.06)]'
+                : 'bg-[#FFFFFF] hover:bg-[#FAF7F2] border border-[rgba(61,56,48,0.10)] shadow-[var(--cc-shadow-xs)]'
+            }`}
+          >
+            <UserAvatar size="sm" />
+            <div className="min-w-0 flex-1">
+              <p
+                className={`truncate text-xs font-bold ${
+                  isDarkSidebar ? 'text-[#ECE7DE]' : 'text-[#3D3830]'
+                }`}
+              >
+                {getUserProfileDisplayLabel(appUser, 'Signed In')}
+              </p>
+              {appUser?.email && (
+                <p
+                  className={`truncate text-[11px] ${
+                    isDarkSidebar ? 'text-[#9AA2AC]' : 'text-[#6E665B]'
+                  }`}
+                >
+                  {appUser.email}
+                </p>
+              )}
+            </div>
+          </button>
+        )}
+
+        <div
+          className={`rounded-2xl p-1.5 space-y-0.5 ${
+            isDarkSidebar
+              ? 'bg-[#181D23] border border-[rgba(236,231,222,0.06)]'
+              : 'bg-[#FFFFFF] border border-[rgba(61,56,48,0.10)] shadow-[var(--cc-shadow-xs)]'
+          }`}
+        >
+          <NavLink
+            to="/app/billing"
+            onClick={closeIfMobile}
+            className={({ isActive }) =>
+              `w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors motion-reduce:transition-none ${
+                isDarkSidebar
+                  ? isActive
+                    ? 'bg-[#1F252D] text-[#ECE7DE]'
+                    : 'text-[#ECE7DE] hover:bg-[#1B2027]'
+                  : isActive
+                  ? 'bg-[#EAE3D7]/80 text-[#3D3830]'
+                  : 'text-[#3D3830] hover:bg-[#EFEAE0]/75'
+              }`
+            }
+          >
+            <Coins
+              className={`h-4 w-4 shrink-0 ${
+                isLowCredits
+                  ? isDarkSidebar
+                    ? 'text-[#E09589]'
+                    : 'text-[#7A3E36]'
+                  : isDarkSidebar
+                  ? 'text-[#CBB894]'
+                  : 'text-[#8B7355]'
+              }`}
+            />
+            <span className="flex-1">Balance</span>
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-[11px] font-mono tabular-nums ${
+                isLowCredits
+                  ? isDarkSidebar
+                    ? 'bg-[#7A3E36]/30 text-[#F2B8AF] font-semibold'
+                    : 'border border-[#7A3E36]/25 bg-[#7A3E36]/10 text-[#7A3E36] font-semibold'
+                  : isDarkSidebar
+                  ? 'bg-[#0B0E11] text-[#ECE7DE]'
+                  : 'border border-[rgba(61,56,48,0.12)] bg-[#FAF7F2] text-[#3D3830]'
+              }`}
+            >
+              {isLowCredits ? 'Low · ' : ''}
+              <AnimatedBalanceText value={displayBalanceLabel} />
+            </span>
+          </NavLink>
+
+          <button
+            type="button"
+            onClick={() => {
+              closeIfMobile();
+              setShowAccountSettingsModal(true);
+            }}
+            className={rowBase}
+          >
+            <Settings className={`h-4 w-4 shrink-0 ${iconTone}`} />
+            <span>App settings</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              closeIfMobile();
+              setShowBackupModal(true);
+            }}
+            className={rowBase}
+          >
+            <Database className={`h-4 w-4 shrink-0 ${iconTone}`} />
+            <span>Data</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              closeIfMobile();
+              setShowSupportModal(true);
+            }}
+            className={rowBase}
+          >
+            <LifeBuoy className={`h-4 w-4 shrink-0 ${iconTone}`} />
+            <span>Support</span>
+          </button>
+        </div>
+
+        {Boolean(appUser?.is_admin && !isPreviewMode) && (
+          <div
+            className={`pt-2 border-t ${
+              isDarkSidebar ? 'border-[rgba(236,231,222,0.06)]' : 'border-[#3D3830]/10'
+            }`}
+          >
+            <NavLink
+              to="/app/admin"
+              onClick={closeIfMobile}
+              className={({ isActive }) =>
+                `w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors motion-reduce:transition-none ${
+                  isDarkSidebar
+                    ? isActive
+                      ? 'bg-[#1F252D] text-[#ECE7DE]'
+                      : 'text-[#ECE7DE] hover:bg-[#1B2027]'
+                    : isActive
+                    ? 'bg-[#EAE3D7]/80 text-[#3D3830]'
+                    : 'text-[#3D3830] hover:bg-[#EFEAE0]/75'
+                }`
+              }
+            >
+              <ShieldCheck
+                className={`h-4 w-4 shrink-0 ${isDarkSidebar ? 'text-[#CBB894]' : 'text-[#8B7355]'}`}
+              />
+              <span>Admin</span>
+            </NavLink>
+          </div>
+        )}
+
+        <div
+          className={`pt-2 border-t ${
+            isDarkSidebar ? 'border-[rgba(236,231,222,0.06)]' : 'border-[#3D3830]/10'
+          }`}
+        >
+          <button
+            type="button"
+            onClick={() => {
+              closeIfMobile();
+              void handleSignOut();
+            }}
+            className={`w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors motion-reduce:transition-none cursor-pointer ${
+              isDarkSidebar
+                ? 'text-[#DF9689] hover:bg-[#7A3E36]/20 hover:text-[#F4C4BC]'
+                : 'text-[#7A3E36] hover:bg-[#EFEAE0]/75'
+            }`}
+          >
+            <LogOut className="h-4 w-4 shrink-0" />
+            <span>{isPreviewMode ? 'Exit Preview' : 'Sign Out'}</span>
+          </button>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <MomentsProvider>
     <WorkspaceActivityProvider>
@@ -300,7 +530,24 @@ const AppLayout: React.FC = () => {
           isFullBleedWorkspace ? 'h-[100dvh] overflow-hidden' : 'min-h-screen md:h-[100dvh] md:overflow-hidden'
         }`}
       >
-        {/* DESKTOP LEFT HAMBURGER SIDEBAR NAVIGATION (Always fixed full-height on desktop) */}
+        {/* SINGLE UNIFIED SIDEBAR (desktop md+) — reversible via UNIFIED_SINGLE_SIDEBAR_ENABLED */}
+        {UNIFIED_SINGLE_SIDEBAR_ENABLED && (
+          <div className="hidden md:flex h-full shrink-0">
+            <WorkspaceSidebar
+              collapsed={!isDesktopSidebarOpen}
+              isSidebarLocked={isSidebarLocked}
+              onToggleCollapse={handleToggleDesktopSidebar}
+              onToggleLock={handleToggleSidebarLock}
+              showBrandHeader
+              showNotificationBell={isFullBleedWorkspace}
+              isLowCredits={isLowCredits}
+              settingsPanel={renderUnifiedSettingsPanel(false)}
+            />
+          </div>
+        )}
+
+        {/* LEGACY DESKTOP OUTER SIDEBAR (preserved intact behind UNIFIED_SINGLE_SIDEBAR_ENABLED) */}
+        {!UNIFIED_SINGLE_SIDEBAR_ENABLED && (
         <aside
           aria-label="Workspace navigation"
           data-sidebar-theme={sidebarTheme}
@@ -606,9 +853,10 @@ const AppLayout: React.FC = () => {
             </button>
           </div>
         </aside>
+        )}
 
-        {/* PERSISTENT UNIFIED CHAT | APPS WORKSPACE SIDEBAR (desktop lg+, strictly outside Chart Intelligence / Admin / Saved / Account / Home) */}
-        {isUnifiedWorkspace && (
+        {/* LEGACY PERSISTENT UNIFIED CHAT | APPS WORKSPACE SIDEBAR (preserved intact behind UNIFIED_SINGLE_SIDEBAR_ENABLED) */}
+        {!UNIFIED_SINGLE_SIDEBAR_ENABLED && isUnifiedWorkspace && (
           <div className="hidden lg:flex h-full shrink-0">
             <WorkspaceSidebar />
           </div>
@@ -702,7 +950,31 @@ const AppLayout: React.FC = () => {
           )}
 
           {/* Unified Mobile Slide-Over Navigation Drawer Across All /app/* Routes */}
-          {showMobileNavDrawer && (
+          {showMobileNavDrawer && UNIFIED_SINGLE_SIDEBAR_ENABLED && (
+            <div className="fixed inset-0 z-[60] flex md:hidden">
+              <div
+                className="fixed inset-0 bg-[rgba(11,14,17,0.65)] backdrop-blur-[2px]"
+                onClick={() => setShowMobileNavDrawer(false)}
+              />
+              <div className="relative z-10 flex w-[312px] max-w-[88vw] h-full shadow-[0_18px_42px_-12px_rgba(8,10,12,0.60)]">
+                <WorkspaceSidebar
+                  inMobileDrawer
+                  showBrandHeader
+                  showNotificationBell
+                  onCloseMobileDrawer={() => setShowMobileNavDrawer(false)}
+                  isLowCredits={isLowCredits}
+                  settingsPanel={renderUnifiedSettingsPanel(true)}
+                  onNavigate={() => setShowMobileNavDrawer(false)}
+                  onPreserveMobileDrawerOnNavigate={() => {
+                    suppressNextDrawerCloseRef.current = true;
+                  }}
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Legacy Mobile Slide-Over Navigation Drawer (preserved intact behind UNIFIED_SINGLE_SIDEBAR_ENABLED) */}
+          {showMobileNavDrawer && !UNIFIED_SINGLE_SIDEBAR_ENABLED && (
             <div className={`fixed inset-0 z-[60] flex ${isUnifiedWorkspace ? 'lg:hidden' : 'md:hidden'}`}>
               <div
                 className="fixed inset-0 bg-[rgba(11,14,17,0.65)] backdrop-blur-[2px]"
@@ -769,7 +1041,7 @@ const AppLayout: React.FC = () => {
                             : 'text-[#5C5449] hover:text-[#3D3830]'
                         }`}
                       >
-                        App
+                        Account
                       </button>
                     </div>
                   ) : (
@@ -816,6 +1088,9 @@ const AppLayout: React.FC = () => {
                     <WorkspaceSidebar
                       inMobileDrawer
                       onNavigate={() => setShowMobileNavDrawer(false)}
+                      onPreserveMobileDrawerOnNavigate={() => {
+                        suppressNextDrawerCloseRef.current = true;
+                      }}
                     />
                   </div>
                 )}
@@ -1113,7 +1388,11 @@ const AppLayout: React.FC = () => {
           <SetPasswordModal mode={isPasswordRecovery ? 'recovery' : 'onboarding'} />
         )}
 
-        <WorkspaceActivityDock hideDesktopFloating={isUnifiedWorkspace} />
+        <WorkspaceActivityDock
+          hideDesktopFloating={
+            UNIFIED_SINGLE_SIDEBAR_ENABLED ? isDesktopSidebarOpen : isUnifiedWorkspace
+          }
+        />
         {!isFullBleedWorkspace && <FloatingScrollControls scrollContainerRef={mainScrollRef} />}
         <PendingOnboardingHydrator />
       </div>
