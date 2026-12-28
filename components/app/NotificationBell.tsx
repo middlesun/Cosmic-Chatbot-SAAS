@@ -26,6 +26,8 @@ import { AppButton, SkeletonBlock } from './ui/primitives';
 export interface NotificationBellProps {
   /** Layout anchor mode: desktop top header, desktop sidebar (full-bleed routes), or mobile compact header */
   placement?: 'header' | 'sidebar' | 'mobile-header';
+  /** Optional dark styling when mounted inside the Dark Obsidian sidebar */
+  isDarkSidebar?: boolean;
   /** Callback invoked after navigating to a notification route (e.g. closing mobile nav drawer) */
   onAfterNavigate?: () => void;
   className?: string;
@@ -111,6 +113,7 @@ export function formatUnreadBadgeCount(count: number): string {
 
 const NotificationBell: React.FC<NotificationBellProps> = ({
   placement = 'header',
+  isDarkSidebar = false,
   onAfterNavigate,
   className = '',
 }) => {
@@ -389,7 +392,11 @@ const NotificationBell: React.FC<NotificationBellProps> = ({
             ? 'h-9 w-9'
             : 'p-2'
         } ${
-          isOpen
+          isDarkSidebar
+            ? isOpen
+              ? 'border-transparent bg-[#332D24] text-[#DFC592]'
+              : 'border-transparent bg-[#26231F] text-[#F4EFE6] hover:bg-[#2F2B24]'
+            : isOpen
             ? 'border-[#B8965A]/55 bg-[#F7F1E5] text-[#3D3830] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_2px_6px_rgba(61,56,48,0.08)]'
             : 'border-[rgba(61,56,48,0.12)] bg-[#FFFFFF] text-[#3D3830] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(61,56,48,0.05)] hover:border-[rgba(61,56,48,0.24)] hover:bg-[#FDFBF7]'
         }`}
@@ -401,7 +408,9 @@ const NotificationBell: React.FC<NotificationBellProps> = ({
         {unreadCount > 0 && (
           <span
             aria-hidden="true"
-            className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#B8965A] text-[#FAF7F2] text-[10px] font-bold tabular-nums leading-none flex items-center justify-center border-[1.5px] border-[#FAF7F2] shadow-[0_1px_3px_rgba(61,56,48,0.22)]"
+            className={`absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#B8965A] text-[#FAF7F2] text-[10px] font-bold tabular-nums leading-none flex items-center justify-center border-[1.5px] shadow-[0_1px_3px_rgba(27,25,22,0.3)] ${
+              isDarkSidebar ? 'border-[#1B1916]' : 'border-[#FAF7F2]'
+            }`}
           >
             {badgeText}
           </span>

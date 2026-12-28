@@ -2,7 +2,11 @@ import type { LifeContextData } from '../../lib/lifeContextSchema';
 import type { CompanionSpecializationTag } from '../../lib/companionV2Schema';
 import type { PrimaryDashaSummary } from '../../lib/vimshottariHelpers';
 import type { LifePortraitHomeTeaser } from '../../lib/lifePortraitTypes';
-import type { AppExperienceInspectorTrace } from '../../lib/appIntelligenceTypes';
+import type {
+  AppExperienceInspectorTrace,
+  AppOutputFormat,
+  AppTradition,
+} from '../../lib/appIntelligenceTypes';
 import type {
   AnyCompanionGroup,
   CompanionAdvisoryMode,
@@ -50,6 +54,10 @@ export interface MiniAppDefinition {
   isActive?: boolean;
   inputLabel?: string;
   inputPlaceholder?: string;
+  tradition?: AppTradition;
+  outputFormat?: AppOutputFormat;
+  allowUserFormatToggle?: boolean;
+  creditCost?: number;
 }
 
 export interface BreakdownSubTopic {
@@ -87,6 +95,9 @@ export interface MiniAppRunResponse {
   cacheHit: boolean;
   cachedAt: string;
   astrologyMode?: 'vedic' | 'western';
+  outputFormat?: AppOutputFormat;
+  creditsCharged?: number;
+  creditsBalance?: number | null;
   readingId?: string | null;
   profileUsed?: { id: string; name: string; short_name?: string | null } | null;
   questions?: PlanetStrengthQuestion[];

@@ -5,6 +5,7 @@ import {
   type MiniAppRuleItem,
   type MiniAppTemplate,
 } from '../../components/app/miniAppsTypes';
+import { normalizeAppIntelligenceConfig } from '../../lib/appIntelligenceTypes';
 import { getSupabaseAdmin } from '../lib/supabaseAdmin';
 import {
   DEFAULT_APP_PROMPT_TEMPLATES,
@@ -213,6 +214,10 @@ function toPublicMiniAppDefinition(app: AdminMiniAppRecord): MiniAppDefinition {
     isActive: app.isActive,
     inputLabel: app.inputLabel || undefined,
     inputPlaceholder: app.inputPlaceholder || undefined,
+    tradition: app.tradition,
+    outputFormat: app.outputFormat,
+    allowUserFormatToggle: app.allowUserFormatToggle,
+    creditCost: app.creditCost,
   };
 }
 
@@ -693,11 +698,17 @@ export async function getDynamicMiniAppsPublicCatalog(): Promise<{
     const effectiveFeatured =
       typeof ov?.featured_on_home === 'boolean' ? ov.featured_on_home : app.featuredOnHome;
 
+    const intel = normalizeAppIntelligenceConfig(ov?.intelligence, app.slug);
+
     visibleApps.push(
       toPublicMiniAppDefinition({
         ...app,
         featuredOnHome: effectiveFeatured,
         categoryLabel: catLabelMap.get(app.category) || app.categoryLabel,
+        tradition: intel.tradition,
+        outputFormat: intel.output_format,
+        allowUserFormatToggle: intel.allow_user_format_toggle,
+        creditCost: intel.credit_cost,
       })
     );
   }
@@ -719,6 +730,7 @@ export async function getDynamicMiniAppsAdminCatalog(): Promise<{
 
   const resolvedApps = apps.map((app) => {
     const ov = cfg.overrides[app.slug];
+    const intel = normalizeAppIntelligenceConfig(ov?.intelligence, app.slug);
     return {
       ...app,
       categoryLabel: catLabelMap.get(app.category) || app.categoryLabel,
@@ -726,6 +738,10 @@ export async function getDynamicMiniAppsAdminCatalog(): Promise<{
       featuredOnHome:
         ov?.featured_on_home !== undefined ? ov.featured_on_home : app.featuredOnHome,
       modelId: ov?.model_id !== undefined ? ov.model_id : app.modelId,
+      tradition: intel.tradition,
+      outputFormat: intel.output_format,
+      allowUserFormatToggle: intel.allow_user_format_toggle,
+      creditCost: intel.credit_cost,
     };
   });
 

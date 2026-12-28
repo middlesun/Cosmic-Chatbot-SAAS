@@ -4,10 +4,18 @@ import {
   Check,
   CheckCircle2,
   Database,
+  Palette,
   RefreshCw,
   Server,
   Trash2,
 } from 'lucide-react';
+import {
+  SIDEBAR_THEME_OPTIONS,
+  normalizeSidebarTheme,
+  persistAndBroadcastSidebarTheme,
+  readCachedSidebarTheme,
+  type SidebarTheme,
+} from '../../lib/sidebarTheme';
 
 interface PlatformHealthResponse {
   integrations: {
@@ -64,6 +72,10 @@ const AdminPlatformHealth: React.FC<AdminPlatformHealthProps> = ({ getAccessToke
   const [flushing, setFlushing] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [sidebarTheme, setSidebarTheme] = useState<SidebarTheme>(() => readCachedSidebarTheme());
+  const [savingTheme, setSavingTheme] = useState<SidebarTheme | null>(null);
+  const [themeFeedback, setThemeFeedback] = useState<string | null>(null);
+  const [themeError, setThemeError] = useState<string | null>(null);
 
   const loadHealth = async () => {
     setLoading(true);
@@ -83,8 +95,63 @@ const AdminPlatformHealth: React.FC<AdminPlatformHealthProps> = ({ getAccessToke
     }
   };
 
+  const loadAppearance = async () => {
+    try {
+      const token = await getAccessToken();
+      if (!token) return;
+      const res = await fetch('/api/admin/appearance', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) return;
+      const data = (await res.json().catch(() => null)) as { sidebar_theme?: unknown } | null;
+      if (data && 'sidebar_theme' in data) {
+        const next = normalizeSidebarTheme(data.sidebar_theme);
+        setSidebarTheme(next);
+        persistAndBroadcastSidebarTheme(next);
+      }
+    } catch {
+      // Keep cached/default theme gracefully when offline or DB unavailable
+    }
+  };
+
+  const handleSelectSidebarTheme = async (nextTheme: SidebarTheme) => {
+    if (savingTheme || nextTheme === sidebarTheme) return;
+    setSavingTheme(nextTheme);
+    setThemeFeedback(null);
+    setThemeError(null);
+    try {
+      const token = await getAccessToken();
+      const res = await fetch('/api/admin/appearance', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ sidebar_theme: nextTheme }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        sidebar_theme?: unknown;
+      };
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to save sidebar appearance');
+      }
+      const persisted = normalizeSidebarTheme(data.sidebar_theme ?? nextTheme);
+      setSidebarTheme(persisted);
+      persistAndBroadcastSidebarTheme(persisted);
+      const label =
+        SIDEBAR_THEME_OPTIONS.find((opt) => opt.id === persisted)?.label ?? persisted;
+      setThemeFeedback(`Global sidebar theme updated to ${label}. All users will see this live.`);
+    } catch (err) {
+      setThemeError(err instanceof Error ? err.message : 'Failed to save sidebar appearance');
+    } finally {
+      setSavingTheme(null);
+    }
+  };
+
   useEffect(() => {
     void loadHealth();
+    void loadAppearance();
   }, []);
 
   const handleFlushCaches = async () => {
@@ -379,6 +446,158 @@ const AdminPlatformHealth: React.FC<AdminPlatformHealthProps> = ({ getAccessToke
           </div>
         </div>
       )}
+
+      {/* Sidebar Appearance Switcher */}
+      <section className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-5 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="h-9 w-9 rounded-2xl bg-[#EAE3D7]/80 flex items-center justify-center text-[#3D3830]">
+              <Palette className="h-4 w-4" />
+            </div>
+            <div>
+              <h3 className="text-sm font-semibold text-[#3D3830]">Sidebar Appearance</h3>
+              <p className="text-xs text-[#8B8275]">
+                Applies globally to both the App navigation sidebar and the Chat sidebar.
+              </p>
+            </div>
+          </div>
+          {savingTheme && (
+            <span className="text-xs font-medium text-[#8B7355]">Saving…</span>
+          )}
+        </div>
+
+        {themeError && (
+          <div className="rounded-2xl border border-[#7A3E36]/25 bg-[#7A3E36]/8 px-3.5 py-2.5 text-xs text-[#7A3E36]">
+            {themeError}
+          </div>
+        )}
+        {themeFeedback && (
+          <div className="rounded-2xl border border-[#2D6A4F]/25 bg-[#2D6A4F]/8 px-3.5 py-2.5 text-xs text-[#2D6A4F] flex items-center gap-2">
+            <Check className="h-3.5 w-3.5 shrink-0" />
+            <span>{themeFeedback}</span>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {SIDEBAR_THEME_OPTIONS.map((opt) => {
+            const isActive = sidebarTheme === opt.id;
+            const isSavingThis = savingTheme === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                disabled={Boolean(savingTheme)}
+                onClick={() => void handleSelectSidebarTheme(opt.id)}
+                aria-pressed={isActive}
+                className={`group text-left rounded-2xl border p-4 transition-all cursor-pointer disabled:opacity-70 ${
+                  isActive
+                    ? 'border-[#B8965A] bg-[#FAF7F2] ring-1 ring-[#B8965A]/45 shadow-xs'
+                    : 'border-[#3D3830]/12 bg-[#FAF7F2]/60 hover:border-[#3D3830]/28 hover:bg-[#FAF7F2]'
+                }`}
+              >
+                {/* Mini layered sidebar + workspace preview */}
+                <div
+                  className="mb-3 h-20 w-full overflow-hidden rounded-xl border border-[#3D3830]/12 flex"
+                  aria-hidden="true"
+                >
+                  {/* App Sidebar strip */}
+                  <div
+                    className="w-12 h-full p-1.5 flex flex-col gap-1.5 shrink-0 border-r"
+                    style={{ backgroundColor: opt.appBg, borderColor: opt.border }}
+                  >
+                    <div
+                      className="h-1.5 w-6 rounded-full"
+                      style={{ backgroundColor: opt.accent }}
+                    />
+                    <div
+                      className="h-2 w-full rounded-sm"
+                      style={{ backgroundColor: opt.text, opacity: 0.2 }}
+                    />
+                    <div
+                      className="h-1.5 w-7 rounded-full"
+                      style={{ backgroundColor: opt.muted, opacity: 0.55 }}
+                    />
+                    <div
+                      className="h-1.5 w-8 rounded-full"
+                      style={{ backgroundColor: opt.muted, opacity: 0.45 }}
+                    />
+                    <div
+                      className="mt-auto h-1.5 w-6 rounded-full"
+                      style={{ backgroundColor: opt.muted, opacity: 0.4 }}
+                    />
+                  </div>
+                  {/* Chat Sidebar strip */}
+                  <div
+                    className="w-16 h-full p-1.5 flex flex-col gap-1.5 shrink-0 border-r"
+                    style={{ backgroundColor: opt.chatBg, borderColor: opt.border }}
+                  >
+                    <div
+                      className="h-2.5 w-full rounded-full"
+                      style={{ backgroundColor: opt.id === 'dark_obsidian' ? opt.text : '#4A453D' }}
+                    />
+                    <div
+                      className="h-1.5 w-10 rounded-full"
+                      style={{ backgroundColor: opt.text, opacity: 0.7 }}
+                    />
+                    <div
+                      className="h-1.5 w-12 rounded-full"
+                      style={{ backgroundColor: opt.muted, opacity: 0.55 }}
+                    />
+                    <div
+                      className="h-1.5 w-9 rounded-full"
+                      style={{ backgroundColor: opt.muted, opacity: 0.4 }}
+                    />
+                  </div>
+                  {/* Workspace canvas strip */}
+                  <div className="flex-1 h-full bg-[#FAF7F2] p-2 flex flex-col justify-between">
+                    <div className="h-2 w-16 rounded-full bg-[#3D3830]/15" />
+                    <div className="space-y-1">
+                      <div className="h-1.5 w-full rounded-full bg-[#3D3830]/10" />
+                      <div className="h-1.5 w-3/4 rounded-full bg-[#3D3830]/10" />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-start justify-between gap-2">
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-semibold text-[#3D3830]">{opt.label}</span>
+                      <span className="rounded-full bg-[#EAE3D7] px-2 py-0.5 text-[10px] font-medium text-[#5C5449]">
+                        {opt.badge}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#5C5449] leading-relaxed">{opt.description}</p>
+                  </div>
+                  <div
+                    className={`mt-0.5 h-5 w-5 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
+                      isActive
+                        ? 'border-[#B8965A] bg-[#B8965A] text-[#FAF7F2]'
+                        : 'border-[#3D3830]/20 bg-transparent text-transparent'
+                    }`}
+                  >
+                    <Check className="h-3 w-3" />
+                  </div>
+                </div>
+
+                <div className="mt-2.5 flex items-center gap-2 text-[11px] font-mono text-[#8B8275]">
+                  <span
+                    className="inline-block h-2.5 w-2.5 rounded-full border border-[#3D3830]/15"
+                    style={{ backgroundColor: opt.appBg }}
+                  />
+                  <span>{opt.appBg}</span>
+                  <span>/</span>
+                  <span
+                    className="inline-block h-2.5 w-2.5 rounded-full border border-[#3D3830]/15"
+                    style={{ backgroundColor: opt.chatBg }}
+                  />
+                  <span>{opt.chatBg}</span>
+                  {isSavingThis && <span className="ml-auto font-sans text-[#8B7355]">Applying…</span>}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Integration Checks */}

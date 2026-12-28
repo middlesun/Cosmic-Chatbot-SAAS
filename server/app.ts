@@ -730,6 +730,18 @@ export function createExpressApp(): Express {
   app.use('/api/notifications', lazyRouter(() => import('./routes/notifications')));
   app.use('/api/account', lazyRouter(() => import('./routes/account')));
   app.use('/api/public/knowledge', lazyRouter(() => import('./routes/publicKnowledge')));
+
+  app.get('/api/public/appearance', async (_req, res) => {
+    try {
+      const { getUiAppearanceConfig } = await import('./services/platformSettings');
+      const cfg = await getUiAppearanceConfig();
+      res.setHeader('Cache-Control', 'public, max-age=30, s-maxage=60, stale-while-revalidate=120');
+      res.json({ sidebar_theme: cfg.sidebar_theme });
+    } catch {
+      res.json({ sidebar_theme: 'dark_obsidian' });
+    }
+  });
+
   app.use(
     '/api/life-portrait',
     lazyRequireAuth,

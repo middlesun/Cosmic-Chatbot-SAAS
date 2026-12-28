@@ -27,7 +27,13 @@ import {
 } from '../middleware/auth';
 import { invalidateInstantClarityCatalogCache } from './instantClarity';
 import { extractInstantClarityProductFields } from './adminInstantClarity';
-import { normalizeAppIntelligenceConfig } from '../../lib/appIntelligenceTypes';
+import {
+  APP_JSON_SCHEMA_VERSION,
+  normalizeAppIntelligenceConfig,
+  type AppIntelligenceConfig,
+  type CosmicAppExportBundle,
+  type CosmicAppExportItem,
+} from '../../lib/appIntelligenceTypes';
 import {
   clearAppInspectorTraces,
   getAppInspectorTraces,
@@ -11940,13 +11946,33 @@ router.post('/apps/items', async (req: AuthenticatedRequest, res) => {
     res.status(401).json({ error: 'Unauthorized' });
     return;
   }
-  const body = (req.body || {}) as MiniAppMutationPayload;
+  const body = (req.body || {}) as MiniAppMutationPayload & {
+    intelligence?: Partial<AppIntelligenceConfig>;
+  };
   const result = await createDynamicMiniApp(body, req.appUser.id);
   if ('error' in result) {
     res.status(400).json({ error: result.error });
     return;
   }
-  res.status(201).json({ saved: true, app: result.app });
+
+  let savedIntel = normalizeAppIntelligenceConfig(body.intelligence, result.app.slug);
+  if (body.intelligence && typeof body.intelligence === 'object') {
+    const cfg = await getMiniAppsConfig();
+    const nextConfig = {
+      ...cfg,
+      overrides: {
+        ...cfg.overrides,
+        [result.app.slug]: {
+          ...(cfg.overrides[result.app.slug] || {}),
+          intelligence: savedIntel,
+        },
+      },
+    };
+    await savePlatformSetting('mini_apps_config', nextConfig, req.appUser.id);
+    invalidateMiniAppsRegistryCache();
+  }
+
+  res.status(201).json({ saved: true, app: result.app, intelligence: savedIntel });
 });
 
 router.put('/apps/items/reorder', async (req: AuthenticatedRequest, res) => {
@@ -11975,11 +12001,32 @@ router.put('/apps/items/:slug', async (req: AuthenticatedRequest, res) => {
     return;
   }
   const slug = String(req.params.slug || '').trim();
-  const body = (req.body || {}) as Partial<MiniAppMutationPayload> & { flushCache?: boolean };
+  const body = (req.body || {}) as Partial<MiniAppMutationPayload> & {
+    flushCache?: boolean;
+    intelligence?: Partial<AppIntelligenceConfig>;
+  };
   const result = await updateDynamicMiniApp(slug, body, req.appUser.id);
   if ('error' in result) {
     res.status(400).json({ error: result.error });
     return;
+  }
+
+  let savedIntel: AppIntelligenceConfig | null = null;
+  if (body.intelligence && typeof body.intelligence === 'object') {
+    const cfg = await getMiniAppsConfig();
+    savedIntel = normalizeAppIntelligenceConfig(body.intelligence, slug);
+    const nextConfig = {
+      ...cfg,
+      overrides: {
+        ...cfg.overrides,
+        [slug]: {
+          ...(cfg.overrides[slug] || {}),
+          intelligence: savedIntel,
+        },
+      },
+    };
+    await savePlatformSetting('mini_apps_config', nextConfig, req.appUser.id);
+    invalidateMiniAppsRegistryCache();
   }
 
   let cacheFlushed = false;
@@ -11996,7 +12043,247 @@ router.put('/apps/items/:slug', async (req: AuthenticatedRequest, res) => {
     }
   }
 
-  res.json({ saved: true, app: result.app, cacheFlushed });
+  res.json({
+    saved: true,
+    app: result.app,
+    ...(savedIntel ? { intelligence: savedIntel } : {}),
+    cacheFlushed,
+  });
+});
+
+// Export single app (?slug=) or full Apps pack as cosmic_app_v1 JSON (zero secrets/traces)
+router.get('/apps/export', async (req: AuthenticatedRequest, res) => {
+  const targetSlug = typeof req.query.slug === 'string' ? req.query.slug.trim() : '';
+  const [catalog, cfg] = await Promise.all([
+    getDynamicMiniAppsAdminCatalog(),
+    getMiniAppsConfig(),
+  ]);
+  const selected = targetSlug
+    ? catalog.apps.filter((a) => a.slug === targetSlug)
+    : catalog.apps;
+  if (targetSlug && selected.length === 0) {
+    res.status(404).json({ error: `App "${targetSlug}" not found.` });
+    return;
+  }
+
+  const exportedApps: CosmicAppExportItem[] = selected.map((a) => ({
+    slug: a.slug,
+    title: a.title,
+    shortTitle: a.shortTitle,
+    tagline: a.tagline,
+    description: a.description,
+    category: a.category,
+    template: a.template,
+    iconKey: a.iconKey,
+    iconUrl: a.iconUrl || null,
+    popular: Boolean(a.popular),
+    featuredOnHome: Boolean(a.featuredOnHome),
+    requiresProfile: Boolean(a.requiresProfile),
+    cacheScope: a.cacheScope,
+    chatSeedPrompt: a.chatSeedPrompt,
+    estimatedRead: a.estimatedRead,
+    sortOrder: a.sortOrder,
+    isActive: Boolean(a.isActive),
+    vedicPrompt: a.vedicPrompt,
+    westernPrompt: a.westernPrompt,
+    systemOverride: a.systemOverride,
+    rules: Array.isArray(a.rules) ? a.rules : [],
+    inputLabel: a.inputLabel || '',
+    inputPlaceholder: a.inputPlaceholder || '',
+    modelId: a.modelId || null,
+    intelligence: normalizeAppIntelligenceConfig(cfg.overrides[a.slug]?.intelligence, a.slug),
+  }));
+
+  const bundle: CosmicAppExportBundle = {
+    schemaVersion: APP_JSON_SCHEMA_VERSION,
+    exportedAt: new Date().toISOString(),
+    appCount: exportedApps.length,
+    apps: exportedApps,
+  };
+  res.json(bundle);
+});
+
+// Dry-run validate or commit JSON import of one or more Apps (cosmic_app_v1)
+router.post('/apps/import', async (req: AuthenticatedRequest, res) => {
+  if (!req.appUser) {
+    res.status(401).json({ error: 'Unauthorized' });
+    return;
+  }
+  const dryRun = req.body?.dryRun !== false;
+  const strategy: 'upsert' | 'create_only' | 'update_only' =
+    req.body?.strategy === 'create_only' || req.body?.strategy === 'update_only'
+      ? req.body.strategy
+      : 'upsert';
+
+  const rawPayload = req.body?.bundle ?? req.body;
+  const rawApps: unknown[] = Array.isArray(rawPayload?.apps)
+    ? rawPayload.apps
+    : Array.isArray(rawPayload)
+    ? rawPayload
+    : rawPayload && typeof rawPayload === 'object' && typeof (rawPayload as { slug?: unknown }).slug === 'string'
+    ? [rawPayload]
+    : [];
+
+  if (rawApps.length === 0) {
+    res.status(400).json({ error: 'No apps found in JSON payload. Expected { schemaVersion: "cosmic_app_v1", apps: [...] } or a single app object.' });
+    return;
+  }
+
+  const [catalog, cfg] = await Promise.all([
+    getDynamicMiniAppsAdminCatalog(),
+    getMiniAppsConfig(),
+  ]);
+  const existingSlugs = new Set(catalog.apps.map((a) => a.slug));
+  const validCategories = new Set(catalog.categories.map((c) => c.slug));
+  const validTemplates = new Set(['auto_brief', 'domain_explorer', 'form_reading', 'guided_quiz']);
+  const validCaches = new Set(['daily', 'weekly', 'monthly', 'chart', 'none']);
+
+  const items: Array<{
+    slug: string;
+    title: string;
+    action: 'create' | 'update' | 'skip' | 'error';
+    errors: string[];
+    warnings: string[];
+  }> = [];
+
+  const nextOverrides = { ...cfg.overrides };
+  let createdCount = 0;
+  let updatedCount = 0;
+  let skippedCount = 0;
+  let errorCount = 0;
+  let overridesChanged = false;
+
+  for (let i = 0; i < rawApps.length && i < 100; i++) {
+    const raw = rawApps[i];
+    if (!raw || typeof raw !== 'object') {
+      items.push({ slug: `item_${i + 1}`, title: '', action: 'error', errors: ['Invalid object entry.'], warnings: [] });
+      errorCount++;
+      continue;
+    }
+    const r = raw as Record<string, unknown>;
+    const slug = String(r.slug || '').trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
+    const title = String(r.title || '').trim();
+    const errors: string[] = [];
+    const warnings: string[] = [];
+
+    if (!slug || slug.length < 2) errors.push('Missing or invalid slug.');
+    if (!title) errors.push('Missing required title.');
+
+    const rawCat = String(r.category || '').trim() || catalog.categories[0]?.slug || 'money_career';
+    const category = validCategories.has(rawCat) ? rawCat : (catalog.categories[0]?.slug || rawCat);
+    if (!validCategories.has(rawCat)) {
+      warnings.push(`Category "${rawCat}" not found; will fall back to "${category}".`);
+    }
+
+    const template = validTemplates.has(String(r.template || ''))
+      ? (String(r.template) as MiniAppMutationPayload['template'])
+      : 'form_reading';
+    const cacheScope = validCaches.has(String(r.cacheScope || ''))
+      ? (String(r.cacheScope) as MiniAppMutationPayload['cacheScope'])
+      : 'none';
+
+    const intel = normalizeAppIntelligenceConfig(
+      (r.intelligence && typeof r.intelligence === 'object' ? r.intelligence : undefined) as Partial<AppIntelligenceConfig> | undefined,
+      slug
+    );
+
+    const exists = existingSlugs.has(slug);
+    let action: 'create' | 'update' | 'skip' | 'error' = exists ? 'update' : 'create';
+    if (errors.length > 0) {
+      action = 'error';
+      errorCount++;
+    } else if (exists && strategy === 'create_only') {
+      action = 'skip';
+      skippedCount++;
+    } else if (!exists && strategy === 'update_only') {
+      action = 'skip';
+      skippedCount++;
+    }
+
+    if (action === 'create' || action === 'update') {
+      if (!dryRun) {
+        const mutationPayload: MiniAppMutationPayload = {
+          slug,
+          title,
+          shortTitle: typeof r.shortTitle === 'string' && r.shortTitle.trim() ? r.shortTitle.trim() : title,
+          tagline: typeof r.tagline === 'string' ? r.tagline.trim() : '',
+          description: typeof r.description === 'string' ? r.description.trim() : '',
+          category,
+          template,
+          iconKey: typeof r.iconKey === 'string' && r.iconKey.trim() ? r.iconKey.trim() : 'sparkles',
+          iconUrl: typeof r.iconUrl === 'string' && r.iconUrl.trim() ? r.iconUrl.trim() : null,
+          popular: Boolean(r.popular),
+          featuredOnHome: Boolean(r.featuredOnHome),
+          requiresProfile: r.requiresProfile !== false,
+          cacheScope,
+          chatSeedPrompt: typeof r.chatSeedPrompt === 'string' ? r.chatSeedPrompt : '',
+          estimatedRead: typeof r.estimatedRead === 'string' && r.estimatedRead.trim() ? r.estimatedRead.trim() : '2 min read',
+          vedicPrompt: typeof r.vedicPrompt === 'string' ? r.vedicPrompt : '',
+          westernPrompt: typeof r.westernPrompt === 'string' ? r.westernPrompt : '',
+          systemOverride: typeof r.systemOverride === 'string' ? r.systemOverride : '',
+          rules: Array.isArray(r.rules) ? (r.rules as MiniAppMutationPayload['rules']) : [],
+          inputLabel: typeof r.inputLabel === 'string' ? r.inputLabel : '',
+          inputPlaceholder: typeof r.inputPlaceholder === 'string' ? r.inputPlaceholder : '',
+          modelId: typeof r.modelId === 'string' && r.modelId.trim() ? r.modelId.trim() : null,
+          isActive: r.isActive !== false,
+          sortOrder: typeof r.sortOrder === 'number' && Number.isFinite(r.sortOrder) ? r.sortOrder : undefined,
+        };
+
+        const mutRes = exists
+          ? await updateDynamicMiniApp(slug, mutationPayload, req.appUser.id)
+          : await createDynamicMiniApp(mutationPayload, req.appUser.id);
+
+        if ('error' in mutRes) {
+          action = 'error';
+          errors.push(mutRes.error);
+          errorCount++;
+        } else {
+          nextOverrides[slug] = {
+            ...(nextOverrides[slug] || {}),
+            enabled: mutationPayload.isActive !== false,
+            featured_on_home: Boolean(mutationPayload.featuredOnHome),
+            model_id: mutationPayload.modelId ?? null,
+            intelligence: intel,
+          };
+          overridesChanged = true;
+          clearMiniAppsMemoryCache(slug);
+          if (action === 'create') {
+            createdCount++;
+            existingSlugs.add(slug);
+          } else {
+            updatedCount++;
+          }
+        }
+      } else {
+        if (action === 'create') createdCount++;
+        else updatedCount++;
+      }
+    }
+
+    items.push({ slug: slug || `item_${i + 1}`, title, action, errors, warnings });
+  }
+
+  if (!dryRun && overridesChanged) {
+    await savePlatformSetting(
+      'mini_apps_config',
+      { ...cfg, overrides: nextOverrides },
+      req.appUser.id
+    );
+    invalidateMiniAppsRegistryCache();
+  }
+
+  res.json({
+    dryRun,
+    strategy,
+    summary: {
+      total: items.length,
+      created: createdCount,
+      updated: updatedCount,
+      skipped: skippedCount,
+      errors: errorCount,
+    },
+    items,
+  });
 });
 
 router.delete('/apps/items/:slug', async (req: AuthenticatedRequest, res) => {
@@ -13520,6 +13807,47 @@ router.get('/subject-interpretations/runs/:id/inspector', async (req: Authentica
     res.status(500).json({
       error:
         err instanceof Error ? err.message : 'Failed to load What it means Inspector payload.',
+    });
+  }
+});
+
+// =============================================================================
+// GLOBAL UI APPEARANCE (SIDEBAR THEME)
+// =============================================================================
+router.get('/appearance', async (_req, res) => {
+  try {
+    const { getUiAppearanceConfig } = await import('../services/platformSettings');
+    const config = await getUiAppearanceConfig();
+    res.json({ config });
+  } catch (err) {
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Failed to load appearance settings.',
+    });
+  }
+});
+
+router.put('/appearance', async (req: AuthenticatedRequest, res) => {
+  try {
+    const rawTheme = req.body?.sidebar_theme;
+    if (rawTheme !== 'dark_obsidian' && rawTheme !== 'warm_parchment') {
+      res.status(400).json({
+        error: 'sidebar_theme must be either "dark_obsidian" or "warm_parchment".',
+      });
+      return;
+    }
+    const { saveUiAppearanceConfig } = await import('../services/platformSettings');
+    const saved = await saveUiAppearanceConfig(
+      { sidebar_theme: rawTheme },
+      req.appUser?.id || null
+    );
+    if (!saved.ok) {
+      res.status(500).json({ error: saved.error });
+      return;
+    }
+    res.json({ ok: true, config: saved.config });
+  } catch (err) {
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Failed to save appearance settings.',
     });
   }
 });

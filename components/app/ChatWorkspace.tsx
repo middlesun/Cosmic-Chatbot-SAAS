@@ -1908,6 +1908,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
     const seedEntityRef = searchParams.get('entityRef');
     const seedFormationId = searchParams.get('formationId');
     const seedChartVersion = searchParams.get('chartVersion');
+    const seedAppReadingId = searchParams.get('appReadingId');
     const seedNew = searchParams.get('new') === '1';
     if (
       !seedProfileId &&
@@ -1918,12 +1919,13 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
       !seedCompanion &&
       !seedEntityRef &&
       !seedFormationId &&
+      !seedAppReadingId &&
       !seedNew
     ) {
       return;
     }
 
-    const queryKey = `${seedProfileId || ''}::${seedPrompt || ''}::${seedPillar || ''}::${seedExpert || ''}::${seedSystem || ''}::${seedCompanion || ''}::${seedEntityRef || ''}::${seedFormationId || ''}::${seedChartVersion || ''}::${seedNew ? '1' : '0'}`;
+    const queryKey = `${seedProfileId || ''}::${seedPrompt || ''}::${seedPillar || ''}::${seedExpert || ''}::${seedSystem || ''}::${seedCompanion || ''}::${seedEntityRef || ''}::${seedFormationId || ''}::${seedChartVersion || ''}::${seedAppReadingId || ''}::${seedNew ? '1' : '0'}`;
     if (seededQueryRef.current === queryKey) return;
     seededQueryRef.current = queryKey;
 
@@ -1962,7 +1964,15 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
         setTabs((prev) => (prev.length < MAX_ACTIVE_TABS ? [...prev, newClarityTab] : prev));
         activateTab(newClarityTab, { skipSnapshot: true });
       }
-    } else if (seedPillar === 'council' || seedExpert || seedSystem || seedProfileId || seedPrompt || seedNew) {
+    } else if (
+      seedPillar === 'council' ||
+      seedExpert ||
+      seedSystem ||
+      seedProfileId ||
+      seedPrompt ||
+      seedAppReadingId ||
+      seedNew
+    ) {
       const normalizedSeedExpert = seedExpert ? normalizeCouncilSlug(seedExpert) : null;
       const defaultLabel = seedExpert
         ? resolveCouncilDisplayName(seedExpert, catalog)
@@ -1980,7 +1990,12 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
           (!anyCouncilConv || anyCouncilConv.profile_id !== seedProfileId)
       );
       const wantsFreshThread = Boolean(
-        seedExpert || seedSystem || seedPrompt || seedNew || seedProfileConflictsWithTab
+        seedExpert ||
+          seedSystem ||
+          seedPrompt ||
+          seedAppReadingId ||
+          seedNew ||
+          seedProfileConflictsWithTab
       );
 
       if (emptyCouncilTab && (wantsFreshThread || !anyCouncilTab)) {
@@ -2064,7 +2079,51 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
         setAstrologyMode('vedic');
       }
     }
-    if (seedPrompt) setDraftText(seedPrompt);
+    if (seedAppReadingId && !isPreviewMode) {
+      if (seedPrompt) setDraftText(seedPrompt);
+      void (async () => {
+        try {
+          const token = await getAccessToken();
+          if (!token) return;
+          const res = await fetch(`/api/apps/readings/${encodeURIComponent(seedAppReadingId)}`, {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          if (!res.ok) return;
+          const payload = (await res.json()) as {
+            reading?: {
+              app_title?: string;
+              title?: string | null;
+              astrology_mode?: 'vedic' | 'western';
+              markdown?: string;
+            };
+          };
+          const fullMarkdown = payload?.reading?.markdown?.trim();
+          if (!fullMarkdown) return;
+          const headingLabel =
+            payload.reading?.title?.trim() ||
+            payload.reading?.app_title?.trim() ||
+            'Saved App Reading';
+          const modeLabel =
+            payload.reading?.astrology_mode === 'western' ? 'Western Tropical' : 'Vedic Sidereal';
+          const questionLine =
+            seedPrompt?.trim() ||
+            `I’d like to continue discussing this ${headingLabel} reading in more depth.`;
+          const handoffText = [
+            questionLine,
+            '',
+            `---`,
+            `Full reading context — ${headingLabel} (${modeLabel}):`,
+            '',
+            fullMarkdown,
+          ].join('\n');
+          setDraftText(handoffText);
+        } catch {
+          // Keep seedPrompt fallback already set in draft
+        }
+      })();
+    } else if (seedPrompt) {
+      setDraftText(seedPrompt);
+    }
     if (seedProfileId) setPendingProfileId(seedProfileId);
     if (seedEntityRef || seedFormationId) {
       setSeededEntityContext({
@@ -2085,10 +2144,13 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({ embeddedPreview = false }
     nextParams.delete('entityRef');
     nextParams.delete('formationId');
     nextParams.delete('chartVersion');
+    nextParams.delete('appReadingId');
     nextParams.delete('new');
     setSearchParams(nextParams, { replace: true });
   }, [
     embeddedPreview,
+    isPreviewMode,
+    getAccessToken,
     routeConversationId,
     searchParams,
     setSearchParams,

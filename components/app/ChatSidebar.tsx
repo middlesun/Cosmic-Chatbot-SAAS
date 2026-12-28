@@ -38,6 +38,7 @@ import CompanionAvatar from './CompanionAvatar';
 import AstrologerAvatar, { resolveCouncilExpertAvatarUrl } from './AstrologerAvatar';
 import CustomSelect from './CustomSelect';
 import Tooltip from './Tooltip';
+import { useSidebarTheme } from '../../lib/sidebarTheme';
 
 interface ChatSidebarProps {
   profiles: ChatProfile[];
@@ -115,6 +116,8 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
   onOpenAddChartModal,
   portalContainerEl = null,
 }) => {
+  const sidebarTheme = useSidebarTheme();
+  const isDark = sidebarTheme === 'dark_obsidian';
   const [sidebarTab, setSidebarTab] = useState<'folders' | 'favorites'>('folders');
   const [pillarFilter, setPillarFilter] = useState<'all' | 'council' | 'companion'>('all');
   const [expandedFolders, setExpandedFolders] = useState<Record<string, boolean>>({
@@ -373,8 +376,12 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
         key={rowId}
         className={`group flex items-start justify-between gap-1.5 rounded-xl px-2.5 py-2 text-left transition-all ${
           isActive
-            ? 'bg-[#FAF7F2] text-[#3D3830] shadow-xs border border-[#3D3830]/12'
-            : 'text-[#5C5449] hover:bg-[#FAF7F2]/60'
+            ? isDark
+              ? 'bg-[#2E2922] text-[#F4EFE6] shadow-xs border border-transparent'
+              : 'bg-[#FAF7F2] text-[#3D3830] shadow-xs border border-[#3D3830]/12'
+            : isDark
+              ? 'text-[#B0A799] hover:bg-[#2A2621] border border-transparent'
+              : 'text-[#5C5449] hover:bg-[#FAF7F2]/60'
         }`}
       >
         {isEditing ? (
@@ -397,7 +404,11 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
               onBlur={commitRenameConversation}
               onClick={(e) => e.stopPropagation()}
               aria-label={`Rename ${displayTitle}`}
-              className="w-full rounded-lg border border-[#B8965A]/65 bg-[#FDFBF7] px-2 py-1 text-xs font-medium text-[#3D3830] focus:outline-none"
+              className={`w-full rounded-lg border px-2 py-1 text-xs font-medium focus:outline-none ${
+                isDark
+                  ? 'border-[#B8965A]/65 bg-[#1B1916] text-[#F4EFE6]'
+                  : 'border-[#B8965A]/65 bg-[#FDFBF7] text-[#3D3830]'
+              }`}
             />
           </div>
         ) : (
@@ -429,12 +440,16 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
               )
             ) : conv.pillar === 'clarity' ? (
               <span
-                className="w-7 h-7 rounded-full shrink-0 flex items-center justify-center bg-[#F1ECE3] text-[#B8965A]"
+                className={`w-7 h-7 rounded-full shrink-0 flex items-center justify-center ${
+                  isDark ? 'bg-[#2E2922] text-[#D4B47A]' : 'bg-[#F1ECE3] text-[#B8965A]'
+                }`}
                 style={{
-                  backgroundImage:
-                    'linear-gradient(145deg, rgba(255,252,245,0.6) 0%, rgba(61,56,48,0.06) 100%)',
-                  boxShadow:
-                    '0 2px 5px rgba(61,56,48,0.12), inset 0 1px 0 rgba(255,252,245,0.7), inset 0 0 0 1px rgba(184,150,90,0.28)',
+                  backgroundImage: isDark
+                    ? 'linear-gradient(145deg, rgba(184,150,90,0.22) 0%, rgba(27,25,22,0.4) 100%)'
+                    : 'linear-gradient(145deg, rgba(255,252,245,0.6) 0%, rgba(61,56,48,0.06) 100%)',
+                  boxShadow: isDark
+                    ? '0 2px 5px rgba(10,9,8,0.35), inset 0 1px 0 rgba(244,239,230,0.08), inset 0 0 0 1px rgba(184,150,90,0.35)'
+                    : '0 2px 5px rgba(61,56,48,0.12), inset 0 1px 0 rgba(255,252,245,0.7), inset 0 0 0 1px rgba(184,150,90,0.28)',
                 }}
                 aria-hidden="true"
               >
@@ -453,15 +468,25 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                 {conv.is_bookmarked && (
                   <Bookmark
                     aria-label="Pinned conversation"
-                    className="h-3 w-3 shrink-0 fill-[#8B7355] text-[#8B7355]"
+                    className={`h-3 w-3 shrink-0 ${
+                      isDark ? 'fill-[#B8965A] text-[#B8965A]' : 'fill-[#8B7355] text-[#8B7355]'
+                    }`}
                   />
                 )}
-                <span className="truncate text-[14px] leading-snug font-medium text-[#3D3830]">
+                <span
+                  className={`truncate text-[14px] leading-snug font-medium ${
+                    isDark ? 'text-[#F4EFE6]' : 'text-[#3D3830]'
+                  }`}
+                >
                   {displayTitle}
                 </span>
               </div>
               {isCompanion && previewSnippet && (
-                <p className="mt-0.5 text-[11px] leading-snug text-[#5C5449]/85 line-clamp-1">
+                <p
+                  className={`mt-0.5 text-[11px] leading-snug line-clamp-1 ${
+                    isDark ? 'text-[#9E9588]' : 'text-[#5C5449]/85'
+                  }`}
+                >
                   {previewSnippet}
                 </p>
               )}
@@ -484,7 +509,9 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                     onDeleteConversation(conv.id);
                     setConfirmDeleteId(null);
                   }}
-                  className="rounded px-1.5 py-0.5 text-[10px] font-bold bg-[#7A3E36] text-[#FAF7F2] hover:opacity-90 cursor-pointer"
+                  className={`rounded px-1.5 py-0.5 text-[10px] font-bold text-[#FAF7F2] hover:opacity-90 cursor-pointer ${
+                    isDark ? 'bg-[#A84E43]' : 'bg-[#7A3E36]'
+                  }`}
                 >
                   Delete
                 </button>
@@ -495,7 +522,11 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                     e.stopPropagation();
                     setConfirmDeleteId(null);
                   }}
-                  className="rounded px-1.5 py-0.5 text-[10px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#3D3830]/10 cursor-pointer"
+                  className={`rounded px-1.5 py-0.5 text-[10px] font-medium cursor-pointer ${
+                    isDark
+                      ? 'text-[#B0A799] hover:text-[#F4EFE6] hover:bg-[#F4EFE6]/10'
+                      : 'text-[#5C5449] hover:text-[#3D3830] hover:bg-[#3D3830]/10'
+                  }`}
                 >
                   No
                 </button>
@@ -530,9 +561,15 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                     placeAbove,
                   });
                 }}
-                className={`inline-flex h-6 w-6 items-center justify-center rounded-lg text-[#5C5449] hover:text-[#3D3830] hover:bg-[#3D3830]/10 transition-opacity cursor-pointer ${
+                className={`inline-flex h-6 w-6 items-center justify-center rounded-lg transition-opacity cursor-pointer ${
+                  isDark
+                    ? 'text-[#B0A799] hover:text-[#F4EFE6] hover:bg-[#F4EFE6]/10'
+                    : 'text-[#5C5449] hover:text-[#3D3830] hover:bg-[#3D3830]/10'
+                } ${
                   openRowMenu?.rowId === rowId
-                    ? 'opacity-100 bg-[#3D3830]/10 text-[#3D3830]'
+                    ? isDark
+                      ? 'opacity-100 bg-[#F4EFE6]/10 text-[#F4EFE6]'
+                      : 'opacity-100 bg-[#3D3830]/10 text-[#3D3830]'
                     : 'opacity-55 sm:opacity-35 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100'
                 }`}
               >
@@ -546,16 +583,31 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
   };
 
   const sidebarBody = (
-    <aside className="flex h-full w-full flex-col bg-[#F1ECE3] border-r border-[#3D3830]/10">
+    <aside
+      data-sidebar-theme={sidebarTheme}
+      className={`flex h-full w-full flex-col border-r transition-colors duration-200 ${
+        isDark
+          ? 'bg-[#211E1A] border-[#2E2A24] text-[#F4EFE6]'
+          : 'bg-[#F1ECE3] border-[#3D3830]/10'
+      }`}
+    >
       {/* Header Controls */}
-      <div className="flex items-center justify-between gap-2 px-4 py-3.5 border-b border-[#3D3830]/10">
+      <div
+        className={`flex items-center justify-between gap-2 px-4 py-3.5 border-b ${
+          isDark ? 'border-[#2E2A24]' : 'border-[#3D3830]/10'
+        }`}
+      >
         <div ref={newMenuRef} className="relative flex-1 min-w-0">
           <button
             type="button"
             onClick={() => setShowNewMenu((v) => !v)}
             aria-expanded={showNewMenu}
             aria-haspopup="menu"
-            className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-[#4A453D] px-3.5 py-2 text-xs font-bold text-[#FAF7F2] hover:bg-[#38342E] active:scale-[0.98] transition-all cursor-pointer"
+            className={`w-full inline-flex items-center justify-center gap-2 rounded-full px-3.5 py-2 text-xs font-bold active:scale-[0.98] transition-all cursor-pointer ${
+              isDark
+                ? 'bg-[#F4EFE6] text-[#1B1916] hover:bg-[#FFFFFF]'
+                : 'bg-[#4A453D] text-[#FAF7F2] hover:bg-[#38342E]'
+            }`}
           >
             <MessageSquarePlus className="h-3.5 w-3.5 shrink-0" />
             <span className="truncate">New</span>
@@ -565,7 +617,11 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
             <div
               role="menu"
               aria-label="Create new conversation"
-              className="animate-cc-dropdown-down absolute left-0 right-0 top-11 z-30 rounded-2xl bg-[#FDFBF7] border border-[#3D3830]/15 shadow-lg p-2 space-y-1 max-h-80 overflow-y-auto"
+              className={`animate-cc-dropdown-down absolute left-0 right-0 top-11 z-30 rounded-2xl border shadow-lg p-2 space-y-1 max-h-80 overflow-y-auto ${
+                isDark
+                  ? 'bg-[#26231F] border-[#332E27]'
+                  : 'bg-[#FDFBF7] border-[#3D3830]/15'
+              }`}
             >
               <button
                 type="button"
@@ -575,9 +631,13 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                   onCreateConversation(null, 'reading');
                   onCloseMobileDrawer();
                 }}
-                className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer"
+                className={`w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold cursor-pointer ${
+                  isDark
+                    ? 'text-[#F4EFE6] hover:bg-[#312D27]'
+                    : 'text-[#3D3830] hover:bg-[#F1ECE3]'
+                }`}
               >
-                <Sparkles className="h-3.5 w-3.5 text-[#8B8275] shrink-0" />
+                <Sparkles className={`h-3.5 w-3.5 shrink-0 ${isDark ? 'text-[#B8965A]' : 'text-[#8B8275]'}`} />
                 <span>New Chat</span>
               </button>
               <button
@@ -588,9 +648,13 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                   onCreateConversation(null, 'learn_astrology');
                   onCloseMobileDrawer();
                 }}
-                className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer"
+                className={`w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold cursor-pointer ${
+                  isDark
+                    ? 'text-[#F4EFE6] hover:bg-[#312D27]'
+                    : 'text-[#3D3830] hover:bg-[#F1ECE3]'
+                }`}
               >
-                <FolderOpen className="h-3.5 w-3.5 text-[#8B8275] shrink-0" />
+                <FolderOpen className={`h-3.5 w-3.5 shrink-0 ${isDark ? 'text-[#B8965A]' : 'text-[#8B8275]'}`} />
                 <span>Learn Astrology</span>
               </button>
               <button
@@ -601,9 +665,13 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                   onStartNewCompanion();
                   onCloseMobileDrawer();
                 }}
-                className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer"
+                className={`w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold cursor-pointer ${
+                  isDark
+                    ? 'text-[#F4EFE6] hover:bg-[#312D27]'
+                    : 'text-[#3D3830] hover:bg-[#F1ECE3]'
+                }`}
               >
-                <HeartHandshake className="h-3.5 w-3.5 text-[#8B7355] shrink-0" />
+                <HeartHandshake className={`h-3.5 w-3.5 shrink-0 ${isDark ? 'text-[#D4B47A]' : 'text-[#8B7355]'}`} />
                 <span>{COMPANION_LABEL_PLURAL}</span>
               </button>
               <button
@@ -614,14 +682,26 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                   onOpenClarity();
                   onCloseMobileDrawer();
                 }}
-                className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer"
+                className={`w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold cursor-pointer ${
+                  isDark
+                    ? 'text-[#F4EFE6] hover:bg-[#312D27]'
+                    : 'text-[#3D3830] hover:bg-[#F1ECE3]'
+                }`}
               >
-                <Lightbulb className="h-3.5 w-3.5 text-[#B8965A] shrink-0" />
+                <Lightbulb className={`h-3.5 w-3.5 shrink-0 ${isDark ? 'text-[#D4B47A]' : 'text-[#B8965A]'}`} />
                 <span>Clarity</span>
               </button>
               {profiles.length > 0 && (
-                <div className="border-t border-[#3D3830]/10 my-1 pt-1 space-y-0.5">
-                  <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#8B8275]">
+                <div
+                  className={`border-t my-1 pt-1 space-y-0.5 ${
+                    isDark ? 'border-[#332E27]' : 'border-[#3D3830]/10'
+                  }`}
+                >
+                  <p
+                    className={`px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${
+                      isDark ? 'text-[#8A8174]' : 'text-[#8B8275]'
+                    }`}
+                  >
                     Profiles
                   </p>
                   {profiles.map((p) => (
@@ -634,7 +714,11 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                         onCreateConversation(p.id, 'reading');
                         onCloseMobileDrawer();
                       }}
-                      className="w-full flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold text-[#3D3830] hover:bg-[#F1ECE3] cursor-pointer"
+                      className={`w-full flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold cursor-pointer ${
+                        isDark
+                          ? 'text-[#F4EFE6] hover:bg-[#312D27]'
+                          : 'text-[#3D3830] hover:bg-[#F1ECE3]'
+                      }`}
                     >
                       <span className="truncate font-bold">
                         {getProfileDisplayLabel(p)}
@@ -643,7 +727,11 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                   ))}
                 </div>
               )}
-              <div className="border-t border-[#3D3830]/10 my-1 pt-1">
+              <div
+                className={`border-t my-1 pt-1 ${
+                  isDark ? 'border-[#332E27]' : 'border-[#3D3830]/10'
+                }`}
+              >
                 {onOpenAddChartModal ? (
                   <button
                     type="button"
@@ -653,9 +741,13 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                       onOpenAddChartModal();
                       onCloseMobileDrawer();
                     }}
-                    className="w-full min-h-[40px] flex items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold text-[#3D3830] bg-[#F1ECE3]/75 hover:bg-[#EAE3D7] transition-colors cursor-pointer"
+                    className={`w-full min-h-[40px] flex items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold transition-colors cursor-pointer ${
+                      isDark
+                        ? 'text-[#F4EFE6] bg-[#2F2B24] hover:bg-[#3A352C]'
+                        : 'text-[#3D3830] bg-[#F1ECE3]/75 hover:bg-[#EAE3D7]'
+                    }`}
                   >
-                    <UserPlus className="h-3.5 w-3.5 text-[#8B7355] shrink-0" />
+                    <UserPlus className={`h-3.5 w-3.5 shrink-0 ${isDark ? 'text-[#D4B47A]' : 'text-[#8B7355]'}`} />
                     <span>Add Birth Details</span>
                   </button>
                 ) : (
@@ -666,9 +758,13 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                       setShowNewMenu(false);
                       onCloseMobileDrawer();
                     }}
-                    className="w-full min-h-[40px] flex items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold text-[#3D3830] bg-[#F1ECE3]/75 hover:bg-[#EAE3D7] transition-colors cursor-pointer"
+                    className={`w-full min-h-[40px] flex items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold transition-colors cursor-pointer ${
+                      isDark
+                        ? 'text-[#F4EFE6] bg-[#2F2B24] hover:bg-[#3A352C]'
+                        : 'text-[#3D3830] bg-[#F1ECE3]/75 hover:bg-[#EAE3D7]'
+                    }`}
                   >
-                    <UserPlus className="h-3.5 w-3.5 text-[#8B7355] shrink-0" />
+                    <UserPlus className={`h-3.5 w-3.5 shrink-0 ${isDark ? 'text-[#D4B47A]' : 'text-[#8B7355]'}`} />
                     <span>Add Birth Details</span>
                   </Link>
                 )}
@@ -683,8 +779,12 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
           aria-label={isLocked ? 'Unlock sidebar width' : 'Lock sidebar open'}
           className={`hidden lg:inline-flex p-2 rounded-xl border transition-colors ${
             isLocked
-              ? 'border-[#3D3830]/25 bg-[#FAF7F2] text-[#3D3830]'
-              : 'border-transparent text-[#8B8275] hover:bg-[#EAE3D7] hover:text-[#3D3830]'
+              ? isDark
+                ? 'border-transparent bg-[#332D24] text-[#DFC592]'
+                : 'border-[#3D3830]/25 bg-[#FAF7F2] text-[#3D3830]'
+              : isDark
+                ? 'border-transparent text-[#B0A799] hover:bg-[#F4EFE6]/10 hover:text-[#F4EFE6]'
+                : 'border-transparent text-[#8B8275] hover:bg-[#EAE3D7] hover:text-[#3D3830]'
           }`}
         >
           {isLocked ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
@@ -695,7 +795,11 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
             type="button"
             onClick={onToggleCollapse}
             aria-label="Collapse sidebar"
-            className="hidden lg:inline-flex p-2 rounded-xl text-[#8B8275] hover:bg-[#EAE3D7] hover:text-[#3D3830]"
+            className={`hidden lg:inline-flex p-2 rounded-xl transition-colors ${
+              isDark
+                ? 'text-[#B0A799] hover:bg-[#F4EFE6]/10 hover:text-[#F4EFE6]'
+                : 'text-[#8B8275] hover:bg-[#EAE3D7] hover:text-[#3D3830]'
+            }`}
           >
             <PanelLeftClose className="h-3.5 w-3.5" />
           </button>
@@ -705,7 +809,11 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
           <button
             type="button"
             onClick={onCloseMobileDrawer}
-            className="lg:hidden p-2 rounded-xl text-[#8B8275] hover:text-[#3D3830]"
+            className={`lg:hidden p-2 rounded-xl ${
+              isDark
+                ? 'text-[#B0A799] hover:bg-[#F4EFE6]/10 hover:text-[#F4EFE6]'
+                : 'text-[#8B8275] hover:text-[#3D3830]'
+            }`}
             aria-label="Close sidebar"
           >
             <X className="h-4 w-4" />
@@ -720,8 +828,12 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
           onClick={() => setSidebarTab('folders')}
           className={`flex-1 rounded-xl py-1.5 text-xs font-bold transition-colors cursor-pointer ${
             sidebarTab === 'folders'
-              ? 'bg-[#FAF7F2] text-[#3D3830] border border-[#3D3830]/10'
-              : 'text-[#8B8275] hover:text-[#3D3830]'
+              ? isDark
+                ? 'bg-[#302B24] text-[#F4EFE6] border border-transparent'
+                : 'bg-[#FAF7F2] text-[#3D3830] border border-[#3D3830]/10'
+              : isDark
+                ? 'text-[#B0A799] hover:text-[#F4EFE6]'
+                : 'text-[#8B8275] hover:text-[#3D3830]'
           }`}
         >
           Consultations
@@ -731,8 +843,12 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
           onClick={handleOpenFavoritesTab}
           className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl py-1.5 text-xs font-bold transition-colors cursor-pointer ${
             sidebarTab === 'favorites'
-              ? 'bg-[#FAF7F2] text-[#3D3830] border border-[#3D3830]/10'
-              : 'text-[#8B8275] hover:text-[#3D3830]'
+              ? isDark
+                ? 'bg-[#302B24] text-[#F4EFE6] border border-transparent'
+                : 'bg-[#FAF7F2] text-[#3D3830] border border-[#3D3830]/10'
+              : isDark
+                ? 'text-[#B0A799] hover:text-[#F4EFE6]'
+                : 'text-[#8B8275] hover:text-[#3D3830]'
           }`}
         >
           <Star className="h-3 w-3" />
@@ -743,9 +859,19 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
       {sidebarTab === 'folders' ? (
         <>
           {/* Pillar Filter + Search & Sort Strip */}
-          <div className="px-4 pb-3 space-y-2 border-b border-[#3D3830]/10">
+          <div
+            className={`px-4 pb-3 space-y-2 border-b ${
+              isDark ? 'border-[#2E2A24]' : 'border-[#3D3830]/10'
+            }`}
+          >
             {/* Segmented All | Council | Companion Toggle */}
-            <div className="flex items-center gap-1 rounded-xl bg-[#EAE3D7]/80 p-0.5 border border-[#3D3830]/8">
+            <div
+              className={`flex items-center gap-1 rounded-xl p-0.5 border ${
+                isDark
+                  ? 'bg-[#181613]/80 border-transparent'
+                  : 'bg-[#EAE3D7]/80 border-[#3D3830]/8'
+              }`}
+            >
               {(
                 [
                   { id: 'all', label: 'All' },
@@ -759,8 +885,12 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                   onClick={() => setPillarFilter(seg.id)}
                   className={`flex-1 rounded-lg py-1 text-[11px] font-bold transition-colors cursor-pointer ${
                     pillarFilter === seg.id
-                      ? 'bg-[#FAF7F2] text-[#3D3830] shadow-xs border border-[#3D3830]/10'
-                      : 'text-[#5C5449] hover:text-[#3D3830]'
+                      ? isDark
+                        ? 'bg-[#302B24] text-[#F4EFE6] shadow-xs border border-transparent'
+                        : 'bg-[#FAF7F2] text-[#3D3830] shadow-xs border border-[#3D3830]/10'
+                      : isDark
+                        ? 'text-[#B0A799] hover:text-[#F4EFE6]'
+                        : 'text-[#5C5449] hover:text-[#3D3830]'
                   }`}
                 >
                   {seg.label}
@@ -769,24 +899,42 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
             </div>
 
             <div className="relative">
-              <Search className="h-3.5 w-3.5 text-[#8B8275] absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search
+                className={`h-3.5 w-3.5 absolute left-3 top-1/2 -translate-y-1/2 ${
+                  isDark ? 'text-[#8A8174]' : 'text-[#8B8275]'
+                }`}
+              />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => onSearchChange(e.target.value)}
                 placeholder="Search threads..."
-                className="w-full rounded-xl border border-[#3D3830]/12 bg-[#FAF7F2] pl-8 pr-3 py-1.5 text-xs text-[#3D3830] placeholder:text-[#8B8275] focus:outline-none focus:border-[#3D3830]/35"
+                className={`w-full rounded-xl border pl-8 pr-3 py-1.5 text-xs focus:outline-none ${
+                  isDark
+                    ? 'border-transparent bg-[#181613] text-[#F4EFE6] placeholder:text-[#8A8174] focus:border-[#B8965A]/45'
+                    : 'border-[#3D3830]/12 bg-[#FAF7F2] text-[#3D3830] placeholder:text-[#8B8275] focus:border-[#3D3830]/35'
+                }`}
               />
             </div>
 
-            <div className="flex items-center justify-between text-[11px] text-[#8B8275]">
+            <div
+              className={`flex items-center justify-between text-[11px] ${
+                isDark ? 'text-[#8A8174]' : 'text-[#8B8275]'
+              }`}
+            >
               <span>Sort folders by</span>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => onSortChange('newest')}
                   className={`transition-colors cursor-pointer ${
-                    sortBy === 'newest' ? 'text-[#3D3830] font-medium underline underline-offset-4' : 'hover:text-[#3D3830]'
+                    sortBy === 'newest'
+                      ? isDark
+                        ? 'text-[#F4EFE6] font-medium underline underline-offset-4'
+                        : 'text-[#3D3830] font-medium underline underline-offset-4'
+                      : isDark
+                        ? 'hover:text-[#F4EFE6]'
+                        : 'hover:text-[#3D3830]'
                   }`}
                 >
                   Newest
@@ -796,7 +944,13 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                   type="button"
                   onClick={() => onSortChange('longest')}
                   className={`transition-colors cursor-pointer ${
-                    sortBy === 'longest' ? 'text-[#3D3830] font-medium underline underline-offset-4' : 'hover:text-[#3D3830]'
+                    sortBy === 'longest'
+                      ? isDark
+                        ? 'text-[#F4EFE6] font-medium underline underline-offset-4'
+                        : 'text-[#3D3830] font-medium underline underline-offset-4'
+                      : isDark
+                        ? 'hover:text-[#F4EFE6]'
+                        : 'hover:text-[#3D3830]'
                   }`}
                 >
                   Longest
@@ -813,7 +967,11 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                 <button
                   type="button"
                   onClick={() => toggleFolder('recent')}
-                  className="flex items-center gap-1.5 w-full px-1.5 py-0.5 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8B8275] hover:text-[#3D3830] cursor-pointer"
+                  className={`flex items-center gap-1.5 w-full px-1.5 py-0.5 text-left text-[11px] font-semibold uppercase tracking-[0.08em] cursor-pointer ${
+                    isDark
+                      ? 'text-[#8A8174] hover:text-[#F4EFE6]'
+                      : 'text-[#8B8275] hover:text-[#3D3830]'
+                  }`}
                 >
                   {isFolderOpen('recent') ? (
                     <ChevronDown className="h-3 w-3 shrink-0" />
@@ -835,21 +993,31 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
 
             {/* Companions Folder (shown in All & Companion filters) */}
             {(pillarFilter === 'all' || pillarFilter === 'companion') && (
-              <div className="rounded-2xl bg-[#EAE3D7]/60 border border-[#3D3830]/10 p-2 space-y-1.5">
+              <div
+                className={`rounded-2xl border p-2 space-y-1.5 ${
+                  isDark
+                    ? 'bg-[#1B1916]/65 border-transparent'
+                    : 'bg-[#EAE3D7]/60 border-[#3D3830]/10'
+                }`}
+              >
                 <div className="flex items-center justify-between px-1">
                   <button
                     type="button"
                     onClick={() => toggleFolder('companions')}
-                    className="flex items-center gap-1.5 text-left min-w-0 flex-1 py-1 text-xs font-bold text-[#3D3830] hover:text-[#5C5449] cursor-pointer"
+                    className={`flex items-center gap-1.5 text-left min-w-0 flex-1 py-1 text-xs font-bold cursor-pointer ${
+                      isDark
+                        ? 'text-[#F4EFE6] hover:text-[#DFC592]'
+                        : 'text-[#3D3830] hover:text-[#5C5449]'
+                    }`}
                   >
                     {isFolderOpen('companions') ? (
-                      <ChevronDown className="h-3.5 w-3.5 text-[#5C5449] shrink-0" />
+                      <ChevronDown className={`h-3.5 w-3.5 shrink-0 ${isDark ? 'text-[#B0A799]' : 'text-[#5C5449]'}`} />
                     ) : (
-                      <ChevronRight className="h-3.5 w-3.5 text-[#5C5449] shrink-0" />
+                      <ChevronRight className={`h-3.5 w-3.5 shrink-0 ${isDark ? 'text-[#B0A799]' : 'text-[#5C5449]'}`} />
                     )}
-                    <HeartHandshake className="h-3.5 w-3.5 text-[#8B7355] shrink-0" />
+                    <HeartHandshake className={`h-3.5 w-3.5 shrink-0 ${isDark ? 'text-[#B8965A]' : 'text-[#8B7355]'}`} />
                     <span className="truncate">{COMPANION_LABEL_PLURAL}</span>
-                    <span className="text-[10px] font-medium text-[#8B8275] font-mono tabular-nums">
+                    <span className={`text-[10px] font-medium font-mono tabular-nums ${isDark ? 'text-[#8A8174]' : 'text-[#8B8275]'}`}>
                       ({groupedConversations.companions.length})
                     </span>
                   </button>
@@ -861,7 +1029,11 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                         onCloseMobileDrawer();
                       }}
                       aria-label={`Browse all ${COMPANION_LABEL_PLURAL.toLowerCase()}`}
-                      className="p-1 text-[#8B8275] hover:text-[#3D3830] rounded cursor-pointer"
+                      className={`p-1 rounded cursor-pointer ${
+                        isDark
+                          ? 'text-[#8A8174] hover:text-[#F4EFE6]'
+                          : 'text-[#8B8275] hover:text-[#3D3830]'
+                      }`}
                     >
                       <MessageSquarePlus className="h-3.5 w-3.5" />
                     </button>
@@ -872,7 +1044,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                   <div className="space-y-2 pl-1">
                     {groupedConversations.companions.length === 0 ? (
                       <div className="px-2.5 py-2 space-y-2">
-                        <p className="text-[11px] text-[#8B8275]">
+                        <p className={`text-[11px] ${isDark ? 'text-[#8A8174]' : 'text-[#8B8275]'}`}>
                           No {COMPANION_LABEL_SINGULAR.toLowerCase()} chats yet.
                         </p>
                         <button
@@ -881,7 +1053,11 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                             onStartNewCompanion();
                             onCloseMobileDrawer();
                           }}
-                          className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] px-3 py-1.5 text-[11px] font-medium text-[#3D3830] hover:bg-[#FAF7F2] transition-colors cursor-pointer"
+                          className={`w-full rounded-xl border px-3 py-1.5 text-[11px] font-medium transition-colors cursor-pointer ${
+                            isDark
+                              ? 'border-transparent bg-[#26231F] text-[#F4EFE6] hover:bg-[#302B24]'
+                              : 'border-[#3D3830]/15 bg-[#FDFBF7] text-[#3D3830] hover:bg-[#FAF7F2]'
+                          }`}
                         >
                           Find a {COMPANION_LABEL_SINGULAR}
                         </button>
@@ -955,7 +1131,9 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                                   [folderKey]: !isOpen,
                                 }))
                               }
-                              className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1 text-left hover:bg-[#FAF7F2]/60 transition-colors cursor-pointer"
+                              className={`flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1 text-left transition-colors cursor-pointer ${
+                                isDark ? 'hover:bg-[#2A2621]' : 'hover:bg-[#FAF7F2]/60'
+                              }`}
                             >
                               <div className="flex items-center gap-2 min-w-0">
                                 <CompanionAvatar
@@ -966,28 +1144,44 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                                   shape="circle"
                                 />
                                 <div className="min-w-0 flex items-center gap-1.5">
-                                  <span className="truncate text-[11px] font-bold text-[#3D3830]">
+                                  <span
+                                    className={`truncate text-[11px] font-bold ${
+                                      isDark ? 'text-[#F4EFE6]' : 'text-[#3D3830]'
+                                    }`}
+                                  >
                                     {group.name}
                                   </span>
                                   {group.items.length > 1 ? (
-                                    <span className="text-[10px] font-mono tabular-nums text-[#8B8275] shrink-0">
+                                    <span
+                                      className={`text-[10px] font-mono tabular-nums shrink-0 ${
+                                        isDark ? 'text-[#8A8174]' : 'text-[#8B8275]'
+                                      }`}
+                                    >
                                       ({group.items.length})
                                     </span>
                                   ) : group.role ? (
-                                    <span className="truncate text-[10px] text-[#8B8275]">
+                                    <span
+                                      className={`truncate text-[10px] ${
+                                        isDark ? 'text-[#8A8174]' : 'text-[#8B8275]'
+                                      }`}
+                                    >
                                       · {group.role}
                                     </span>
                                   ) : null}
                                 </div>
                               </div>
                               {isOpen ? (
-                                <ChevronDown className="h-3 w-3 text-[#8B8275] shrink-0" />
+                                <ChevronDown className={`h-3 w-3 shrink-0 ${isDark ? 'text-[#8A8174]' : 'text-[#8B8275]'}`} />
                               ) : (
-                                <ChevronRight className="h-3 w-3 text-[#8B8275] shrink-0" />
+                                <ChevronRight className={`h-3 w-3 shrink-0 ${isDark ? 'text-[#8A8174]' : 'text-[#8B8275]'}`} />
                               )}
                             </button>
                             {isOpen && (
-                              <div className="space-y-1 pl-2.5 ml-3 border-l border-[#3D3830]/10">
+                              <div
+                                className={`space-y-1 pl-2.5 ml-3 border-l ${
+                                  isDark ? 'border-[#2E2A24]' : 'border-[#3D3830]/10'
+                                }`}
+                              >
                                 {group.items.map((conv) =>
                                   renderConversationRow(conv, 'folder-comp-', {
                                     inPersonGroup: true,
@@ -1007,9 +1201,13 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                           onStartNewCompanion();
                           onCloseMobileDrawer();
                         }}
-                        className="w-full flex items-center justify-center gap-1.5 rounded-xl border border-[#3D3830]/12 bg-[#FAF7F2]/80 px-2.5 py-1.5 text-[11px] font-medium text-[#5C5449] hover:bg-[#FDFBF7] hover:text-[#3D3830] transition-colors cursor-pointer"
+                        className={`w-full flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-medium transition-colors cursor-pointer ${
+                          isDark
+                            ? 'border-transparent bg-[#26231F]/80 text-[#B0A799] hover:bg-[#302B24] hover:text-[#F4EFE6]'
+                            : 'border-[#3D3830]/12 bg-[#FAF7F2]/80 text-[#5C5449] hover:bg-[#FDFBF7] hover:text-[#3D3830]'
+                        }`}
                       >
-                        <HeartHandshake className="h-3 w-3 text-[#8B7355]" />
+                        <HeartHandshake className={`h-3 w-3 ${isDark ? 'text-[#B8965A]' : 'text-[#8B7355]'}`} />
                         <span>Browse all {COMPANION_LABEL_PLURAL.toLowerCase()}</span>
                       </button>
                     )}
@@ -1023,11 +1221,17 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
               <>
                 {/* Prominent Add Birth Details CTA (Council filter only) */}
                 {pillarFilter === 'council' && profiles.length === 0 && (
-                  <div className="rounded-2xl bg-[#FDFBF7] border border-[#3D3830]/12 p-3.5 space-y-2.5">
-                    <p className="text-xs font-medium text-[#3D3830]">
+                  <div
+                    className={`rounded-2xl border p-3.5 space-y-2.5 ${
+                      isDark
+                        ? 'bg-[#1B1916] border-transparent'
+                        : 'bg-[#FDFBF7] border-[#3D3830]/12'
+                    }`}
+                  >
+                    <p className={`text-xs font-medium ${isDark ? 'text-[#F4EFE6]' : 'text-[#3D3830]'}`}>
                       No birth chart saved yet
                     </p>
-                    <p className="text-[11px] text-[#5C5449] leading-relaxed">
+                    <p className={`text-[11px] leading-relaxed ${isDark ? 'text-[#B0A799]' : 'text-[#5C5449]'}`}>
                       Add birth details when you want natal astrology readings in Council.
                     </p>
                     {onOpenAddChartModal ? (
@@ -1037,7 +1241,11 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                           onOpenAddChartModal();
                           onCloseMobileDrawer();
                         }}
-                        className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 rounded-full bg-[#4A453D] px-4 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors cursor-pointer"
+                        className={`w-full min-h-[42px] inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-xs font-medium transition-colors cursor-pointer ${
+                          isDark
+                            ? 'bg-[#F4EFE6] text-[#1B1916] hover:bg-[#FFFFFF]'
+                            : 'bg-[#4A453D] text-[#FAF7F2] hover:bg-[#38342E]'
+                        }`}
                       >
                         <UserPlus className="h-3.5 w-3.5" />
                         <span>Add Birth Details</span>
@@ -1046,7 +1254,11 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                       <Link
                         to="/app/profiles"
                         onClick={onCloseMobileDrawer}
-                        className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 rounded-full bg-[#4A453D] px-4 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors"
+                        className={`w-full min-h-[42px] inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-xs font-medium transition-colors ${
+                          isDark
+                            ? 'bg-[#F4EFE6] text-[#1B1916] hover:bg-[#FFFFFF]'
+                            : 'bg-[#4A453D] text-[#FAF7F2] hover:bg-[#38342E]'
+                        }`}
                       >
                         <UserPlus className="h-3.5 w-3.5" />
                         <span>Add Birth Details</span>
@@ -1064,21 +1276,29 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                   return (
                     <div
                       key={profile.id}
-                      className="rounded-2xl bg-[#EAE3D7]/60 border border-[#3D3830]/10 p-2 space-y-1.5"
+                      className={`rounded-2xl border p-2 space-y-1.5 ${
+                        isDark
+                          ? 'bg-[#1B1916]/65 border-transparent'
+                          : 'bg-[#EAE3D7]/60 border-[#3D3830]/10'
+                      }`}
                     >
                       <div className="flex items-center justify-between px-1">
                         <button
                           type="button"
                           onClick={() => toggleFolder(profile.id)}
-                          className="flex items-center gap-1.5 text-left min-w-0 flex-1 py-1 text-xs font-bold text-[#3D3830] hover:text-[#5C5449] cursor-pointer"
+                          className={`flex items-center gap-1.5 text-left min-w-0 flex-1 py-1 text-xs font-bold cursor-pointer ${
+                            isDark
+                              ? 'text-[#F4EFE6] hover:text-[#DFC592]'
+                              : 'text-[#3D3830] hover:text-[#5C5449]'
+                          }`}
                         >
                           {open ? (
-                            <ChevronDown className="h-3.5 w-3.5 text-[#5C5449] shrink-0" />
+                            <ChevronDown className={`h-3.5 w-3.5 shrink-0 ${isDark ? 'text-[#B0A799]' : 'text-[#5C5449]'}`} />
                           ) : (
-                            <ChevronRight className="h-3.5 w-3.5 text-[#5C5449] shrink-0" />
+                            <ChevronRight className={`h-3.5 w-3.5 shrink-0 ${isDark ? 'text-[#B0A799]' : 'text-[#5C5449]'}`} />
                           )}
                           <span className="truncate">{displayLabel}</span>
-                          <span className="text-[10px] font-medium text-[#8B8275] font-mono tabular-nums">
+                          <span className={`text-[10px] font-medium font-mono tabular-nums ${isDark ? 'text-[#8A8174]' : 'text-[#8B8275]'}`}>
                             ({items.length})
                           </span>
                         </button>
@@ -1089,7 +1309,11 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                             onCloseMobileDrawer();
                           }}
                           aria-label={`New consultation for ${displayLabel}`}
-                          className="p-1 text-[#8B8275] hover:text-[#3D3830] rounded cursor-pointer"
+                          className={`p-1 rounded cursor-pointer ${
+                            isDark
+                              ? 'text-[#8A8174] hover:text-[#F4EFE6]'
+                              : 'text-[#8B8275] hover:text-[#3D3830]'
+                          }`}
                         >
                           <MessageSquarePlus className="h-3.5 w-3.5" />
                         </button>
@@ -1098,7 +1322,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                       {open && (
                         <div className="space-y-1 pl-1">
                           {items.length === 0 ? (
-                            <p className="px-3 py-1.5 text-[11px] text-[#8B8275]">
+                            <p className={`px-3 py-1.5 text-[11px] ${isDark ? 'text-[#8A8174]' : 'text-[#8B8275]'}`}>
                               No consultations yet.
                             </p>
                           ) : (
@@ -1111,20 +1335,30 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                 })}
 
                 {/* Astrology lessons Folder */}
-                <div className="rounded-2xl bg-[#EAE3D7]/60 border border-[#3D3830]/10 p-2 space-y-1.5">
+                <div
+                  className={`rounded-2xl border p-2 space-y-1.5 ${
+                    isDark
+                      ? 'bg-[#1B1916]/65 border-transparent'
+                      : 'bg-[#EAE3D7]/60 border-[#3D3830]/10'
+                  }`}
+                >
                   <div className="flex items-center justify-between px-1">
                     <button
                       type="button"
                       onClick={() => toggleFolder('general')}
-                      className="flex items-center gap-1.5 text-left min-w-0 flex-1 py-1 text-xs font-bold text-[#3D3830] hover:text-[#5C5449] cursor-pointer"
+                      className={`flex items-center gap-1.5 text-left min-w-0 flex-1 py-1 text-xs font-bold cursor-pointer ${
+                        isDark
+                          ? 'text-[#F4EFE6] hover:text-[#DFC592]'
+                          : 'text-[#3D3830] hover:text-[#5C5449]'
+                      }`}
                     >
                       {isFolderOpen('general') ? (
-                        <ChevronDown className="h-3.5 w-3.5 text-[#5C5449] shrink-0" />
+                        <ChevronDown className={`h-3.5 w-3.5 shrink-0 ${isDark ? 'text-[#B0A799]' : 'text-[#5C5449]'}`} />
                       ) : (
-                        <ChevronRight className="h-3.5 w-3.5 text-[#5C5449] shrink-0" />
+                        <ChevronRight className={`h-3.5 w-3.5 shrink-0 ${isDark ? 'text-[#B0A799]' : 'text-[#5C5449]'}`} />
                       )}
                       <span className="truncate">Astrology lessons</span>
-                      <span className="text-[10px] font-medium text-[#8B8275] font-mono tabular-nums">
+                      <span className={`text-[10px] font-medium font-mono tabular-nums ${isDark ? 'text-[#8A8174]' : 'text-[#8B8275]'}`}>
                         ({groupedConversations.general.length})
                       </span>
                     </button>
@@ -1135,7 +1369,11 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                         onCloseMobileDrawer();
                       }}
                       aria-label="New general consultation"
-                      className="p-1 text-[#8B8275] hover:text-[#3D3830] rounded cursor-pointer"
+                      className={`p-1 rounded cursor-pointer ${
+                        isDark
+                          ? 'text-[#8A8174] hover:text-[#F4EFE6]'
+                          : 'text-[#8B8275] hover:text-[#3D3830]'
+                      }`}
                     >
                       <MessageSquarePlus className="h-3.5 w-3.5" />
                     </button>
@@ -1144,7 +1382,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                   {isFolderOpen('general') && (
                     <div className="space-y-1 pl-1">
                       {groupedConversations.general.length === 0 ? (
-                        <p className="px-3 py-1.5 text-[11px] text-[#8B8275]">
+                        <p className={`px-3 py-1.5 text-[11px] ${isDark ? 'text-[#8A8174]' : 'text-[#8B8275]'}`}>
                           Start a general reading or Jyotish lesson.
                         </p>
                       ) : (
@@ -1162,7 +1400,11 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
       ) : (
         /* Starred Favorites Filterable per Profile */
         <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-          <div className="px-4 pb-3 border-b border-[#3D3830]/10">
+          <div
+            className={`px-4 pb-3 border-b ${
+              isDark ? 'border-[#2E2A24]' : 'border-[#3D3830]/10'
+            }`}
+          >
             <CustomSelect
               value={favFilterProfile}
               onChange={(next) => {
@@ -1171,6 +1413,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
               }}
               ariaLabel="Filter starred insights by profile"
               size="sm"
+              variant={isDark ? 'dark' : 'light'}
               surface="canvas"
               className="w-full"
               options={[
@@ -1186,7 +1429,11 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
 
           <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 py-3 space-y-2.5">
             {favorites.length === 0 ? (
-              <p className="px-3 py-6 text-center text-xs text-[#8B8275] leading-relaxed">
+              <p
+                className={`px-3 py-6 text-center text-xs leading-relaxed ${
+                  isDark ? 'text-[#8A8174]' : 'text-[#8B8275]'
+                }`}
+              >
                 Star any Council response in a consultation to save it here as a permanent profile bookmark.
               </p>
             ) : (
@@ -1198,15 +1445,35 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                     onSelectConversation(fav.conversation_id);
                     onCloseMobileDrawer();
                   }}
-                  className="w-full rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/10 p-3 text-left hover:border-[#3D3830]/25 transition-colors"
+                  className={`w-full rounded-2xl border p-3 text-left transition-colors ${
+                    isDark
+                      ? 'bg-[#1B1916] border-transparent hover:bg-[#26231F]'
+                      : 'bg-[#FAF7F2] border-[#3D3830]/10 hover:border-[#3D3830]/25'
+                  }`}
                 >
-                  <div className="flex items-center justify-between gap-2 text-[10px] text-[#8B8275]">
-                    <span className="truncate font-medium text-[#3D3830]">
+                  <div
+                    className={`flex items-center justify-between gap-2 text-[10px] ${
+                      isDark ? 'text-[#8A8174]' : 'text-[#8B8275]'
+                    }`}
+                  >
+                    <span
+                      className={`truncate font-medium ${
+                        isDark ? 'text-[#F4EFE6]' : 'text-[#3D3830]'
+                      }`}
+                    >
                       {fav.conversation_title}
                     </span>
-                    <Star className="h-3 w-3 shrink-0 fill-[#8B7355] text-[#8B7355]" />
+                    <Star
+                      className={`h-3 w-3 shrink-0 ${
+                        isDark ? 'fill-[#B8965A] text-[#B8965A]' : 'fill-[#8B7355] text-[#8B7355]'
+                      }`}
+                    />
                   </div>
-                  <p className="mt-1.5 text-xs text-[#5C5449] line-clamp-3 leading-relaxed">
+                  <p
+                    className={`mt-1.5 text-xs line-clamp-3 leading-relaxed ${
+                      isDark ? 'text-[#B0A799]' : 'text-[#5C5449]'
+                    }`}
+                  >
                     {fav.content}
                   </p>
                 </button>
@@ -1260,7 +1527,11 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                 transform: placeAbove ? 'translateY(-100%)' : undefined,
                 width: '184px',
               }}
-              className="z-[240] rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] p-1 shadow-xl space-y-0.5"
+              className={`z-[240] rounded-xl border p-1 shadow-xl space-y-0.5 ${
+                isDark
+                  ? 'border-[#332E27] bg-[#26231F] text-[#F4EFE6]'
+                  : 'border-[#3D3830]/15 bg-[#FDFBF7]'
+              }`}
               onClick={(e) => e.stopPropagation()}
             >
               <button
@@ -1272,8 +1543,12 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                 }}
                 className={`w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium transition-colors cursor-pointer ${
                   isPinnedTab
-                    ? 'text-[#B8965A] bg-[#B8965A]/12 hover:bg-[#B8965A]/18'
-                    : 'text-[#3D3830] hover:bg-[#F1ECE3]'
+                    ? isDark
+                      ? 'text-[#DFC592] bg-[#B8965A]/20 hover:bg-[#B8965A]/30'
+                      : 'text-[#B8965A] bg-[#B8965A]/12 hover:bg-[#B8965A]/18'
+                    : isDark
+                      ? 'text-[#F4EFE6] hover:bg-[#312D27]'
+                      : 'text-[#3D3830] hover:bg-[#F1ECE3]'
                 }`}
               >
                 <Layers className="h-3.5 w-3.5 shrink-0" />
@@ -1290,9 +1565,13 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                     setOpenRowMenu(null);
                     startRenameConversation(rowId, conv.id, displayTitle);
                   }}
-                  className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
+                  className={`w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium transition-colors cursor-pointer ${
+                    isDark
+                      ? 'text-[#F4EFE6] hover:bg-[#312D27]'
+                      : 'text-[#3D3830] hover:bg-[#F1ECE3]'
+                  }`}
                 >
-                  <Pencil className="h-3.5 w-3.5 shrink-0 text-[#8B8275]" />
+                  <Pencil className={`h-3.5 w-3.5 shrink-0 ${isDark ? 'text-[#B0A799]' : 'text-[#8B8275]'}`} />
                   <span>Rename</span>
                 </button>
               )}
@@ -1307,14 +1586,18 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                   }}
                   className={`w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium transition-colors cursor-pointer ${
                     isSaved
-                      ? 'text-[#2D6A4F] hover:bg-[#F1ECE3]'
-                      : 'text-[#3D3830] hover:bg-[#F1ECE3]'
+                      ? isDark
+                        ? 'text-[#86C9A5] hover:bg-[#312D27]'
+                        : 'text-[#2D6A4F] hover:bg-[#F1ECE3]'
+                      : isDark
+                        ? 'text-[#F4EFE6] hover:bg-[#312D27]'
+                        : 'text-[#3D3830] hover:bg-[#F1ECE3]'
                   }`}
                 >
                   {isSaved ? (
                     <BookmarkCheck className="h-3.5 w-3.5 shrink-0" />
                   ) : (
-                    <BookmarkPlus className="h-3.5 w-3.5 shrink-0 text-[#8B8275]" />
+                    <BookmarkPlus className={`h-3.5 w-3.5 shrink-0 ${isDark ? 'text-[#B0A799]' : 'text-[#8B8275]'}`} />
                   )}
                   <span className="truncate">
                     {isSaved ? 'Saved to Notes' : 'Save chat to Notes'}
@@ -1331,19 +1614,27 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                 }}
                 className={`w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium transition-colors cursor-pointer ${
                   conv.is_bookmarked
-                    ? 'text-[#8B7355] hover:bg-[#F1ECE3]'
-                    : 'text-[#3D3830] hover:bg-[#F1ECE3]'
+                    ? isDark
+                      ? 'text-[#DFC592] hover:bg-[#312D27]'
+                      : 'text-[#8B7355] hover:bg-[#F1ECE3]'
+                    : isDark
+                      ? 'text-[#F4EFE6] hover:bg-[#312D27]'
+                      : 'text-[#3D3830] hover:bg-[#F1ECE3]'
                 }`}
               >
                 <Bookmark
                   className={`h-3.5 w-3.5 shrink-0 ${
-                    conv.is_bookmarked ? 'fill-current' : 'text-[#8B8275]'
+                    conv.is_bookmarked
+                      ? 'fill-current'
+                      : isDark
+                        ? 'text-[#B0A799]'
+                        : 'text-[#8B8275]'
                   }`}
                 />
                 <span>{conv.is_bookmarked ? 'Remove bookmark' : 'Pin to top'}</span>
               </button>
 
-              <div className="my-1 border-t border-[#3D3830]/10" />
+              <div className={`my-1 border-t ${isDark ? 'border-[#332E27]' : 'border-[#3D3830]/10'}`} />
 
               <button
                 type="button"
@@ -1352,7 +1643,11 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                   setOpenRowMenu(null);
                   setConfirmDeleteId(rowId);
                 }}
-                className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-[#7A3E36] hover:bg-[#EAE3D7]/60 transition-colors cursor-pointer"
+                className={`w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium transition-colors cursor-pointer ${
+                  isDark
+                    ? 'text-[#E09589] hover:bg-[#7A3E36]/25 hover:text-[#F2B8AF]'
+                    : 'text-[#7A3E36] hover:bg-[#EAE3D7]/60'
+                }`}
               >
                 <Trash2 className="h-3.5 w-3.5 shrink-0" />
                 <span>Delete chat</span>

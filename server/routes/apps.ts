@@ -30,9 +30,11 @@ import {
   computeAppCacheKey,
 } from '../services/miniAppsCatalog';
 import {
+  buildAppOutputFormatInstruction,
   computeAppIntelligenceCacheTag,
   normalizeAppIntelligenceConfig,
   type AppExperienceInspectorTrace,
+  type AppOutputFormat,
 } from '../../lib/appIntelligenceTypes';
 import {
   recordAppInspectorTrace,
@@ -982,6 +984,55 @@ router.get('/:slug/readings', requireAuth, async (req: AuthenticatedRequest, res
 });
 
 // =============================================================================
+// GET /api/apps/readings/:readingId — Owner-scoped full reading for Ask Council
+// =============================================================================
+router.get('/readings/:readingId', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin || !req.appUser) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+
+  const readingId = String(req.params.readingId || '').trim();
+  if (!readingId) {
+    res.status(400).json({ error: 'readingId is required' });
+    return;
+  }
+
+  try {
+    const { data: row, error } = await supabaseAdmin
+      .from('mini_app_readings')
+      .select('id, profile_id, app_slug, astrology_mode, title, inputs_json, structured_json, markdown, created_at')
+      .eq('id', readingId)
+      .eq('user_id', req.appUser.id)
+      .maybeSingle();
+
+    if (error || !row) {
+      res.status(404).json({ error: 'Saved reading not found.' });
+      return;
+    }
+
+    const appDef = await getDynamicAppBySlug(String(row.app_slug || ''));
+    res.json({
+      reading: {
+        id: String(row.id),
+        profile_id: row.profile_id ? String(row.profile_id) : null,
+        app_slug: String(row.app_slug || ''),
+        app_title: appDef?.title || String(row.app_slug || 'App Reading'),
+        astrology_mode: (row.astrology_mode === 'western' ? 'western' : 'vedic') as 'vedic' | 'western',
+        title: row.title ? String(row.title) : null,
+        inputs_json: row.inputs_json || null,
+        structured_json: (row.structured_json as MiniAppStructuredHeader | null) || null,
+        markdown: String(row.markdown || ''),
+        created_at: String(row.created_at || new Date().toISOString()),
+      },
+    });
+  } catch {
+    res.status(500).json({ error: 'Unable to load saved reading.' });
+  }
+});
+
+// =============================================================================
 // POST /api/apps/:slug/run — Execute any Mini-App with DB caching, history & logs
 // =============================================================================
 router.post('/:slug/run', requireAuth, async (req: AuthenticatedRequest, res) => {
@@ -1013,11 +1064,13 @@ router.post('/:slug/run', requireAuth, async (req: AuthenticatedRequest, res) =>
     partnerProfileId?: string | null;
     forceRefresh?: boolean;
     astrologyMode?: 'vedic' | 'western' | string;
+    outputFormat?: AppOutputFormat | string;
     action?: 'run' | 'generate_quiz';
     inputs?: Record<string, unknown>;
   };
 
-  const astrologyMode: 'vedic' | 'western' =
+  const preIntelCfg = normalizeAppIntelligenceConfig(appOverride?.intelligence, slug);
+  const requestedMode: 'vedic' | 'western' =
     body.astrologyMode === 'western'
       ? 'western'
       : body.astrologyMode === 'vedic'
@@ -1025,6 +1078,14 @@ router.post('/:slug/run', requireAuth, async (req: AuthenticatedRequest, res) =>
       : req.appUser.default_astrology_mode === 'western'
       ? 'western'
       : 'vedic';
+
+  // Respect per-App tradition lock (single-tradition apps never run the opposite pipeline)
+  const astrologyMode: 'vedic' | 'western' =
+    preIntelCfg.tradition === 'vedic'
+      ? 'vedic'
+      : preIntelCfg.tradition === 'western'
+      ? 'western'
+      : requestedMode;
 
   const inputs = body.inputs || {};
   const forceRefresh = Boolean(body.forceRefresh);
@@ -1195,10 +1256,20 @@ router.post('/:slug/run', requireAuth, async (req: AuthenticatedRequest, res) =>
   }
 
   const isAdminViewer = req.appUser.is_admin === true;
-  const appIntelCfg = normalizeAppIntelligenceConfig(appOverride?.intelligence, slug);
+  const appIntelCfg = preIntelCfg;
+  const effectiveOutputFormat: AppOutputFormat =
+    appIntelCfg.allow_user_format_toggle &&
+    (body.outputFormat === 'narrative' || body.outputFormat === 'structured_dossier')
+      ? body.outputFormat
+      : appIntelCfg.output_format;
+  const isUniversalApp = appIntelCfg.tradition === 'universal' || slug === 'numerology';
   const useVedicGateway =
-    astrologyMode === 'vedic' && appIntelCfg.execution_mode !== 'legacy';
-  const intelCacheTag = computeAppIntelligenceCacheTag(appIntelCfg, astrologyMode);
+    !isUniversalApp && astrologyMode === 'vedic' && appIntelCfg.execution_mode !== 'legacy';
+  const intelCacheTag = computeAppIntelligenceCacheTag(
+    appIntelCfg,
+    astrologyMode,
+    effectiveOutputFormat
+  );
 
   const makeCacheHitTrace = (cachedAtIso: string): AppExperienceInspectorTrace => ({
     traceId: `app_cache_${slug.slice(0, 14)}_${Date.now().toString(36)}`,
@@ -1324,6 +1395,9 @@ router.post('/:slug/run', requireAuth, async (req: AuthenticatedRequest, res) =>
           cacheHit: true,
           cachedAt: String(cachedRow.updated_at),
           astrologyMode,
+          outputFormat: effectiveOutputFormat,
+          creditsCharged: 0,
+          creditsBalance: req.appUser.credits_balance,
           readingId: null,
           profileUsed: profile
             ? { id: profile.id, name: profile.name, short_name: profile.short_name ?? null }
@@ -1360,6 +1434,9 @@ router.post('/:slug/run', requireAuth, async (req: AuthenticatedRequest, res) =>
         cacheHit: true,
         cachedAt: memHit.cachedAt,
         astrologyMode,
+        outputFormat: effectiveOutputFormat,
+        creditsCharged: 0,
+        creditsBalance: req.appUser.credits_balance,
         readingId: null,
         profileUsed: profile
           ? { id: profile.id, name: profile.name, short_name: profile.short_name ?? null }
@@ -1418,9 +1495,71 @@ router.post('/:slug/run', requireAuth, async (req: AuthenticatedRequest, res) =>
     }
   }
 
+  // Atomic per-App credit charge (live runs only; cache hits are always free; admins exempt)
+  const appCreditCost = isAdminViewer ? 0 : Math.max(0, Math.round(appIntelCfg.credit_cost || 0));
+  let creditsDeducted = 0;
+  let updatedCreditsBalance: number | null = req.appUser.credits_balance ?? null;
+  const chargeRefId = `app:${slug}:${Date.now().toString(36)}`;
+
+  if (appCreditCost > 0) {
+    if ((req.appUser.credits_balance ?? 0) < appCreditCost) {
+      res.status(402).json({
+        error: `This app requires ${appCreditCost} credits for a fresh reading. Your current balance is ${req.appUser.credits_balance ?? 0} credits.`,
+        code: 'INSUFFICIENT_CREDITS',
+        requiredCredits: appCreditCost,
+        creditsBalance: req.appUser.credits_balance ?? 0,
+      });
+      return;
+    }
+    const { data: newBal, error: deductErr } = await supabaseAdmin.rpc('deduct_user_credits', {
+      p_user_id: req.appUser.id,
+      p_amount: appCreditCost,
+      p_tx_type: 'chat_usage',
+      p_reference_id: chargeRefId,
+      p_description: `App: ${appDef.title}`,
+    });
+    if (deductErr) {
+      const msg = String(deductErr.message || '').toLowerCase();
+      if (msg.includes('insufficient')) {
+        res.status(402).json({
+          error: `Insufficient credits. This app requires ${appCreditCost} credits for a fresh reading.`,
+          code: 'INSUFFICIENT_CREDITS',
+          requiredCredits: appCreditCost,
+          creditsBalance: req.appUser.credits_balance ?? 0,
+        });
+        return;
+      }
+      res.status(500).json({ error: 'Unable to process credit charge. Please try again.' });
+      return;
+    }
+    creditsDeducted = appCreditCost;
+    updatedCreditsBalance = typeof newBal === 'number' ? newBal : (req.appUser.credits_balance ?? 0) - appCreditCost;
+  }
+
+  const refundAppCreditsIfCharged = async (reason: string) => {
+    if (creditsDeducted <= 0) return;
+    try {
+      const { error: refundErr } = await supabaseAdmin.rpc('grant_user_credits', {
+        p_user_id: req.appUser!.id,
+        p_amount: creditsDeducted,
+        p_tx_type: 'refund',
+        p_reference_id: chargeRefId,
+        p_description: `Automatic credit refund — ${appDef.title}: ${reason}`,
+      });
+      if (!refundErr) {
+        updatedCreditsBalance = (updatedCreditsBalance ?? 0) + creditsDeducted;
+        creditsDeducted = 0;
+      }
+    } catch {
+      // Best-effort refund logging handled by RPC error monitoring
+    }
+  };
+
   // Fetch live platform-cached Gochar + Tropical transits for timing-aware apps
+  // (Universal / Numerology apps skip unnecessary Vedic transit fetches!)
   const needsTransits =
-    [
+    !isUniversalApp &&
+    ([
       'daily-horoscope',
       'weekly-horoscope',
       'monthly-horoscope',
@@ -1433,8 +1572,8 @@ router.post('/:slug/run', requireAuth, async (req: AuthenticatedRequest, res) =>
       'jupiter-opportunities',
       'breakup-clarity',
     ].includes(slug) ||
-    appDef.category === 'daily_timing' ||
-    ['daily', 'weekly', 'monthly'].includes(appDef.cacheScope);
+      appDef.category === 'daily_timing' ||
+      ['daily', 'weekly', 'monthly'].includes(appDef.cacheScope));
 
   let transitPlanets: PlanetPosition[] = [];
   let westernTransitPlanets: WesternPlanetPosition[] = [];
@@ -1472,6 +1611,8 @@ router.post('/:slug/run', requireAuth, async (req: AuthenticatedRequest, res) =>
   let modelUsed: string | null = null;
   let inspectorTrace: AppExperienceInspectorTrace | null = null;
 
+  const outputFormatDirective = buildAppOutputFormatInstruction(effectiveOutputFormat);
+
   if (useVedicGateway) {
     // SHARED LAYER 01–04 VEDIC BACKBONE via Reusable Vedic Experience Gateway
     const taskBundle = buildMiniAppTaskBundle({
@@ -1501,7 +1642,7 @@ router.post('/:slug/run', requireAuth, async (req: AuthenticatedRequest, res) =>
       profile,
       partnerAttached: Boolean(partnerProfile?.id),
       routingInquiryText: taskBundle.routingInquiryText,
-      taskMandateText: taskBundle.taskMandateText,
+      taskMandateText: `${taskBundle.taskMandateText}\n\n${outputFormatDirective}`,
       structuredSubjectText: taskBundle.structuredSubjectText,
       targetDateIso: transitDate || new Date().toISOString().slice(0, 10),
       suppliedDailyPlanets: transitPlanets.length > 0 ? transitPlanets : null,
@@ -1512,6 +1653,7 @@ router.post('/:slug/run', requireAuth, async (req: AuthenticatedRequest, res) =>
     inspectorTrace = gatewayResult.trace;
 
     if (gatewayResult.blocked) {
+      await refundAppCreditsIfCharged(gatewayResult.blockedCode || 'blocked');
       res.status(gatewayResult.blockedCode === 'CI_SNAPSHOT_PENDING' ? 503 : 500).json({
         error: gatewayResult.blockedReason || 'Unable to generate reading right now.',
         code: gatewayResult.blockedCode || 'GENERATION_FAILED',
@@ -1531,8 +1673,9 @@ router.post('/:slug/run', requireAuth, async (req: AuthenticatedRequest, res) =>
     let vedicTemporalMd: string | null = null;
     let natalTruncated = false;
     let temporalTruncated = false;
-    // STRICT TRADITION ISOLATION: Load 044 Vedic Micro/Temporal artifacts ONLY in Vedic mode.
+    // STRICT TRADITION ISOLATION: Load 044 Vedic Micro/Temporal artifacts ONLY in Vedic non-universal mode.
     if (
+      !isUniversalApp &&
       astrologyMode === 'vedic' &&
       profile?.id &&
       (profile.analytical_updated_at || profile.updated_at)
@@ -1611,9 +1754,9 @@ router.post('/:slug/run', requireAuth, async (req: AuthenticatedRequest, res) =>
         const completion = await createOpenRouterCompletion({
           model: modelUsed,
           system: promptSpec.system,
-          messages: [{ role: 'user', content: promptSpec.user }],
-          temperature: 0.45,
-          maxTokens: 1600,
+          messages: [{ role: 'user', content: `${promptSpec.user}\n\n${outputFormatDirective}` }],
+          temperature: appIntelCfg.temperature ?? 0.45,
+          maxTokens: appIntelCfg.max_tokens || 1600,
         });
         markdown = completion.text.trim();
         tokensIn = completion.tokensIn;
@@ -1627,6 +1770,14 @@ router.post('/:slug/run', requireAuth, async (req: AuthenticatedRequest, res) =>
     }
 
     if (!markdown) {
+      if (creditsDeducted > 0) {
+        await refundAppCreditsIfCharged('generation failed');
+        res.status(502).json({
+          error: 'Reading generation failed temporarily. Your credits have been refunded — please try again.',
+          code: 'GENERATION_FAILED',
+        });
+        return;
+      }
       fallbackUsed = true;
       markdown = buildFallbackMarkdownForApp({
         slug,
@@ -1802,7 +1953,7 @@ router.post('/:slug/run', requireAuth, async (req: AuthenticatedRequest, res) =>
         app_slug: slug,
         astrology_mode: astrologyMode,
         title: readingTitle.slice(0, 140),
-        inputs_json: inputs || {},
+        inputs_json: { ...(inputs || {}), outputFormat: effectiveOutputFormat },
         structured_json: structured || {},
         markdown,
       })
@@ -1816,7 +1967,7 @@ router.post('/:slug/run', requireAuth, async (req: AuthenticatedRequest, res) =>
     // Non-fatal if migration 008 hasn't run yet
   }
 
-  // Record token usage for telemetry (free for user — zero credit deduction)
+  // Record token usage for telemetry
   void logAppUsageSafe({
     userId: req.appUser.id,
     profileId: profile?.id || null,
@@ -1834,6 +1985,9 @@ router.post('/:slug/run', requireAuth, async (req: AuthenticatedRequest, res) =>
     cacheHit: false,
     cachedAt: nowIso,
     astrologyMode,
+    outputFormat: effectiveOutputFormat,
+    creditsCharged: creditsDeducted,
+    creditsBalance: updatedCreditsBalance,
     readingId,
     profileUsed: profile
       ? { id: profile.id, name: profile.name, short_name: profile.short_name ?? null }

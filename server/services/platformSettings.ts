@@ -1539,6 +1539,7 @@ export function invalidateAllPlatformCaches(): void {
   storeCatalogConfigCache = null;
   instantClarityGlobalSettingsCache = null;
   subjectInterpretationConfigCache = null;
+  uiAppearanceConfigCache = null;
 }
 
 export function invalidateRecipesCache(): void {
@@ -1559,6 +1560,10 @@ export function invalidateInstantClarityGlobalSettingsCache(): void {
 
 export function invalidateSubjectInterpretationConfigCache(): void {
   subjectInterpretationConfigCache = null;
+}
+
+export function invalidateUiAppearanceConfigCache(): void {
+  uiAppearanceConfigCache = null;
 }
 
 export function getStoreCatalogConfigCache(): { value: unknown; expiresAt: number } | null {
@@ -3902,4 +3907,88 @@ export async function saveSubjectInterpretationConfig(
   return { ok: true, config: merged };
 }
 
+// =============================================================================
+// GLOBAL UI APPEARANCE (SIDEBAR THEME — DARK OBSIDIAN DEFAULT / WARM PARCHMENT)
+// =============================================================================
 
+export type SidebarThemeSetting = 'dark_obsidian' | 'warm_parchment';
+
+export interface UiAppearanceConfig {
+  sidebar_theme: SidebarThemeSetting;
+  updated_at?: string;
+}
+
+export const DEFAULT_UI_APPEARANCE_CONFIG: UiAppearanceConfig = {
+  sidebar_theme: 'dark_obsidian',
+};
+
+let uiAppearanceConfigCache: {
+  value: UiAppearanceConfig;
+  expiresAt: number;
+} | null = null;
+
+function sanitizeSidebarThemeSetting(raw: unknown): SidebarThemeSetting {
+  return raw === 'warm_parchment' ? 'warm_parchment' : 'dark_obsidian';
+}
+
+export async function getUiAppearanceConfig(): Promise<UiAppearanceConfig> {
+  const now = Date.now();
+  if (uiAppearanceConfigCache && uiAppearanceConfigCache.expiresAt > now) {
+    return uiAppearanceConfigCache.value;
+  }
+
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    return DEFAULT_UI_APPEARANCE_CONFIG;
+  }
+
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('platform_settings')
+      .select('value_json, updated_at')
+      .eq('key', 'ui_appearance')
+      .maybeSingle();
+
+    if (error || !data || !data.value_json || typeof data.value_json !== 'object') {
+      uiAppearanceConfigCache = {
+        value: DEFAULT_UI_APPEARANCE_CONFIG,
+        expiresAt: now + CACHE_TTL_MS,
+      };
+      return DEFAULT_UI_APPEARANCE_CONFIG;
+    }
+
+    const rawObj = data.value_json as Record<string, unknown>;
+    const resolved: UiAppearanceConfig = {
+      sidebar_theme: sanitizeSidebarThemeSetting(rawObj.sidebar_theme),
+      updated_at: typeof data.updated_at === 'string' ? data.updated_at : undefined,
+    };
+    uiAppearanceConfigCache = { value: resolved, expiresAt: now + CACHE_TTL_MS };
+    return resolved;
+  } catch {
+    return DEFAULT_UI_APPEARANCE_CONFIG;
+  }
+}
+
+export async function saveUiAppearanceConfig(
+  patch: Partial<UiAppearanceConfig>,
+  adminUserId?: string | null
+): Promise<{ ok: true; config: UiAppearanceConfig } | { ok: false; error: string }> {
+  const current = await getUiAppearanceConfig();
+  const nextConfig: UiAppearanceConfig = {
+    sidebar_theme: sanitizeSidebarThemeSetting(
+      patch.sidebar_theme !== undefined ? patch.sidebar_theme : current.sidebar_theme
+    ),
+  };
+
+  const res = await savePlatformSetting('ui_appearance', nextConfig, adminUserId);
+  if (!res.ok) {
+    return { ok: false, error: res.error || 'Failed to save sidebar appearance setting.' };
+  }
+
+  const saved: UiAppearanceConfig = {
+    ...nextConfig,
+    updated_at: new Date().toISOString(),
+  };
+  uiAppearanceConfigCache = { value: saved, expiresAt: Date.now() + CACHE_TTL_MS };
+  return { ok: true, config: saved };
+}

@@ -31,6 +31,7 @@ import { AnimatedBalanceText, AppButton, SurfaceCard } from './ui/primitives';
 import MomentsProvider from './MomentsProvider';
 import NotificationBell from './NotificationBell';
 import { useOptionalActiveProfile } from './ActiveProfileContext';
+import { useSidebarTheme } from '../../lib/sidebarTheme';
 
 const APP_SIDEBAR_LOCK_KEY = 'cc_app_sidebar_locked';
 const APP_SIDEBAR_OPEN_KEY = 'cc_app_sidebar_open';
@@ -60,8 +61,9 @@ export const useAppShell = () => useContext(AppShellContext);
 const SidebarSettingsAccordion: React.FC<{
   id: string;
   isOpen: boolean;
+  isDark?: boolean;
   children: React.ReactNode;
-}> = ({ id, isOpen, children }) => {
+}> = ({ id, isOpen, isDark = false, children }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -85,7 +87,9 @@ const SidebarSettingsAccordion: React.FC<{
         <div
           className={`transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
             isOpen ? 'translate-y-0' : 'translate-y-1.5'
-          } space-y-0.5 pb-1 mb-1 border-b border-[#3D3830]/10`}
+          } space-y-0.5 pb-1 mb-1 border-b ${
+            isDark ? 'border-[#332E27]' : 'border-[#3D3830]/10'
+          }`}
         >
           {children}
         </div>
@@ -101,6 +105,8 @@ const AppLayout: React.FC = () => {
   const isChatRoute = location.pathname.startsWith('/app/chat');
   const isIntelligenceRoute = location.pathname.startsWith('/app/intelligence');
   const isFullBleedWorkspace = isChatRoute || isIntelligenceRoute;
+  const sidebarTheme = useSidebarTheme();
+  const isDarkSidebar = sidebarTheme === 'dark_obsidian';
 
   const [isSidebarLocked, setIsSidebarLocked] = useState<boolean>(() => {
     return localStorage.getItem(APP_SIDEBAR_LOCK_KEY) === 'true';
@@ -211,7 +217,11 @@ const AppLayout: React.FC = () => {
 
   const desktopActionBtnClass = `group w-full flex items-center ${
     isDesktopSidebarOpen ? 'gap-3 px-3' : 'justify-center px-0'
-  } rounded-[12px] py-2.5 text-[13px] font-semibold text-[#5C5449] hover:bg-[#FFFFFF]/80 hover:text-[#3D3830] cc-control-transition cc-focus-ring motion-reduce:transition-none whitespace-nowrap cursor-pointer`;
+  } rounded-[12px] py-2.5 text-[13px] font-semibold cc-control-transition cc-focus-ring motion-reduce:transition-none whitespace-nowrap cursor-pointer ${
+    isDarkSidebar
+      ? 'text-[#B0A799] hover:bg-[#2A2621] hover:text-[#F4EFE6]'
+      : 'text-[#5C5449] hover:bg-[#FFFFFF]/80 hover:text-[#3D3830]'
+  }`;
 
   return (
     <MomentsProvider>
@@ -237,9 +247,12 @@ const AppLayout: React.FC = () => {
         {/* DESKTOP LEFT HAMBURGER SIDEBAR NAVIGATION (Always fixed full-height on desktop) */}
         <aside
           aria-label="Workspace navigation"
-          className={`hidden md:flex flex-col shrink-0 h-full bg-[#EFEAE0] border-r border-[rgba(61,56,48,0.10)] shadow-[inset_-1px_0_0_rgba(255,255,255,0.45)] transition-[width] duration-[180ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
-            isDesktopSidebarOpen ? 'w-[264px]' : 'w-[60px]'
-          }`}
+          data-sidebar-theme={sidebarTheme}
+          className={`hidden md:flex flex-col shrink-0 h-full border-r transition-[width,background-color] duration-[180ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
+            isDarkSidebar
+              ? 'bg-[#1B1916] text-[#F4EFE6] border-[#2B2722]'
+              : 'bg-[#EFEAE0] text-[#3D3830] border-[rgba(61,56,48,0.10)] shadow-[inset_-1px_0_0_rgba(255,255,255,0.45)]'
+          } ${isDesktopSidebarOpen ? 'w-[264px]' : 'w-[60px]'}`}
         >
           {/* Sidebar Top Row: Brand + Lock Pin + Hamburger Toggle */}
           <div
@@ -247,12 +260,14 @@ const AppLayout: React.FC = () => {
               isDesktopSidebarOpen
                 ? 'items-center justify-between px-3.5 py-3.5'
                 : 'flex-col items-center gap-1.5 px-2 py-2.5'
-            } border-b border-[#3D3830]/10`}
+            } border-b ${isDarkSidebar ? 'border-[#2B2722]' : 'border-[#3D3830]/10'}`}
           >
             {isDesktopSidebarOpen && (
               <Link
                 to="/app/home"
-                className="font-cc-display text-xl font-bold tracking-[-0.02em] text-[#3D3830] truncate"
+                className={`font-cc-display text-xl font-bold tracking-[-0.02em] truncate ${
+                  isDarkSidebar ? 'text-[#F4EFE6]' : 'text-[#3D3830]'
+                }`}
               >
                 Cosmic Council
               </Link>
@@ -264,14 +279,18 @@ const AppLayout: React.FC = () => {
               } shrink-0`}
             >
               {isFullBleedWorkspace && (
-                <NotificationBell placement="sidebar" />
+                <NotificationBell placement="sidebar" isDarkSidebar={isDarkSidebar} />
               )}
 
               <button
                 type="button"
                 onClick={handleToggleDesktopSidebar}
                 aria-label={isDesktopSidebarOpen ? 'Collapse navigation menu' : 'Expand navigation menu'}
-                className="p-2 rounded-[10px] border border-[rgba(61,56,48,0.12)] bg-[#FFFFFF] text-[#3D3830] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(61,56,48,0.05)] hover:border-[rgba(61,56,48,0.22)] hover:bg-[#FDFBF7] active:translate-y-[0.5px] cc-control-transition cc-focus-ring motion-reduce:transition-none cursor-pointer shrink-0"
+                className={`p-2 rounded-[10px] border active:translate-y-[0.5px] cc-control-transition cc-focus-ring motion-reduce:transition-none cursor-pointer shrink-0 ${
+                  isDarkSidebar
+                    ? 'border-transparent bg-[#26231F] text-[#F4EFE6] hover:bg-[#2F2B24]'
+                    : 'border-[rgba(61,56,48,0.12)] bg-[#FFFFFF] text-[#3D3830] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(61,56,48,0.05)] hover:border-[rgba(61,56,48,0.22)] hover:bg-[#FDFBF7]'
+                }`}
               >
                 {isDesktopSidebarOpen ? (
                   <PanelLeftClose className="h-4 w-4" />
@@ -287,7 +306,11 @@ const AppLayout: React.FC = () => {
                 aria-label={isSidebarLocked ? 'Unlock sidebar state' : 'Lock sidebar state across pages'}
                 className={`p-2 rounded-[10px] border cc-control-transition cc-focus-ring motion-reduce:transition-none cursor-pointer shrink-0 ${
                   isSidebarLocked
-                    ? 'border-[#8B7355]/45 bg-[#F7F1E5] text-[#3D3830] shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_1px_2px_rgba(61,56,48,0.06)] hover:bg-[#EFE4CF]'
+                    ? isDarkSidebar
+                      ? 'border-transparent bg-[#332D24] text-[#DFC592] hover:bg-[#3E362B]'
+                      : 'border-[#8B7355]/45 bg-[#F7F1E5] text-[#3D3830] shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_1px_2px_rgba(61,56,48,0.06)] hover:bg-[#EFE4CF]'
+                    : isDarkSidebar
+                    ? 'border-transparent bg-[#26231F]/80 text-[#B0A799] hover:text-[#F4EFE6] hover:bg-[#2F2B24]'
                     : 'border-[rgba(61,56,48,0.12)] bg-[#FFFFFF]/80 text-[#6E665B] hover:text-[#3D3830] hover:bg-[#FFFFFF] hover:border-[rgba(61,56,48,0.20)]'
                 }`}
               >
@@ -301,11 +324,12 @@ const AppLayout: React.FC = () => {
           </div>
 
           {/* Active Profile Switcher */}
-          <SidebarProfileSwitcher collapsed={!isDesktopSidebarOpen} />
+          <SidebarProfileSwitcher collapsed={!isDesktopSidebarOpen} isDark={isDarkSidebar} />
 
           {/* Multi-Level Expandable Workspace Navigation */}
           <SidebarNavTree
             collapsed={!isDesktopSidebarOpen}
+            isDark={isDarkSidebar}
             showAdminLink={Boolean(appUser?.is_admin && !isPreviewMode)}
             onRequestExpandSidebar={() => {
               setIsDesktopSidebarOpen(true);
@@ -314,24 +338,33 @@ const AppLayout: React.FC = () => {
           />
 
           {/* Bottom Anchored Utility Controls: Profile ID, Collapsible Settings (Credits, App settings, Data, Support), Sign Out */}
-          <div className="mt-auto border-t border-[#3D3830]/10 px-2.5 py-3 space-y-1.5">
+          <div
+            className={`mt-auto border-t px-2.5 py-3 space-y-1.5 ${
+              isDarkSidebar ? 'border-[#2B2722]' : 'border-[#3D3830]/10'
+            }`}
+          >
             {isPreviewMode ? (
               isDesktopSidebarOpen && (
-                <SurfaceCard
-                  level="feature"
-                  radius="md"
-                  padding="none"
-                  className="mb-1 px-3 py-2 text-[11px] text-[#5C5449]"
+                <div
+                  className={`mb-1 rounded-xl border px-3 py-2 text-[11px] ${
+                    isDarkSidebar
+                      ? 'bg-[#26231F] border-transparent text-[#B0A799]'
+                      : 'bg-[#F7F1E5] border-[#B8965A]/25 text-[#5C5449]'
+                  }`}
                 >
-                  <p className="font-bold text-[#3D3830]">Design Preview Mode</p>
+                  <p className={`font-bold ${isDarkSidebar ? 'text-[#F4EFE6]' : 'text-[#3D3830]'}`}>
+                    Design Preview Mode
+                  </p>
                   <button
                     type="button"
                     onClick={handleSignOut}
-                    className="mt-1 font-semibold text-[#3D3830] underline underline-offset-4 cc-focus-ring rounded cursor-pointer"
+                    className={`mt-1 font-semibold underline underline-offset-4 cc-focus-ring rounded cursor-pointer ${
+                      isDarkSidebar ? 'text-[#DFC592]' : 'text-[#3D3830]'
+                    }`}
                   >
                     Go to Sign In
                   </button>
-                </SurfaceCard>
+                </div>
               )
             ) : (
               <Tooltip
@@ -351,12 +384,18 @@ const AppLayout: React.FC = () => {
                   }
                   className={`w-full flex items-center ${
                     isDesktopSidebarOpen ? 'gap-2.5 px-2.5 py-2' : 'justify-center px-0 py-1.5'
-                  } rounded-xl text-left hover:bg-[#FAF7F2]/65 transition-colors cursor-pointer`}
+                  } rounded-xl text-left transition-colors cursor-pointer ${
+                    isDarkSidebar ? 'hover:bg-[#2A2621]' : 'hover:bg-[#FAF7F2]/65'
+                  }`}
                 >
                   <UserAvatar size="sm" />
                   {isDesktopSidebarOpen && (
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-xs font-semibold text-[#3D3830]">
+                      <p
+                        className={`truncate text-xs font-semibold ${
+                          isDarkSidebar ? 'text-[#F4EFE6]' : 'text-[#3D3830]'
+                        }`}
+                      >
                         {getUserProfileDisplayLabel(appUser, 'Signed In')}
                       </p>
                     </div>
@@ -365,10 +404,17 @@ const AppLayout: React.FC = () => {
               </Tooltip>
             )}
 
-            <SurfaceCard level="elevated" radius="lg" padding="none" className="p-1">
+            <div
+              className={`rounded-2xl border p-1 ${
+                isDarkSidebar
+                  ? 'bg-[#24211D] border-transparent'
+                  : 'bg-[#FFFFFF] border-[rgba(61,56,48,0.10)] shadow-[var(--cc-shadow-xs)]'
+              }`}
+            >
               <SidebarSettingsAccordion
                 id="desktop-sidebar-settings-panel"
                 isOpen={isSettingsMenuOpen}
+                isDark={isDarkSidebar}
               >
                 <NavLink
                   to="/app/billing"
@@ -377,7 +423,11 @@ const AppLayout: React.FC = () => {
                     `group w-full flex items-center ${
                       isDesktopSidebarOpen ? 'gap-3 px-2.5' : 'justify-center px-0'
                     } rounded-[10px] py-2 text-[13px] cc-control-transition cc-focus-ring motion-reduce:transition-none whitespace-nowrap ${
-                      isActive
+                      isDarkSidebar
+                        ? isActive
+                          ? 'bg-[#302B24] text-[#F4EFE6] font-bold'
+                          : 'text-[#F4EFE6] font-semibold hover:bg-[#2E2923]'
+                        : isActive
                         ? 'bg-[#EFEAE0] text-[#3D3830] font-bold'
                         : 'text-[#3D3830] font-semibold hover:bg-[#F5F1E9]'
                     }`
@@ -385,7 +435,13 @@ const AppLayout: React.FC = () => {
                 >
                   <Coins
                     className={`h-4 w-4 shrink-0 ${
-                      isLowCredits ? 'text-[#7A3E36]' : 'text-[#5C5449]'
+                      isLowCredits
+                        ? isDarkSidebar
+                          ? 'text-[#E09589]'
+                          : 'text-[#7A3E36]'
+                        : isDarkSidebar
+                        ? 'text-[#B8965A]'
+                        : 'text-[#5C5449]'
                     }`}
                   />
                   {isDesktopSidebarOpen && (
@@ -394,7 +450,11 @@ const AppLayout: React.FC = () => {
                       <span
                         className={`rounded-full border px-2 py-0.5 text-[11px] font-mono tabular-nums whitespace-nowrap ${
                           isLowCredits
-                            ? 'border-[#7A3E36]/25 bg-[#7A3E36]/10 text-[#7A3E36] font-semibold'
+                            ? isDarkSidebar
+                              ? 'border-[#E09589]/35 bg-[#7A3E36]/30 text-[#F2B8AF] font-semibold'
+                              : 'border-[#7A3E36]/25 bg-[#7A3E36]/10 text-[#7A3E36] font-semibold'
+                            : isDarkSidebar
+                            ? 'border-transparent bg-[#1B1916] text-[#F4EFE6]'
                             : 'border-[#3D3830]/12 bg-[#FAF7F2] text-[#3D3830]'
                         }`}
                       >
@@ -409,9 +469,11 @@ const AppLayout: React.FC = () => {
                   type="button"
                   onClick={() => setShowAccountSettingsModal(true)}
                   aria-label="App settings"
-                  className={`${desktopActionBtnClass} !py-2 !px-2.5 text-[#3D3830] hover:bg-[#F4EFE6]`}
+                  className={`${desktopActionBtnClass} !py-2 !px-2.5 ${
+                    isDarkSidebar ? '!text-[#F4EFE6] hover:!bg-[#2E2923]' : 'text-[#3D3830] hover:bg-[#F4EFE6]'
+                  }`}
                 >
-                  <Settings className="h-4 w-4 shrink-0 text-[#5C5449]" />
+                  <Settings className={`h-4 w-4 shrink-0 ${isDarkSidebar ? 'text-[#B0A799]' : 'text-[#5C5449]'}`} />
                   {isDesktopSidebarOpen && <span>App settings</span>}
                 </button>
 
@@ -419,9 +481,11 @@ const AppLayout: React.FC = () => {
                   type="button"
                   onClick={() => setShowBackupModal(true)}
                   aria-label="Data"
-                  className={`${desktopActionBtnClass} !py-2 !px-2.5 text-[#3D3830] hover:bg-[#F4EFE6]`}
+                  className={`${desktopActionBtnClass} !py-2 !px-2.5 ${
+                    isDarkSidebar ? '!text-[#F4EFE6] hover:!bg-[#2E2923]' : 'text-[#3D3830] hover:bg-[#F4EFE6]'
+                  }`}
                 >
-                  <Database className="h-4 w-4 shrink-0 text-[#5C5449]" />
+                  <Database className={`h-4 w-4 shrink-0 ${isDarkSidebar ? 'text-[#B0A799]' : 'text-[#5C5449]'}`} />
                   {isDesktopSidebarOpen && <span>Data</span>}
                 </button>
 
@@ -429,9 +493,11 @@ const AppLayout: React.FC = () => {
                   type="button"
                   onClick={() => setShowSupportModal(true)}
                   aria-label="Support"
-                  className={`${desktopActionBtnClass} !py-2 !px-2.5 text-[#3D3830] hover:bg-[#F4EFE6]`}
+                  className={`${desktopActionBtnClass} !py-2 !px-2.5 ${
+                    isDarkSidebar ? '!text-[#F4EFE6] hover:!bg-[#2E2923]' : 'text-[#3D3830] hover:bg-[#F4EFE6]'
+                  }`}
                 >
-                  <LifeBuoy className="h-4 w-4 shrink-0 text-[#5C5449]" />
+                  <LifeBuoy className={`h-4 w-4 shrink-0 ${isDarkSidebar ? 'text-[#B0A799]' : 'text-[#5C5449]'}`} />
                   {isDesktopSidebarOpen && <span>Support</span>}
                 </button>
               </SidebarSettingsAccordion>
@@ -444,22 +510,26 @@ const AppLayout: React.FC = () => {
                 aria-label="Settings"
                 className={`w-full flex items-center ${
                   isDesktopSidebarOpen ? 'justify-between gap-2.5 px-2.5' : 'justify-center px-0'
-                } rounded-[10px] py-2 text-[13px] font-semibold text-[#3D3830] bg-[#FAF7F2]/85 hover:bg-[#EFEAE0]/70 cc-control-transition cc-focus-ring motion-reduce:transition-none whitespace-nowrap cursor-pointer`}
+                } rounded-[10px] py-2 text-[13px] font-semibold cc-control-transition cc-focus-ring motion-reduce:transition-none whitespace-nowrap cursor-pointer ${
+                  isDarkSidebar
+                    ? 'text-[#F4EFE6] bg-[#2D2923] hover:bg-[#36312A]'
+                    : 'text-[#3D3830] bg-[#FAF7F2]/85 hover:bg-[#EFEAE0]/70'
+                }`}
               >
                 <span className="flex items-center gap-3 min-w-0">
-                  <Settings className="h-4 w-4 shrink-0 text-[#5C5449]" />
+                  <Settings className={`h-4 w-4 shrink-0 ${isDarkSidebar ? 'text-[#B8965A]' : 'text-[#5C5449]'}`} />
                   {isDesktopSidebarOpen && <span>Settings</span>}
                 </span>
                 {isDesktopSidebarOpen && (
                   <ChevronUp
-                    className={`h-3.5 w-3.5 shrink-0 text-[#5C5449] transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
-                      isSettingsMenuOpen ? 'rotate-180' : 'rotate-0'
-                    }`}
+                    className={`h-3.5 w-3.5 shrink-0 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
+                      isDarkSidebar ? 'text-[#B0A799]' : 'text-[#5C5449]'
+                    } ${isSettingsMenuOpen ? 'rotate-180' : 'rotate-0'}`}
                     aria-hidden="true"
                   />
                 )}
               </button>
-            </SurfaceCard>
+            </div>
 
             <button
               type="button"
@@ -467,7 +537,11 @@ const AppLayout: React.FC = () => {
               aria-label={isPreviewMode ? 'Exit Preview' : 'Sign Out'}
               className={`w-full flex items-center ${
                 isDesktopSidebarOpen ? 'gap-3 px-3' : 'justify-center px-0'
-              } rounded-xl py-2 text-[13px] font-semibold text-[#7A3E36] hover:bg-[#FAF7F2]/65 transition-colors whitespace-nowrap cursor-pointer`}
+              } rounded-xl py-2 text-[13px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                isDarkSidebar
+                  ? 'text-[#DF9689] hover:bg-[#7A3E36]/20 hover:text-[#F4C4BC]'
+                  : 'text-[#7A3E36] hover:bg-[#FAF7F2]/65'
+              }`}
             >
               <LogOut className="h-4 w-4 shrink-0" />
               {isDesktopSidebarOpen && (
@@ -568,11 +642,22 @@ const AppLayout: React.FC = () => {
           {showMobileNavDrawer && (
             <div className={`fixed inset-0 z-[60] flex ${isChatRoute ? 'lg:hidden' : 'md:hidden'}`}>
               <div
-                className="fixed inset-0 bg-[#25221E]/45 backdrop-blur-xs"
+                className="fixed inset-0 bg-[#1B1916]/55 backdrop-blur-xs"
                 onClick={() => setShowMobileNavDrawer(false)}
               />
-              <aside className="relative z-10 flex w-[312px] max-w-[88vw] h-full flex-col bg-[#EFEAE0] border-r border-[rgba(61,56,48,0.12)] shadow-[0_18px_42px_-12px_rgba(37,34,30,0.32)]">
-                <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 border-b border-[rgba(61,56,48,0.10)] shrink-0">
+              <aside
+                data-sidebar-theme={sidebarTheme}
+                className={`relative z-10 flex w-[312px] max-w-[88vw] h-full flex-col border-r shadow-[0_18px_42px_-12px_rgba(27,25,22,0.45)] ${
+                  isDarkSidebar
+                    ? 'bg-[#1B1916] text-[#F4EFE6] border-[#2B2722]'
+                    : 'bg-[#EFEAE0] text-[#3D3830] border-[rgba(61,56,48,0.12)]'
+                }`}
+              >
+                <div
+                  className={`flex items-center justify-between gap-2 px-3.5 py-2.5 border-b shrink-0 ${
+                    isDarkSidebar ? 'border-[#2B2722]' : 'border-[rgba(61,56,48,0.10)]'
+                  }`}
+                >
                   {isChatRoute ? (
                     <div
                       role="tablist"
@@ -583,7 +668,11 @@ const AppLayout: React.FC = () => {
                           setMobileDrawerTab((prev) => (prev === 'chats' ? 'app' : 'chats'));
                         }
                       }}
-                      className="flex flex-1 items-center gap-1 rounded-xl bg-[#EAE3D7]/80 p-0.5 border border-[#3D3830]/10"
+                      className={`flex flex-1 items-center gap-1 rounded-xl p-0.5 border ${
+                        isDarkSidebar
+                          ? 'bg-[#26231F] border-transparent'
+                          : 'bg-[#EAE3D7]/80 border-[#3D3830]/10'
+                      }`}
                     >
                       <button
                         type="button"
@@ -592,7 +681,11 @@ const AppLayout: React.FC = () => {
                         onClick={() => setMobileDrawerTab('chats')}
                         className={`flex-1 rounded-lg py-1.5 text-xs font-bold transition-colors cursor-pointer ${
                           mobileDrawerTab === 'chats'
-                            ? 'bg-[#FAF7F2] text-[#3D3830] shadow-xs border border-[#3D3830]/10'
+                            ? isDarkSidebar
+                              ? 'bg-[#363129] text-[#F4EFE6] border border-transparent'
+                              : 'bg-[#FAF7F2] text-[#3D3830] shadow-xs border border-[#3D3830]/10'
+                            : isDarkSidebar
+                            ? 'text-[#B0A799] hover:text-[#F4EFE6]'
                             : 'text-[#5C5449] hover:text-[#3D3830]'
                         }`}
                       >
@@ -605,7 +698,11 @@ const AppLayout: React.FC = () => {
                         onClick={() => setMobileDrawerTab('app')}
                         className={`flex-1 rounded-lg py-1.5 text-xs font-bold transition-colors cursor-pointer ${
                           mobileDrawerTab === 'app'
-                            ? 'bg-[#FAF7F2] text-[#3D3830] shadow-xs border border-[#3D3830]/10'
+                            ? isDarkSidebar
+                              ? 'bg-[#363129] text-[#F4EFE6] border border-transparent'
+                              : 'bg-[#FAF7F2] text-[#3D3830] shadow-xs border border-[#3D3830]/10'
+                            : isDarkSidebar
+                            ? 'text-[#B0A799] hover:text-[#F4EFE6]'
                             : 'text-[#5C5449] hover:text-[#3D3830]'
                         }`}
                       >
@@ -616,7 +713,9 @@ const AppLayout: React.FC = () => {
                     <Link
                       to="/app/home"
                       onClick={() => setShowMobileNavDrawer(false)}
-                      className="font-cc-display text-xl font-bold tracking-[-0.02em] text-[#3D3830] truncate"
+                      className={`font-cc-display text-xl font-bold tracking-[-0.02em] truncate ${
+                        isDarkSidebar ? 'text-[#F4EFE6]' : 'text-[#3D3830]'
+                      }`}
                     >
                       Cosmic Council
                     </Link>
@@ -624,7 +723,8 @@ const AppLayout: React.FC = () => {
                   <div className="flex items-center gap-1 shrink-0">
                     {!isChatRoute && (
                       <NotificationBell
-                        placement="mobile-header"
+                        placement="sidebar"
+                        isDarkSidebar={isDarkSidebar}
                         onAfterNavigate={() => setShowMobileNavDrawer(false)}
                       />
                     )}
@@ -632,7 +732,11 @@ const AppLayout: React.FC = () => {
                       type="button"
                       onClick={() => setShowMobileNavDrawer(false)}
                       aria-label="Close navigation menu"
-                      className="p-1.5 rounded-full text-[#6E665B] hover:text-[#3D3830] hover:bg-[#FFFFFF]/70 cc-control-transition cc-focus-ring motion-reduce:transition-none cursor-pointer"
+                      className={`p-1.5 rounded-full cc-control-transition cc-focus-ring motion-reduce:transition-none cursor-pointer ${
+                        isDarkSidebar
+                          ? 'text-[#B0A799] hover:text-[#F4EFE6] hover:bg-[#F4EFE6]/10'
+                          : 'text-[#6E665B] hover:text-[#3D3830] hover:bg-[#FFFFFF]/70'
+                      }`}
                     >
                       <X className="h-4 w-4" />
                     </button>
@@ -658,30 +762,45 @@ const AppLayout: React.FC = () => {
                   }
                 >
                   {isChatRoute && (
-                    <div className="flex items-center justify-between px-4 py-2.5 border-b border-[rgba(61,56,48,0.08)]">
+                    <div
+                      className={`flex items-center justify-between px-4 py-2.5 border-b ${
+                        isDarkSidebar ? 'border-[#2B2722]' : 'border-[rgba(61,56,48,0.08)]'
+                      }`}
+                    >
                       <Link
                         to="/app/home"
                         onClick={() => setShowMobileNavDrawer(false)}
-                        className="font-cc-display text-lg font-bold tracking-[-0.02em] text-[#3D3830] truncate"
+                        className={`font-cc-display text-lg font-bold tracking-[-0.02em] truncate ${
+                          isDarkSidebar ? 'text-[#F4EFE6]' : 'text-[#3D3830]'
+                        }`}
                       >
                         Cosmic Council
                       </Link>
                       <NotificationBell
-                        placement="mobile-header"
+                        placement="sidebar"
+                        isDarkSidebar={isDarkSidebar}
                         onAfterNavigate={() => setShowMobileNavDrawer(false)}
                       />
                     </div>
                   )}
 
-                  <SidebarProfileSwitcher onNavigate={() => setShowMobileNavDrawer(false)} />
+                  <SidebarProfileSwitcher
+                    isDark={isDarkSidebar}
+                    onNavigate={() => setShowMobileNavDrawer(false)}
+                  />
 
                   <SidebarNavTree
+                    isDark={isDarkSidebar}
                     showAdminLink={Boolean(appUser?.is_admin && !isPreviewMode)}
                     onNavigate={() => setShowMobileNavDrawer(false)}
                     scrollActiveIntoView={showMobileNavDrawer && mobileDrawerTab === 'app'}
                   />
 
-                <div className="mt-auto border-t border-[#3D3830]/10 p-3 space-y-1.5">
+                <div
+                  className={`mt-auto border-t p-3 space-y-1.5 ${
+                    isDarkSidebar ? 'border-[#2B2722]' : 'border-[#3D3830]/10'
+                  }`}
+                >
                   {!isPreviewMode && (
                     <button
                       type="button"
@@ -689,26 +808,43 @@ const AppLayout: React.FC = () => {
                         setShowMobileNavDrawer(false);
                         setShowAccountSettingsModal(true);
                       }}
-                      className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-left hover:bg-[#FAF7F2]/70 transition-colors"
+                      className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-left transition-colors ${
+                        isDarkSidebar ? 'hover:bg-[#2A2621]' : 'hover:bg-[#FAF7F2]/70'
+                      }`}
                     >
                       <UserAvatar size="sm" />
-                      <span className="truncate text-xs font-semibold text-[#3D3830]">
+                      <span
+                        className={`truncate text-xs font-semibold ${
+                          isDarkSidebar ? 'text-[#F4EFE6]' : 'text-[#3D3830]'
+                        }`}
+                      >
                         {getUserProfileDisplayLabel(appUser, 'Signed In')}
                       </span>
                     </button>
                   )}
 
-                  <SurfaceCard level="elevated" radius="lg" padding="none" className="p-1">
+                  <div
+                    className={`rounded-2xl border p-1 ${
+                      isDarkSidebar
+                        ? 'bg-[#24211D] border-transparent'
+                        : 'bg-[#FFFFFF] border-[rgba(61,56,48,0.10)] shadow-[var(--cc-shadow-xs)]'
+                    }`}
+                  >
                     <SidebarSettingsAccordion
                       id="mobile-sidebar-settings-panel"
                       isOpen={isSettingsMenuOpen}
+                      isDark={isDarkSidebar}
                     >
                       <NavLink
                         to="/app/billing"
                         onClick={() => setShowMobileNavDrawer(false)}
                         className={({ isActive }) =>
                           `w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors ${
-                            isActive
+                            isDarkSidebar
+                              ? isActive
+                                ? 'bg-[#302B24] text-[#F4EFE6]'
+                                : 'text-[#F4EFE6] hover:bg-[#2E2923]'
+                              : isActive
                               ? 'bg-[#EAE3D7]/80 text-[#3D3830]'
                               : 'text-[#3D3830] hover:bg-[#F4EFE6]'
                           }`
@@ -716,14 +852,24 @@ const AppLayout: React.FC = () => {
                       >
                         <Coins
                           className={`h-4 w-4 shrink-0 ${
-                            isLowCredits ? 'text-[#7A3E36]' : 'text-[#5C5449]'
+                            isLowCredits
+                              ? isDarkSidebar
+                                ? 'text-[#E09589]'
+                                : 'text-[#7A3E36]'
+                              : isDarkSidebar
+                              ? 'text-[#B8965A]'
+                              : 'text-[#5C5449]'
                           }`}
                         />
                         <span className="flex-1">Balance</span>
                         <span
                           className={`rounded-full border px-2.5 py-0.5 text-[11px] font-mono tabular-nums ${
                             isLowCredits
-                              ? 'border-[#7A3E36]/25 bg-[#7A3E36]/10 text-[#7A3E36] font-semibold'
+                              ? isDarkSidebar
+                                ? 'border-[#E09589]/35 bg-[#7A3E36]/30 text-[#F2B8AF] font-semibold'
+                                : 'border-[#7A3E36]/25 bg-[#7A3E36]/10 text-[#7A3E36] font-semibold'
+                              : isDarkSidebar
+                              ? 'border-transparent bg-[#1B1916] text-[#F4EFE6]'
                               : 'border-[#3D3830]/12 bg-[#FAF7F2] text-[#3D3830]'
                           }`}
                         >
@@ -738,9 +884,13 @@ const AppLayout: React.FC = () => {
                           setShowMobileNavDrawer(false);
                           setShowAccountSettingsModal(true);
                         }}
-                        className="w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-[#3D3830] hover:bg-[#F4EFE6] cursor-pointer"
+                        className={`w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold cursor-pointer ${
+                          isDarkSidebar
+                            ? 'text-[#F4EFE6] hover:bg-[#2E2923]'
+                            : 'text-[#3D3830] hover:bg-[#F4EFE6]'
+                        }`}
                       >
-                        <Settings className="h-4 w-4 shrink-0 text-[#5C5449]" />
+                        <Settings className={`h-4 w-4 shrink-0 ${isDarkSidebar ? 'text-[#B0A799]' : 'text-[#5C5449]'}`} />
                         <span>App settings</span>
                       </button>
 
@@ -750,9 +900,13 @@ const AppLayout: React.FC = () => {
                           setShowMobileNavDrawer(false);
                           setShowBackupModal(true);
                         }}
-                        className="w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-[#3D3830] hover:bg-[#F4EFE6] cursor-pointer"
+                        className={`w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold cursor-pointer ${
+                          isDarkSidebar
+                            ? 'text-[#F4EFE6] hover:bg-[#2E2923]'
+                            : 'text-[#3D3830] hover:bg-[#F4EFE6]'
+                        }`}
                       >
-                        <Database className="h-4 w-4 shrink-0 text-[#5C5449]" />
+                        <Database className={`h-4 w-4 shrink-0 ${isDarkSidebar ? 'text-[#B0A799]' : 'text-[#5C5449]'}`} />
                         <span>Data</span>
                       </button>
 
@@ -762,9 +916,13 @@ const AppLayout: React.FC = () => {
                           setShowMobileNavDrawer(false);
                           setShowSupportModal(true);
                         }}
-                        className="w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-[#3D3830] hover:bg-[#F4EFE6] cursor-pointer"
+                        className={`w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold cursor-pointer ${
+                          isDarkSidebar
+                            ? 'text-[#F4EFE6] hover:bg-[#2E2923]'
+                            : 'text-[#3D3830] hover:bg-[#F4EFE6]'
+                        }`}
                       >
-                        <LifeBuoy className="h-4 w-4 shrink-0 text-[#5C5449]" />
+                        <LifeBuoy className={`h-4 w-4 shrink-0 ${isDarkSidebar ? 'text-[#B0A799]' : 'text-[#5C5449]'}`} />
                         <span>Support</span>
                       </button>
                     </SidebarSettingsAccordion>
@@ -774,20 +932,24 @@ const AppLayout: React.FC = () => {
                       onClick={() => setIsSettingsMenuOpen((prev) => !prev)}
                       aria-expanded={isSettingsMenuOpen}
                       aria-controls="mobile-sidebar-settings-panel"
-                      className="w-full flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-[#3D3830] bg-[#FAF7F2]/75 hover:bg-[#F4EFE6] transition-colors cursor-pointer"
+                      className={`w-full flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors cursor-pointer ${
+                        isDarkSidebar
+                          ? 'text-[#F4EFE6] bg-[#2D2923] hover:bg-[#36312A]'
+                          : 'text-[#3D3830] bg-[#FAF7F2]/75 hover:bg-[#F4EFE6]'
+                      }`}
                     >
                       <span className="flex items-center gap-3 min-w-0">
-                        <Settings className="h-4 w-4 shrink-0 text-[#5C5449]" />
+                        <Settings className={`h-4 w-4 shrink-0 ${isDarkSidebar ? 'text-[#B8965A]' : 'text-[#5C5449]'}`} />
                         <span>Settings</span>
                       </span>
                       <ChevronUp
-                        className={`h-4 w-4 shrink-0 text-[#5C5449] transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
-                          isSettingsMenuOpen ? 'rotate-180' : 'rotate-0'
-                        }`}
+                        className={`h-4 w-4 shrink-0 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
+                          isDarkSidebar ? 'text-[#B0A799]' : 'text-[#5C5449]'
+                        } ${isSettingsMenuOpen ? 'rotate-180' : 'rotate-0'}`}
                         aria-hidden="true"
                       />
                     </button>
-                  </SurfaceCard>
+                  </div>
 
                   <button
                     type="button"
@@ -795,7 +957,11 @@ const AppLayout: React.FC = () => {
                       setShowMobileNavDrawer(false);
                       void handleSignOut();
                     }}
-                    className="w-full flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-[#7A3E36] hover:bg-[#FAF7F2]/70 cursor-pointer"
+                    className={`w-full flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold cursor-pointer ${
+                      isDarkSidebar
+                        ? 'text-[#DF9689] hover:bg-[#7A3E36]/20 hover:text-[#F4C4BC]'
+                        : 'text-[#7A3E36] hover:bg-[#FAF7F2]/70'
+                    }`}
                   >
                     <LogOut className="h-4 w-4" />
                     <span>{isPreviewMode ? 'Exit Preview' : 'Sign Out'}</span>

@@ -173,6 +173,8 @@ const MiniAppRunner: React.FC = () => {
   // Shared run result state
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [insufficientCredits, setInsufficientCredits] = useState(false);
+  const [selectedOutputFormat, setSelectedOutputFormat] = useState<'narrative' | 'structured_dossier'>('narrative');
   const [result, setResult] = useState<MiniAppRunResponse | null>(null);
   const [showInspector, setShowInspector] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -181,6 +183,30 @@ const MiniAppRunner: React.FC = () => {
   const [savingToNotes, setSavingToNotes] = useState(false);
   const [savedToNotes, setSavedToNotes] = useState(false);
   const [saveNoteError, setSaveNoteError] = useState<string | null>(null);
+
+  const appTradition = appDef?.tradition || 'both';
+  const isTraditionLocked =
+    appTradition === 'vedic' || appTradition === 'western' || appTradition === 'universal';
+  const effectiveAstrologyMode: 'vedic' | 'western' =
+    appTradition === 'western'
+      ? 'western'
+      : appTradition === 'vedic'
+      ? 'vedic'
+      : astrologyMode;
+  const appCreditCost =
+    typeof appDef?.creditCost === 'number' && appDef.creditCost > 0 ? appDef.creditCost : 0;
+  const modeDisplayLabel =
+    appTradition === 'universal'
+      ? 'Universal'
+      : effectiveAstrologyMode === 'western'
+      ? 'Western Tropical'
+      : 'Vedic Sidereal';
+  const shortModeLabel = (mode?: string | null) =>
+    appTradition === 'universal'
+      ? 'Universal'
+      : (mode || effectiveAstrologyMode) === 'western'
+      ? 'Western'
+      : 'Vedic';
 
   // Template B: Birth Chart Breakdown state
   const [breakdownDomains] = useState<BreakdownDomain[]>(CLIENT_BREAKDOWN_DOMAINS);
@@ -372,6 +398,7 @@ const MiniAppRunner: React.FC = () => {
   useEffect(() => {
     setResult(null);
     setErrorMsg(null);
+    setInsufficientCredits(false);
     setCopied(false);
     setSavedToNotes(false);
     setSaveNoteError(null);
@@ -383,6 +410,14 @@ const MiniAppRunner: React.FC = () => {
     setPlanetNatalMeta(null);
   }, [appSlug]);
 
+  // Keep selectedOutputFormat synced to app definition default
+  useEffect(() => {
+    if (!appDef) return;
+    setSelectedOutputFormat(
+      appDef.outputFormat === 'structured_dossier' ? 'structured_dossier' : 'narrative'
+    );
+  }, [appDef?.slug, appDef?.outputFormat]);
+
   const executeMiniApp = useCallback(
     async (opts?: {
       forceRefresh?: boolean;
@@ -390,10 +425,19 @@ const MiniAppRunner: React.FC = () => {
       partnerProfileId?: string | null;
       action?: 'run' | 'generate_quiz';
       overrideMode?: 'vedic' | 'western';
+      overrideOutputFormat?: 'narrative' | 'structured_dossier';
     }): Promise<MiniAppRunResponse | null> => {
       if (!appDef) return null;
-      const effectiveMode = opts?.overrideMode || astrologyMode;
+      const effectiveMode =
+        opts?.overrideMode ||
+        (appDef.tradition === 'western'
+          ? 'western'
+          : appDef.tradition === 'vedic'
+          ? 'vedic'
+          : astrologyMode);
+      const effectiveFormat = opts?.overrideOutputFormat || selectedOutputFormat;
       setErrorMsg(null);
+      setInsufficientCredits(false);
       setSaveNoteError(null);
       setIsLoading(true);
 
@@ -409,6 +453,7 @@ const MiniAppRunner: React.FC = () => {
               cacheHit: false,
               cachedAt: new Date().toISOString(),
               astrologyMode: effectiveMode,
+              outputFormat: effectiveFormat,
               questions: CLIENT_PLANET_QUIZ_PREVIEW.Sun,
               planetNatalContext: {
                 planet,
@@ -420,7 +465,10 @@ const MiniAppRunner: React.FC = () => {
             };
             return previewRes;
           }
-          const mock = buildPreviewAppResult(appDef.slug, opts?.inputs, effectiveMode);
+          const mock = {
+            ...buildPreviewAppResult(appDef.slug, opts?.inputs, effectiveMode),
+            outputFormat: effectiveFormat,
+          };
           setResult(mock);
           setSavedToNotes(false);
           return mock;
@@ -443,6 +491,7 @@ const MiniAppRunner: React.FC = () => {
             partnerProfileId: opts?.partnerProfileId || null,
             forceRefresh: Boolean(opts?.forceRefresh),
             astrologyMode: effectiveMode,
+            outputFormat: effectiveFormat,
             action: opts?.action || 'run',
             inputs: opts?.inputs || {},
           }),
@@ -450,7 +499,15 @@ const MiniAppRunner: React.FC = () => {
 
         const data = await res.json();
         if (!res.ok) {
-          setErrorMsg(data.error || 'Could not generate this reading right now.');
+          if (res.status === 402 || data.code === 'INSUFFICIENT_CREDITS') {
+            setInsufficientCredits(true);
+            setErrorMsg(
+              data.error ||
+                `You need ${appCreditCost} credits to generate a fresh reading for this app.`
+            );
+          } else {
+            setErrorMsg(data.error || 'Could not generate this reading right now.');
+          }
           return null;
         }
 
@@ -470,7 +527,16 @@ const MiniAppRunner: React.FC = () => {
         setIsLoading(false);
       }
     },
-    [appDef, astrologyMode, getAccessToken, isPreviewMode, loadPastReadings, selectedProfileId]
+    [
+      appCreditCost,
+      appDef,
+      astrologyMode,
+      getAccessToken,
+      isPreviewMode,
+      loadPastReadings,
+      selectedOutputFormat,
+      selectedProfileId,
+    ]
   );
 
   const handleProfileChange = (nextPid: string) => {
@@ -586,8 +652,17 @@ const MiniAppRunner: React.FC = () => {
 
   const handleOpenPastReading = (reading: MiniAppPastReading) => {
     setErrorMsg(null);
+    setInsufficientCredits(false);
     setSaveNoteError(null);
     setSavedToNotes(false);
+    const savedFormat =
+      (reading.inputs_json as { outputFormat?: string } | null)?.outputFormat ===
+      'structured_dossier'
+        ? 'structured_dossier'
+        : appDef?.outputFormat === 'structured_dossier'
+        ? 'structured_dossier'
+        : 'narrative';
+    setSelectedOutputFormat(savedFormat);
     setResult({
       slug: reading.app_slug,
       markdown: reading.markdown,
@@ -595,6 +670,7 @@ const MiniAppRunner: React.FC = () => {
       cacheHit: true,
       cachedAt: reading.created_at,
       astrologyMode: reading.astrology_mode,
+      outputFormat: savedFormat,
       readingId: reading.id,
       profileUsed: reading.profile_name
         ? { id: reading.profile_id || '', name: reading.profile_name }
@@ -607,8 +683,9 @@ const MiniAppRunner: React.FC = () => {
     if (!appDef) return;
     const params = new URLSearchParams();
     params.set('pillar', 'council');
-    params.set('system', result?.astrologyMode || astrologyMode);
+    params.set('system', result?.astrologyMode || effectiveAstrologyMode);
     if (selectedProfileId) params.set('profileId', selectedProfileId);
+    if (result?.readingId) params.set('appReadingId', result.readingId);
     const seed =
       appDef.slug === 'birth-chart-breakdown' && activeTopicId
         ? `Let’s explore "${activeDomain?.title} — ${activeTopic?.label}" from my Birth Chart Breakdown in deeper technical detail.`
@@ -762,11 +839,17 @@ const MiniAppRunner: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          <AstrologyModeToggle
-            value={astrologyMode}
-            onChange={handleModeSwitch}
-            size="sm"
-          />
+          {isTraditionLocked ? (
+            <span className="inline-flex h-10 items-center rounded-xl border border-[#3D3830]/12 bg-[#F1ECE3]/80 px-3.5 text-xs font-medium text-[#5C5449]">
+              {modeDisplayLabel}
+            </span>
+          ) : (
+            <AstrologyModeToggle
+              value={astrologyMode}
+              onChange={handleModeSwitch}
+              size="sm"
+            />
+          )}
           {profiles.length > 0 && (
             <div className="w-44">
               <CustomSelect
@@ -864,12 +947,20 @@ const MiniAppRunner: React.FC = () => {
                     <span>{appDef.categoryLabel}</span>
                     <span>·</span>
                     <span className="font-medium text-[#3D3830]">
-                      ({astrologyMode === 'western' ? 'Western Tropical' : 'Vedic Sidereal'})
+                      ({modeDisplayLabel})
                     </span>
                     {selectedProfileLabel && (
                       <>
                         <span>·</span>
                         <span>Profile: {selectedProfileLabel}</span>
+                      </>
+                    )}
+                    {appCreditCost > 0 && (
+                      <>
+                        <span>·</span>
+                        <span className="font-mono tabular-nums text-[#5C5449]">
+                          {appCreditCost} credits per fresh reading
+                        </span>
                       </>
                     )}
                   </div>
@@ -889,9 +980,42 @@ const MiniAppRunner: React.FC = () => {
                   className="min-h-[46px] inline-flex items-center gap-2 rounded-full bg-[#4A453D] px-6 py-3 text-sm font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors cursor-pointer"
                 >
                   <Sparkles className="h-4 w-4 text-[#B8965A]" />
-                  <span>Generate Analysis</span>
+                  <span>
+                    Generate Analysis{appCreditCost > 0 ? ` · ${appCreditCost} cr` : ''}
+                  </span>
                   <ArrowRight className="h-4 w-4" />
                 </button>
+
+                {appDef.allowUserFormatToggle && (
+                  <div
+                    role="group"
+                    aria-label="Output format"
+                    className="inline-flex items-center p-1 rounded-full bg-[#F1ECE3] border border-[#3D3830]/10"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setSelectedOutputFormat('narrative')}
+                      className={`px-3.5 py-2 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                        selectedOutputFormat === 'narrative'
+                          ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
+                          : 'text-[#5C5449] hover:text-[#3D3830]'
+                      }`}
+                    >
+                      Narrative
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedOutputFormat('structured_dossier')}
+                      className={`px-3.5 py-2 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                        selectedOutputFormat === 'structured_dossier'
+                          ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
+                          : 'text-[#5C5449] hover:text-[#3D3830]'
+                      }`}
+                    >
+                      Structured Dossier
+                    </button>
+                  </div>
+                )}
               </div>
             </section>
           )}
@@ -1247,7 +1371,7 @@ const MiniAppRunner: React.FC = () => {
                       Compare two birth charts
                     </h2>
                     <p className="text-xs text-[#5C5449] mt-0.5">
-                      {astrologyMode === 'western'
+                      {effectiveAstrologyMode === 'western'
                         ? 'Pick a saved partner profile for full Sun, Moon, Rising & Placidus synastry, or enter partner birth details below.'
                         : 'Pick a saved partner profile for full Moon, Nakshatra & Navamsa matching, or enter partner birth details below.'}
                     </p>
@@ -1732,8 +1856,17 @@ const MiniAppRunner: React.FC = () => {
 
           {/* Error Banner */}
           {errorMsg && (
-            <div className="rounded-2xl bg-[#7A3E36]/8 border border-[#7A3E36]/20 px-5 py-4 text-sm text-[#7A3E36]">
-              {errorMsg}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#7A3E36]/8 border border-[#7A3E36]/20 px-5 py-4 text-sm text-[#7A3E36]">
+              <span>{errorMsg}</span>
+              {insufficientCredits && (
+                <Link
+                  to="/app/billing"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#4A453D] px-4 py-1.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors shrink-0"
+                >
+                  <span>Top up credits</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              )}
             </div>
           )}
 
@@ -1743,8 +1876,8 @@ const MiniAppRunner: React.FC = () => {
               <Loader2 className="h-6 w-6 text-[#B8965A] animate-spin" />
               <p className="font-cc-display text-xl text-[#3D3830]">
                 {appDef.slug === 'current-transits'
-                  ? `Mapping current ${astrologyMode === 'western' ? 'Tropical' : 'Sidereal'} sky positions...`
-                  : appDef.slug === 'numerology'
+                  ? `Mapping current ${effectiveAstrologyMode === 'western' ? 'Tropical' : 'Sidereal'} sky positions...`
+                  : appDef.slug === 'numerology' || appTradition === 'universal'
                   ? 'Calculating verified Pythagorean matrix...'
                   : 'Preparing your reading...'}
               </p>
@@ -1828,8 +1961,17 @@ const MiniAppRunner: React.FC = () => {
           )}
 
           {/* EDITORIAL MARKDOWN OUTPUT CARD */}
-          {!isLoading && result?.markdown && (
-            <article className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-6 md:p-9 space-y-6">
+          {!isLoading && result?.markdown && (() => {
+            const activeFormat = result.outputFormat || selectedOutputFormat;
+            const isDossierView = activeFormat === 'structured_dossier';
+            return (
+            <article
+              className={`rounded-3xl border p-6 md:p-9 space-y-6 ${
+                isDossierView
+                  ? 'bg-[#FFFFFF] border-[#B8965A]/30 border-t-2 border-t-[#B8965A] shadow-[var(--cc-shadow-sm)]'
+                  : 'bg-[#FDFBF7] border-[#3D3830]/10'
+              }`}
+            >
               <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#3D3830]/8 text-xs text-[#8B8275]">
                 <div className="flex flex-wrap items-center gap-2">
                   <span>
@@ -1838,11 +1980,70 @@ const MiniAppRunner: React.FC = () => {
                     {result.cachedAt ? ` · ${new Date(result.cachedAt).toLocaleDateString()}` : ''}
                   </span>
                   <span className="font-medium text-[#3D3830]">
-                    ({(result.astrologyMode || astrologyMode) === 'western' ? 'Western' : 'Vedic'})
+                    ({shortModeLabel(result.astrologyMode)})
                   </span>
+                  {isDossierView && (
+                    <span className="text-[11px] font-medium tracking-wide uppercase text-[#8B7355]">
+                      · Structured Dossier
+                    </span>
+                  )}
+                  {typeof result.creditsCharged === 'number' && result.creditsCharged > 0 && (
+                    <span className="font-mono tabular-nums text-[#5C5449]">
+                      · {result.creditsCharged} cr used
+                    </span>
+                  )}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
+                  {appDef.allowUserFormatToggle && (
+                    <div
+                      role="group"
+                      aria-label="Switch reading format"
+                      className="inline-flex items-center p-0.5 rounded-full bg-[#F1ECE3] border border-[#3D3830]/10"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedOutputFormat('narrative');
+                          if (activeFormat !== 'narrative' && appDef.template === 'auto_brief') {
+                            void executeMiniApp({
+                              forceRefresh: false,
+                              overrideOutputFormat: 'narrative',
+                            });
+                          }
+                        }}
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors cursor-pointer ${
+                          activeFormat === 'narrative'
+                            ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
+                            : 'text-[#5C5449] hover:text-[#3D3830]'
+                        }`}
+                      >
+                        Narrative
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedOutputFormat('structured_dossier');
+                          if (
+                            activeFormat !== 'structured_dossier' &&
+                            appDef.template === 'auto_brief'
+                          ) {
+                            void executeMiniApp({
+                              forceRefresh: false,
+                              overrideOutputFormat: 'structured_dossier',
+                            });
+                          }
+                        }}
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors cursor-pointer ${
+                          activeFormat === 'structured_dossier'
+                            ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
+                            : 'text-[#5C5449] hover:text-[#3D3830]'
+                        }`}
+                      >
+                        Dossier
+                      </button>
+                    </div>
+                  )}
                   {appDef.template === 'auto_brief' && (
                     <button
                       type="button"
@@ -1850,7 +2051,9 @@ const MiniAppRunner: React.FC = () => {
                       className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/12 bg-[#FAF7F2] px-3 py-1.5 text-xs font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
                     >
                       <RefreshCw className="h-3.5 w-3.5" />
-                      <span>Analyse again</span>
+                      <span>
+                        Analyse again{appCreditCost > 0 ? ` · ${appCreditCost} cr` : ''}
+                      </span>
                     </button>
                   )}
                   {appDef.template === 'domain_explorer' && activeTopic && (
@@ -1867,7 +2070,9 @@ const MiniAppRunner: React.FC = () => {
                       className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/12 bg-[#FAF7F2] px-3 py-1.5 text-xs font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
                     >
                       <RefreshCw className="h-3.5 w-3.5" />
-                      <span>Analyse again</span>
+                      <span>
+                        Analyse again{appCreditCost > 0 ? ` · ${appCreditCost} cr` : ''}
+                      </span>
                     </button>
                   )}
                   <button
@@ -1960,7 +2165,7 @@ const MiniAppRunner: React.FC = () => {
                 </div>
               )}
 
-              <div className="space-y-4">
+              <div className={isDossierView ? 'space-y-4 rounded-2xl bg-[#FAF7F2]/65 p-4 md:p-6 border border-[#3D3830]/8' : 'space-y-4'}>
                 <ReactMarkdown
                   remarkPlugins={[remarkGfm]}
                   components={{
@@ -1970,12 +2175,24 @@ const MiniAppRunner: React.FC = () => {
                       </h2>
                     ),
                     h2: ({ children }) => (
-                      <h2 className="font-cc-display text-2xl md:text-3xl font-medium text-[#3D3830] pt-3">
+                      <h2
+                        className={
+                          isDossierView
+                            ? 'font-cc-display text-xl md:text-2xl font-semibold text-[#3D3830] pt-5 pb-2 border-b border-[#B8965A]/30 first:pt-1'
+                            : 'font-cc-display text-2xl md:text-3xl font-medium text-[#3D3830] pt-3'
+                        }
+                      >
                         {children}
                       </h2>
                     ),
                     h3: ({ children }) => (
-                      <h3 className="font-cc-display text-2xl font-medium text-[#3D3830] pt-4">
+                      <h3
+                        className={
+                          isDossierView
+                            ? 'font-cc-display text-lg md:text-xl font-semibold text-[#3D3830] mt-5 mb-1.5 pl-3 border-l-2 border-[#B8965A] py-0.5'
+                            : 'font-cc-display text-2xl font-medium text-[#3D3830] pt-4'
+                        }
+                      >
                         {children}
                       </h3>
                     ),
@@ -2081,7 +2298,8 @@ const MiniAppRunner: React.FC = () => {
                 </Link>
               </div>
             </article>
-          )}
+            );
+          })()}
 
           {/* PAST READINGS HISTORY */}
           {!isLoading && (isLoadingReadings || pastReadings.length > 0) && (
