@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowUpRight,
   BookOpen,
@@ -8,24 +8,29 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
+  Coins,
   Compass,
   Heart,
   Home,
   Hourglass,
+  Layers,
   LayoutGrid,
   Loader2,
   Lock,
   Menu,
   MessageSquare,
   MessageSquarePlus,
+  MessagesSquare,
   Orbit,
   PanelLeftClose,
   PlaySquare,
   ScrollText,
   Search,
   Settings,
+  ShieldCheck,
   Sparkles,
   Unlock,
+  Users,
   X,
 } from 'lucide-react';
 import { useSidebarTheme } from '../../lib/sidebarTheme';
@@ -43,6 +48,7 @@ import {
 import { useWorkspaceDirectory } from './WorkspaceDirectoryContext';
 import { useWorkspaceActivity } from './WorkspaceActivityContext';
 import { useOptionalActiveProfile } from './ActiveProfileContext';
+import { useAuth } from './AuthContext';
 import CompanionAvatar from './CompanionAvatar';
 import AstrologerAvatar, { resolveCouncilExpertAvatarUrl } from './AstrologerAvatar';
 import ChatSidebar from './ChatSidebar';
@@ -51,6 +57,9 @@ import SidebarNavTree from './navigation/SidebarNavTree';
 import { HOME_WORKSPACE_NAV_SCHEMA } from './navigation/sidebarNavSchema';
 import NotificationBell from './NotificationBell';
 import Tooltip from './Tooltip';
+import UserAvatar from './UserAvatar';
+import { AnimatedBalanceText } from './ui/primitives';
+import { getUserProfileDisplayLabel } from './chatUtilities';
 
 function renderAppGlyph(iconKey: string | undefined, className = 'h-4 w-4') {
   switch (iconKey) {
@@ -90,7 +99,9 @@ interface WorkspaceSidebarProps {
   onCloseMobileDrawer?: () => void;
   /** Injected Account & Settings panel rendered under the 4th (Settings) icon tab */
   settingsPanel?: React.ReactNode;
+  displayBalanceLabel?: string;
   isLowCredits?: boolean;
+  showAdminLink?: boolean;
   onNavigate?: () => void;
   /** Keeps the mobile drawer open across top-level room switches (Home / Chat / Apps / Settings) */
   onPreserveMobileDrawerOnNavigate?: () => void;
@@ -106,7 +117,9 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
   showNotificationBell = false,
   onCloseMobileDrawer,
   settingsPanel,
+  displayBalanceLabel = '—',
   isLowCredits = false,
+  showAdminLink = false,
   onNavigate,
   onPreserveMobileDrawerOnNavigate,
 }) => {
@@ -114,6 +127,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
   const isDark = sidebarTheme === 'dark_obsidian';
   const navigate = useNavigate();
   const location = useLocation();
+  const { appUser, isPreviewMode } = useAuth();
   const activeProfileCtx = useOptionalActiveProfile();
   const { chatActivity, appRuns, activeExperienceNav } = useWorkspaceActivity();
 
@@ -200,15 +214,9 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
 
   const chatGroups = useMemo(() => groupChatExperiences(chatEntries), [chatEntries]);
 
-  const filteredAppEntries = useMemo(() => {
-    const cat = sidebarState.appsCategoryFilter;
-    if (!cat || cat === 'all') return appEntries;
-    return appEntries.filter((e) => e.category === cat);
-  }, [appEntries, sidebarState.appsCategoryFilter]);
-
   const appGroups = useMemo(
-    () => groupAppExperiences(filteredAppEntries),
-    [filteredAppEntries]
+    () => groupAppExperiences(appEntries),
+    [appEntries]
   );
 
   const appCategoryPills = useMemo(() => {
@@ -460,6 +468,29 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
   const pillIdle = isDark
     ? 'text-[#9AA2AC] hover:text-[#ECE7DE]'
     : 'text-[#5C5449] hover:text-[#3D3830]';
+  const searchInputClass = `w-full h-10 rounded-xl pl-9 pr-8 text-[13px] transition-colors motion-reduce:transition-none focus:outline-none ${
+    isDark
+      ? 'bg-[#1B2129] border border-[rgba(236,231,222,0.12)] text-[#ECE7DE] placeholder:text-[#9AA2AC]/75 focus:border-[#CBB894]/50 focus:ring-1 focus:ring-[#CBB894]/35'
+      : 'bg-[#FFFFFF] border border-[rgba(61,56,48,0.18)] text-[#3D3830] placeholder:text-[#8B8275] shadow-[0_1px_2px_rgba(61,56,48,0.04)] focus:border-[#8B7355] focus:ring-1 focus:ring-[#8B7355]/25'
+  }`;
+  const footerAccountLabel = isPreviewMode
+    ? 'Preview'
+    : getUserProfileDisplayLabel(appUser, 'Account');
+
+  const newChatButton = (
+    <button
+      type="button"
+      onClick={handleNewChat}
+      className={`w-full h-10 inline-flex items-center justify-center gap-2 rounded-xl px-3.5 text-[13px] font-bold transition-colors motion-reduce:transition-none cursor-pointer ${
+        isDark
+          ? 'bg-[#2F3742] border border-[rgba(236,231,222,0.12)] text-[#ECE7DE] hover:bg-[#3A4350]'
+          : 'bg-[#4A453D] text-[#FAF7F2] hover:bg-[#38342E]'
+      }`}
+    >
+      <MessageSquarePlus className={`h-4 w-4 shrink-0 ${isDark ? 'text-[#CBB894]' : ''}`} />
+      <span>New Chat</span>
+    </button>
+  );
 
   const handleOpenConversation = (conversationId: string) => {
     onNavigate?.();
@@ -679,8 +710,12 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
   };
 
   const iconTabBtnClass = (active: boolean) =>
-    `relative flex-1 inline-flex items-center justify-center rounded-lg h-8 transition-colors motion-reduce:transition-none cursor-pointer ${
-      active ? primaryPillSelected : pillIdle
+    `relative flex flex-col items-center justify-center gap-1 rounded-xl h-[54px] px-1 transition-colors motion-reduce:transition-none cursor-pointer ${
+      active
+        ? primaryPillSelected
+        : isDark
+        ? 'bg-[#181D23] border border-[rgba(236,231,222,0.07)] text-[#9AA2AC] hover:bg-[#1E242D] hover:text-[#ECE7DE]'
+        : 'bg-[#FAF7F2] border border-[rgba(61,56,48,0.12)] text-[#5C5449] hover:bg-[#FFFFFF] hover:text-[#3D3830]'
     }`;
 
   if (isRailCollapsed) {
@@ -803,6 +838,48 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
             </Tooltip>
           )}
         </div>
+
+        <div className={`flex w-full flex-col items-center gap-1.5 px-2 py-2.5 border-t ${divider}`}>
+          {showAdminLink && (
+            <Tooltip content="Admin" placement="right">
+              <NavLink
+                to="/app/admin"
+                onClick={onNavigate}
+                aria-label="Admin"
+                className={({ isActive }) =>
+                  `relative flex h-9 w-9 items-center justify-center rounded-[10px] transition-colors motion-reduce:transition-none cursor-pointer ${
+                    isActive ? primaryPillSelected : pillIdle
+                  }`
+                }
+              >
+                <ShieldCheck className={`h-4 w-4 shrink-0 ${isDark ? 'text-[#CBB894]' : 'text-[#8B7355]'}`} />
+              </NavLink>
+            </Tooltip>
+          )}
+          {hasSettingsTab && (
+            <Tooltip
+              content={`${footerAccountLabel} · ${displayBalanceLabel}`}
+              placement="right"
+            >
+              <button
+                type="button"
+                onClick={handleSelectSettingsTab}
+                aria-label="Open account & settings"
+                className="relative flex h-9 w-9 items-center justify-center rounded-full transition-opacity hover:opacity-90 cursor-pointer"
+              >
+                <UserAvatar size="sm" />
+                {isLowCredits && (
+                  <span
+                    aria-hidden="true"
+                    className={`absolute top-0 right-0 h-2.5 w-2.5 rounded-full ${
+                      isDark ? 'bg-[#E09589] ring-2 ring-[#13171B]' : 'bg-[#7A3E36] ring-2 ring-[#F3EFE7]'
+                    }`}
+                  />
+                )}
+              </button>
+            </Tooltip>
+          )}
+        </div>
       </aside>
     );
   }
@@ -826,7 +903,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
     >
       {/* Preserved Cosmic Council Header: Wordmark + Bell + Collapse/Expand + Lock (or Close on mobile) */}
       {showBrandHeader && (
-        <div className={`flex items-center justify-between gap-2 px-3.5 py-3 border-b shrink-0 ${divider}`}>
+        <div className="flex items-center justify-between gap-2 px-3.5 pt-2.5 pb-1 shrink-0">
           <Link
             to="/app/home"
             onClick={() => {
@@ -901,14 +978,14 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
       )}
 
       {/* Prominent Active Birth Profile (no overflow-hidden so dropdown renders freely) */}
-      <div className={`px-3 pt-2.5 pb-2 space-y-2 border-b ${divider}`}>
-        <div className="-mx-2.5 -mt-1">
+      <div className={`px-3 pt-0 pb-2 space-y-2 border-b ${divider}`}>
+        <div className="-mx-2.5 -mt-1.5">
           <SidebarProfileSwitcher isDark={isDark} onNavigate={onNavigate} />
         </div>
 
-        {/* Symmetrical Icon-Only Destination Tabs: Home | Chat | Apps | Settings */}
+        {/* Rounded-Square Destination Tabs with Labels: Home | Chat | Apps | Settings */}
         <div
-          className={`flex items-center gap-1 rounded-xl p-1 ${trackBg}`}
+          className={`grid gap-1.5 ${hasSettingsTab ? 'grid-cols-4' : 'grid-cols-3'}`}
           role="tablist"
           aria-label="Workspace destination"
         >
@@ -917,33 +994,39 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
             role="tab"
             aria-selected={isHomeActive}
             aria-label="Home"
-            title="Home"
             onClick={handleSelectHomeTab}
             className={iconTabBtnClass(isHomeActive)}
           >
-            <Home className="h-4 w-4" />
+            <Home className="h-[17px] w-[17px] shrink-0" strokeWidth={isHomeActive ? 2.1 : 1.75} />
+            <span className="text-[10.5px] font-semibold leading-none tracking-[0.01em]">
+              Home
+            </span>
           </button>
           <button
             type="button"
             role="tab"
             aria-selected={isChatTabActive}
             aria-label="Chat"
-            title="Chat"
             onClick={handleSelectChatTab}
             className={iconTabBtnClass(isChatTabActive)}
           >
-            <MessageSquare className="h-4 w-4" />
+            <MessageSquare className="h-[17px] w-[17px] shrink-0" strokeWidth={isChatTabActive ? 2.1 : 1.75} />
+            <span className="text-[10.5px] font-semibold leading-none tracking-[0.01em]">
+              Chat
+            </span>
           </button>
           <button
             type="button"
             role="tab"
             aria-selected={isAppsTabActive}
             aria-label="Apps"
-            title="Apps"
             onClick={handleSelectAppsTab}
             className={iconTabBtnClass(isAppsTabActive)}
           >
-            <LayoutGrid className="h-4 w-4" />
+            <LayoutGrid className="h-[17px] w-[17px] shrink-0" strokeWidth={isAppsTabActive ? 2.1 : 1.75} />
+            <span className="text-[10.5px] font-semibold leading-none tracking-[0.01em]">
+              Apps
+            </span>
           </button>
           {hasSettingsTab && (
             <button
@@ -951,16 +1034,18 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
               role="tab"
               aria-selected={isSettingsTabOpen}
               aria-label={isLowCredits ? 'Settings (Low balance)' : 'Settings'}
-              title={isLowCredits ? 'Settings (Low balance)' : 'Settings'}
               onClick={handleSelectSettingsTab}
               className={iconTabBtnClass(isSettingsTabOpen)}
             >
-              <Settings className="h-4 w-4" />
+              <Settings className="h-[17px] w-[17px] shrink-0" strokeWidth={isSettingsTabOpen ? 2.1 : 1.75} />
+              <span className="text-[10.5px] font-semibold leading-none tracking-[0.01em]">
+                Settings
+              </span>
               {isLowCredits && (
                 <span
                   aria-hidden="true"
                   className={`absolute top-1.5 right-1.5 h-2 w-2 rounded-full ${
-                    isDark ? 'bg-[#E09589] ring-2 ring-[#0B0E11]' : 'bg-[#7A3E36] ring-2 ring-[#EAE3D7]'
+                    isDark ? 'bg-[#E09589] ring-2 ring-[#181D23]' : 'bg-[#7A3E36] ring-2 ring-[#FAF7F2]'
                   }`}
                 />
               )}
@@ -968,27 +1053,60 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
           )}
         </div>
 
-        {/* Direct New Chat action on Home and Chat only */}
-        {!isSettingsTabOpen && (isHomeActive || sidebarState.mode === 'chat') && (
-          <button
-            type="button"
-            onClick={handleNewChat}
-            className={`w-full inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition-colors motion-reduce:transition-none cursor-pointer ${
-              isDark
-                ? 'cc-new-chat-glass'
-                : 'bg-[#4A453D] text-[#FAF7F2] hover:bg-[#38342E]'
-            }`}
+        {/* Direct New Chat action on Home (Chat renders it below the Search field) */}
+        {!isSettingsTabOpen && isHomeActive && newChatButton}
+
+        {/* Mode-specific icon-only view tabs (always visible in both Chat and Apps so search never jumps) */}
+        {!isSettingsTabOpen && !isHomeActive && (
+          <div
+            className={`flex items-center gap-1 rounded-xl p-1 ${trackBg}`}
+            role="tablist"
+            aria-label={sidebarState.mode === 'chat' ? 'Chat directory view' : 'Apps directory view'}
           >
-            <MessageSquarePlus className={`h-3.5 w-3.5 shrink-0 ${isDark ? 'text-[#CBB894]' : ''}`} />
-            <span>New Chat</span>
-          </button>
+            {(sidebarState.mode === 'chat'
+              ? ([
+                  { id: 'recent', label: 'Conversations', Icon: MessagesSquare },
+                  { id: 'favourites', label: 'Favourites', Icon: Heart },
+                  { id: 'all', label: 'Guides', Icon: Users },
+                ] as const)
+              : ([
+                  { id: 'recent', label: 'Recent', Icon: Clock },
+                  { id: 'favourites', label: 'Favourites', Icon: Heart },
+                  { id: 'all', label: 'All', Icon: Layers },
+                ] as const)
+            ).map(({ id, label, Icon }) => {
+              const isSelected = activeView === id;
+              return (
+                <Tooltip key={id} content={label} placement="bottom" className="flex-1">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={isSelected}
+                    aria-label={label}
+                    onClick={() => setView(id)}
+                    className={`w-full inline-flex items-center justify-center rounded-lg h-9 transition-colors motion-reduce:transition-none cursor-pointer ${
+                      isSelected ? secondaryPillSelected : pillIdle
+                    }`}
+                  >
+                    <Icon
+                      className="h-[17px] w-[17px] shrink-0"
+                      strokeWidth={isSelected ? 2.1 : 1.75}
+                    />
+                  </button>
+                </Tooltip>
+              );
+            })}
+          </div>
         )}
 
-        {/* Dual-level alias-aware search (Apps mode only — Chat uses separate searches inside Conversations and Guides) */}
+        {/* Direct New Chat action on Chat Favourites tab (no search field on that tab) */}
+        {!isSettingsTabOpen && !isHomeActive && sidebarState.mode === 'chat' && activeView === 'favourites' && newChatButton}
+
+        {/* Dual-level alias-aware search (Apps mode — placed below the segmented tab group to match Chat) */}
         {!isSettingsTabOpen && !isHomeActive && sidebarState.mode === 'apps' && (
           <div className="space-y-1.5">
             <div className="relative">
-              <Search className={`pointer-events-none h-3.5 w-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 ${mutedText}`} />
+              <Search className={`pointer-events-none h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 ${mutedText}`} />
               <input
                 type="text"
                 value={activeQuery}
@@ -997,26 +1115,18 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
                   window.setTimeout(() => setIsSearchFocused(false), 160);
                 }}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={
-                  sidebarState.mode === 'chat'
-                    ? 'Search experts, topics…'
-                    : 'Search apps, money, love…'
-                }
+                placeholder="Search apps, money, love…"
                 aria-label="Search workspace directory"
-                className={`w-full rounded-xl pl-8 pr-7 py-1.5 text-xs focus:outline-none ${
-                  isDark
-                    ? 'bg-[#0B0E11] text-[#ECE7DE] placeholder:text-[#9AA2AC]/70 focus:ring-1 focus:ring-[#CBB894]/40'
-                    : 'border border-[rgba(61,56,48,0.12)] bg-[#FFFFFF] text-[#3D3830] placeholder:text-[#8B8275] focus:border-[#8B7355]'
-                }`}
+                className={searchInputClass}
               />
               {activeQuery && (
                 <button
                   type="button"
                   aria-label="Clear search"
                   onClick={() => setSearchQuery('')}
-                  className={`absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 cursor-pointer ${mutedText}`}
+                  className={`absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 cursor-pointer ${mutedText}`}
                 >
-                  <X className="h-3 w-3" />
+                  <X className="h-3.5 w-3.5" />
                 </button>
               )}
             </div>
@@ -1038,35 +1148,6 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
                 </button>
               </div>
             )}
-          </div>
-        )}
-
-        {/* Mode-specific view tabs */}
-        {!isSettingsTabOpen && !isHomeActive && (sidebarState.mode === 'chat' || !activeQuery.trim()) && (
-          <div className={`flex items-center gap-1 rounded-xl p-0.5 ${trackBg}`}>
-            {(sidebarState.mode === 'chat'
-              ? ([
-                  { id: 'recent', label: 'Conversations' },
-                  { id: 'favourites', label: 'Favourites' },
-                  { id: 'all', label: 'Guides' },
-                ] as const)
-              : ([
-                  { id: 'recent', label: 'Recent' },
-                  { id: 'favourites', label: 'Favourites' },
-                  { id: 'all', label: 'All' },
-                ] as const)
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setView(tab.id)}
-                className={`flex-1 rounded-lg py-1 text-[11px] font-bold transition-colors motion-reduce:transition-none cursor-pointer ${
-                  activeView === tab.id ? secondaryPillSelected : pillIdle
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
           </div>
         )}
       </div>
@@ -1190,30 +1271,28 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
             /* CONVERSATIONS — CHAT MODE: Dedicated search + RECENT (with DPs & ... menu) + flat Chart Folders (no "Charts" wrapper header) */
             <div className="space-y-2.5">
               <div className="relative">
-                <Search className={`pointer-events-none h-3.5 w-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 ${mutedText}`} />
+                <Search className={`pointer-events-none h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 ${mutedText}`} />
                 <input
                   type="text"
                   value={conversationQuery}
                   onChange={(e) => setConversationQuery(e.target.value)}
                   placeholder="Search conversations…"
                   aria-label="Search conversations"
-                  className={`w-full rounded-xl pl-8 pr-7 py-1.5 text-xs focus:outline-none ${
-                    isDark
-                      ? 'bg-[#0B0E11] text-[#ECE7DE] placeholder:text-[#9AA2AC]/70 focus:ring-1 focus:ring-[#CBB894]/40'
-                      : 'border border-[rgba(61,56,48,0.12)] bg-[#FFFFFF] text-[#3D3830] placeholder:text-[#8B8275] focus:border-[#8B7355]'
-                  }`}
+                  className={searchInputClass}
                 />
                 {conversationQuery && (
                   <button
                     type="button"
                     aria-label="Clear conversations search"
                     onClick={() => setConversationQuery('')}
-                    className={`absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 cursor-pointer ${mutedText}`}
+                    className={`absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 cursor-pointer ${mutedText}`}
                   >
-                    <X className="h-3 w-3" />
+                    <X className="h-3.5 w-3.5" />
                   </button>
                 )}
               </div>
+
+              {newChatButton}
 
               {chatBridge ? (
                 <ChatSidebar
@@ -1622,30 +1701,28 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
           /* GUIDES — CHAT MODE: Strictly Astrologers, Guides & Companions with its own Search (zero conversations) */
           <div className="space-y-3">
             <div className="relative">
-              <Search className={`pointer-events-none h-3.5 w-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 ${mutedText}`} />
+              <Search className={`pointer-events-none h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 ${mutedText}`} />
               <input
                 type="text"
                 value={guideQuery}
                 onChange={(e) => setGuideQuery(e.target.value)}
                 placeholder="Search guides, companions…"
                 aria-label="Search guides and companions"
-                className={`w-full rounded-xl pl-8 pr-7 py-1.5 text-xs focus:outline-none ${
-                  isDark
-                    ? 'bg-[#0B0E11] text-[#ECE7DE] placeholder:text-[#9AA2AC]/70 focus:ring-1 focus:ring-[#CBB894]/40'
-                    : 'border border-[rgba(61,56,48,0.12)] bg-[#FFFFFF] text-[#3D3830] placeholder:text-[#8B8275] focus:border-[#8B7355]'
-                }`}
+                className={searchInputClass}
               />
               {guideQuery && (
                 <button
                   type="button"
                   aria-label="Clear guides search"
                   onClick={() => setGuideQuery('')}
-                  className={`absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 cursor-pointer ${mutedText}`}
+                  className={`absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 cursor-pointer ${mutedText}`}
                 >
-                  <X className="h-3 w-3" />
+                  <X className="h-3.5 w-3.5" />
                 </button>
               )}
             </div>
+
+            {newChatButton}
 
             {filteredGuideMatches ? (
               filteredGuideMatches.length > 0 ? (
@@ -1699,31 +1776,6 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
         ) : (
           /* ALL — APPS MODE */
           <div className="space-y-3">
-            {/* Account-scoped category filter chips */}
-            <div className="flex items-center gap-1 overflow-x-auto no-scrollbar pb-0.5">
-              {appCategoryPills.slice(0, 6).map((pill) => {
-                const selected = sidebarState.appsCategoryFilter === pill.id;
-                return (
-                  <button
-                    key={pill.id}
-                    type="button"
-                    onClick={() => setAppsCategoryFilter(pill.id)}
-                    className={`shrink-0 whitespace-nowrap rounded-lg px-2 py-1 text-[10.5px] font-semibold transition-colors motion-reduce:transition-none cursor-pointer ${
-                      selected
-                        ? isDark
-                          ? 'cc-slate-glass-pill'
-                          : 'bg-[#4A453D] text-[#FAF7F2] border border-[#4A453D]'
-                        : isDark
-                        ? 'bg-[#181D23] text-[#9AA2AC] hover:bg-[#1B2027] hover:text-[#ECE7DE]'
-                        : 'text-[#6E665B] border border-[rgba(61,56,48,0.12)] hover:text-[#3D3830]'
-                    }`}
-                  >
-                    {pill.label}
-                  </button>
-                );
-              })}
-            </div>
-
             {appGroups.map((group) => {
               const open = isSectionOpen(group.key, true);
               return (
@@ -1836,6 +1888,90 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
           )}
         </div>
       )}
+
+      {/* Conditional Admin Panel Link (visible across Home, Chat & Apps; Settings panel already renders it) */}
+      {showAdminLink && !isSettingsTabOpen && (
+        <div className={`shrink-0 border-t px-2.5 py-2 ${divider}`}>
+          <NavLink
+            to="/app/admin"
+            onClick={onNavigate}
+            aria-label="Admin"
+            className={({ isActive }) =>
+              `group w-full flex items-center gap-2.5 rounded-[10px] px-3 py-2 text-[13px] cc-control-transition cc-focus-ring motion-reduce:transition-none whitespace-nowrap ${
+                isActive
+                  ? isDark
+                    ? 'bg-[#1F252D] text-[#ECE7DE] font-bold'
+                    : 'bg-[#FFFFFF] text-[#3D3830] font-bold shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_3px_rgba(61,56,48,0.07)] border border-[rgba(61,56,48,0.12)]'
+                  : isDark
+                  ? 'text-[#9AA2AC] font-semibold hover:bg-[#1B2027] hover:text-[#ECE7DE]'
+                  : 'text-[#5C5449] font-semibold border border-transparent hover:bg-[rgba(255,255,255,0.65)] hover:text-[#3D3830]'
+              }`
+            }
+          >
+            <ShieldCheck
+              className={`h-4 w-4 shrink-0 ${isDark ? 'text-[#CBB894]' : 'text-[#8B7355]'}`}
+            />
+            <span className="whitespace-nowrap">Admin</span>
+          </NavLink>
+        </div>
+      )}
+
+      {/* Slim Option A Footer: [Avatar · Name] (Settings tab) + Live Balance Pill (Billing) */}
+      <div className={`shrink-0 border-t px-2.5 py-2 flex items-center justify-between gap-2 ${divider}`}>
+        <button
+          type="button"
+          onClick={handleSelectSettingsTab}
+          disabled={!hasSettingsTab}
+          aria-label="Open account & settings"
+          className={`flex min-w-0 flex-1 items-center gap-2 rounded-xl px-1.5 py-1 text-left transition-colors motion-reduce:transition-none ${
+            hasSettingsTab ? 'cursor-pointer' : 'cursor-default'
+          } ${
+            isSettingsTabOpen
+              ? isDark
+                ? 'bg-[#1F252D] text-[#ECE7DE]'
+                : 'bg-[#FFFFFF] text-[#3D3830] shadow-[0_1px_2px_rgba(61,56,48,0.06)] border border-[rgba(61,56,48,0.12)]'
+              : isDark
+              ? 'text-[#ECE7DE] hover:bg-[#1B2027]'
+              : 'text-[#3D3830] hover:bg-[rgba(255,255,255,0.65)]'
+          }`}
+        >
+          <UserAvatar size="xs" />
+          <span className="truncate text-[12.5px] font-semibold">
+            {footerAccountLabel}
+          </span>
+        </button>
+
+        <Link
+          to="/app/billing"
+          onClick={onNavigate}
+          aria-label={isLowCredits ? 'Wallet balance low' : 'Wallet balance'}
+          className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-mono tabular-nums whitespace-nowrap transition-colors motion-reduce:transition-none ${
+            isLowCredits
+              ? isDark
+                ? 'bg-[#7A3E36]/30 text-[#F2B8AF] border border-[#E09589]/30 font-semibold hover:bg-[#7A3E36]/40'
+                : 'border border-[#7A3E36]/25 bg-[#F9EFEA] text-[#7A3E36] font-semibold hover:bg-[#F3E2D8]'
+              : isDark
+              ? 'bg-[#1B2129] border border-[rgba(236,231,222,0.12)] text-[#ECE7DE] hover:border-[#CBB894]/40'
+              : 'border border-[rgba(61,56,48,0.14)] bg-[#FFFFFF] text-[#3D3830] font-semibold shadow-[0_1px_2px_rgba(61,56,48,0.04)] hover:border-[rgba(61,56,48,0.26)]'
+          }`}
+        >
+          <Coins
+            className={`h-3 w-3 shrink-0 ${
+              isLowCredits
+                ? isDark
+                  ? 'text-[#E09589]'
+                  : 'text-[#7A3E36]'
+                : isDark
+                ? 'text-[#CBB894]'
+                : 'text-[#8B7355]'
+            }`}
+          />
+          <span>
+            {isLowCredits ? 'Low · ' : ''}
+            <AnimatedBalanceText value={displayBalanceLabel} />
+          </span>
+        </Link>
+      </div>
     </aside>
   );
 };

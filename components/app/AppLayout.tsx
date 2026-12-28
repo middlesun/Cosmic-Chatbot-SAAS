@@ -540,7 +540,9 @@ const AppLayout: React.FC = () => {
               onToggleLock={handleToggleSidebarLock}
               showBrandHeader
               showNotificationBell={isFullBleedWorkspace}
+              displayBalanceLabel={displayBalanceLabel}
               isLowCredits={isLowCredits}
+              showAdminLink={Boolean(appUser?.is_admin && !isPreviewMode)}
               settingsPanel={renderUnifiedSettingsPanel(false)}
             />
           </div>
@@ -962,7 +964,9 @@ const AppLayout: React.FC = () => {
                   showBrandHeader
                   showNotificationBell
                   onCloseMobileDrawer={() => setShowMobileNavDrawer(false)}
+                  displayBalanceLabel={displayBalanceLabel}
                   isLowCredits={isLowCredits}
+                  showAdminLink={Boolean(appUser?.is_admin && !isPreviewMode)}
                   settingsPanel={renderUnifiedSettingsPanel(true)}
                   onNavigate={() => setShowMobileNavDrawer(false)}
                   onPreserveMobileDrawerOnNavigate={() => {

@@ -73,11 +73,39 @@ export interface VimshottariDashaExplorerProps {
   mobileCompactLayout?: boolean;
   previewMode?: boolean;
   themeVariant?: 'ivory' | 'violet';
+  seasonTitle?: string | null;
+  seasonTitleIsPreview?: boolean;
   onNavigateIntelligence?: (
     pillar: 'timing',
     view: 'current-period-overview',
     options?: { entityRef?: string }
   ) => void;
+}
+
+function useIsDesktopMd(): boolean {
+  const [isDesktop, setIsDesktop] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return true;
+    }
+    return window.matchMedia('(min-width: 768px)').matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return;
+    }
+    const mq = window.matchMedia('(min-width: 768px)');
+    const handleChange = () => setIsDesktop(mq.matches);
+    handleChange();
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', handleChange);
+      return () => mq.removeEventListener('change', handleChange);
+    }
+    mq.addListener(handleChange);
+    return () => mq.removeListener(handleChange);
+  }, []);
+
+  return isDesktop;
 }
 
 const CompactDashaLevelCard: React.FC<{
@@ -241,11 +269,14 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
   mobileCompactLayout = false,
   previewMode = false,
   themeVariant = 'ivory',
+  seasonTitle = null,
+  seasonTitleIsPreview = false,
   onNavigateIntelligence,
 }) => {
   const auth = useOptionalAuth();
   const isPreviewMode = Boolean(auth?.isPreviewMode);
   const getAccessToken = auth?.getAccessToken;
+  const isDesktopMd = useIsDesktopMd();
 
   const [activeTimelineLevel, setActiveTimelineLevel] = useState<CompactPreviewLevel | null>(
     null
@@ -513,6 +544,43 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
       ].join(', '),
     };
 
+    const trimmedSeasonTitle = typeof seasonTitle === 'string' ? seasonTitle.trim() : '';
+
+    const renderCompactPreviewPanel = (level: CompactPreviewLevel) =>
+      resolvedCompactChart ? (
+        <CompactDashaTimelinePreview
+          level={level}
+          chart={resolvedCompactChart}
+          profileId={compactSummary.profileId}
+          birthDate={birthDate || compactSummary.birthDate}
+          onClose={() => setActiveTimelineLevel(null)}
+        />
+      ) : (
+        <div
+          data-preview-slot={level}
+          className="rounded-2xl border border-white/[0.14] bg-[#130E21]/78 backdrop-blur-md p-4 sm:p-5 text-[#FAF7F2]"
+        >
+          {loadingLazyChart ? (
+            <div className="flex items-center gap-3 text-sm text-[#FAF7F2]/80">
+              <RefreshCw className="h-4 w-4 animate-spin text-[#FBE4B4] shrink-0" />
+              <span>Loading {level} timeline…</span>
+            </div>
+          ) : lazyChartError ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+              <span className="text-[#F8C4B4]">{lazyChartError}</span>
+              <button
+                type="button"
+                onClick={() => void ensureCompactChartLoaded(true)}
+                className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/[0.10] px-4 py-1.5 text-xs font-semibold text-[#FAF7F2] hover:bg-white/[0.18] transition-colors cursor-pointer"
+              >
+                <RefreshCw className="h-3.5 w-3.5 text-[#FBE4B4]" />
+                <span>Retry</span>
+              </button>
+            </div>
+          ) : null}
+        </div>
+      );
+
     return (
       <section
         aria-label="Current Vimshottari Dasha chapter"
@@ -544,8 +612,8 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
           }
         >
           {/* Unified Header Row */}
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 sm:gap-4">
-            <div className="space-y-1.5 min-w-0">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4">
+            <div className="space-y-1 min-w-0">
               <div
                 className={
                   mobileCompactLayout
@@ -574,6 +642,17 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
                 )}
               </div>
 
+              {trimmedSeasonTitle && (
+                <p className="font-cc-display text-[17px] sm:text-[19px] font-medium tracking-[-0.01em] text-[#FBE4B4] flex flex-wrap items-center gap-2 pt-0.5">
+                  <span>{trimmedSeasonTitle}</span>
+                  {seasonTitleIsPreview && (
+                    <span className="font-['Plus_Jakarta_Sans',sans-serif] text-[10px] font-semibold uppercase tracking-[0.12em] text-[#FAF7F2]/75 border border-white/20 rounded-md px-1.5 py-0.5">
+                      Preview
+                    </span>
+                  )}
+                </p>
+              )}
+
               <h2
                 className={
                   mobileCompactLayout
@@ -601,108 +680,86 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
               </h2>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 shrink-0">
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2 sm:gap-2.5 shrink-0">
               <Link
                 to={insightsUrl}
                 className={
                   mobileCompactLayout
-                    ? 'cc-brass-pill min-h-[42px] sm:min-h-[44px] inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-full px-3.5 py-2 sm:px-5 sm:py-2.5 text-xs sm:text-sm font-semibold hover:brightness-[1.03] transition-all motion-reduce:transition-none whitespace-nowrap'
-                    : 'cc-brass-pill min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold hover:brightness-[1.03] transition-all motion-reduce:transition-none whitespace-nowrap'
+                    ? 'cc-brass-pill min-h-[40px] sm:min-h-[44px] inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-full px-3 py-2 sm:px-5 sm:py-2.5 text-[11.5px] sm:text-sm font-semibold hover:brightness-[1.03] transition-all motion-reduce:transition-none whitespace-nowrap'
+                    : 'cc-brass-pill min-h-[42px] sm:min-h-[44px] inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-full px-3 py-2 sm:px-5 sm:py-2.5 text-xs sm:text-sm font-semibold hover:brightness-[1.03] transition-all motion-reduce:transition-none whitespace-nowrap'
                 }
               >
-                <Layers className={mobileCompactLayout ? 'h-3.5 w-3.5 sm:h-4 sm:w-4' : 'h-4 w-4'} />
-                <span>Explore Life Chapters</span>
+                <Layers className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
+                <span className="truncate">Explore Life Chapters</span>
               </Link>
               <Link
                 to={askUrl}
                 className={
                   mobileCompactLayout
-                    ? 'min-h-[42px] sm:min-h-[44px] inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-full border border-white/20 bg-white/[0.09] px-3.5 py-2 sm:px-5 sm:py-2.5 text-xs sm:text-sm font-medium text-[#FAF7F2] shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] hover:bg-white/[0.15] transition-all motion-reduce:transition-none whitespace-nowrap'
-                    : 'min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full border border-white/20 bg-white/[0.09] px-5 py-2.5 text-sm font-medium text-[#FAF7F2] shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] hover:bg-white/[0.15] transition-all motion-reduce:transition-none whitespace-nowrap'
+                    ? 'min-h-[40px] sm:min-h-[44px] inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-full border border-white/20 bg-white/[0.09] px-3 py-2 sm:px-5 sm:py-2.5 text-[11.5px] sm:text-sm font-medium text-[#FAF7F2] shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] hover:bg-white/[0.15] transition-all motion-reduce:transition-none whitespace-nowrap'
+                    : 'min-h-[42px] sm:min-h-[44px] inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-full border border-white/20 bg-white/[0.09] px-3 py-2 sm:px-5 sm:py-2.5 text-xs sm:text-sm font-medium text-[#FAF7F2] shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] hover:bg-white/[0.15] transition-all motion-reduce:transition-none whitespace-nowrap'
                 }
               >
-                <MessageSquare
-                  className={
-                    mobileCompactLayout
-                      ? 'h-3.5 w-3.5 sm:h-4 sm:w-4 text-[#D6C6A5]'
-                      : 'h-4 w-4 text-[#D6C6A5]'
-                  }
-                />
-                <span>Ask Council</span>
+                <MessageSquare className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-[#D6C6A5] shrink-0" />
+                <span className="truncate">Ask Council</span>
               </Link>
             </div>
           </div>
 
-          {/* 3 Active Planetary Period Plates */}
+          {/* 3 Active Planetary Period Plates — mobile uses inline accordion immediately beneath tapped card */}
           <div className={periodGridClass}>
-            <CompactDashaLevelCard
-              label="Mahadasha (Major)"
-              sublabel="Multi-year life chapter"
-              period={md}
-              compactMobile={mobileCompactLayout}
-              isActive={activeTimelineLevel === 'mahadasha'}
-              onClick={() => handleToggleCompactLevel('mahadasha')}
-              expandHint={activeTimelineLevel === 'mahadasha' ? 'Hide' : 'Timeline'}
-            />
-            {ad && (
+            <div className="space-y-3 min-w-0">
               <CompactDashaLevelCard
-                label="Antardasha (Sub-period)"
-                sublabel={`Inside ${md.lord} chapter`}
-                period={ad}
+                label="Mahadasha (Major)"
+                sublabel="Multi-year life chapter"
+                period={md}
                 compactMobile={mobileCompactLayout}
-                isActive={activeTimelineLevel === 'antardasha'}
-                onClick={() => handleToggleCompactLevel('antardasha')}
-                expandHint={activeTimelineLevel === 'antardasha' ? 'Hide' : 'Timeline'}
+                isActive={activeTimelineLevel === 'mahadasha'}
+                onClick={() => handleToggleCompactLevel('mahadasha')}
+                expandHint={activeTimelineLevel === 'mahadasha' ? 'Hide' : 'Timeline'}
               />
+              {!isDesktopMd && activeTimelineLevel === 'mahadasha' && (
+                <div className="min-w-0">{renderCompactPreviewPanel('mahadasha')}</div>
+              )}
+            </div>
+            {ad && (
+              <div className="space-y-3 min-w-0">
+                <CompactDashaLevelCard
+                  label="Antardasha (Sub-period)"
+                  sublabel={`Inside ${md.lord} chapter`}
+                  period={ad}
+                  compactMobile={mobileCompactLayout}
+                  isActive={activeTimelineLevel === 'antardasha'}
+                  onClick={() => handleToggleCompactLevel('antardasha')}
+                  expandHint={activeTimelineLevel === 'antardasha' ? 'Hide' : 'Timeline'}
+                />
+                {!isDesktopMd && activeTimelineLevel === 'antardasha' && (
+                  <div className="min-w-0">{renderCompactPreviewPanel('antardasha')}</div>
+                )}
+              </div>
             )}
             {pd && (
-              <CompactDashaLevelCard
-                label="Pratyantardasha (Phase)"
-                sublabel="Immediate seasonal focus"
-                period={pd}
-                compactMobile={mobileCompactLayout}
-                isActive={activeTimelineLevel === 'pratyantardasha'}
-                onClick={() => handleToggleCompactLevel('pratyantardasha')}
-                expandHint={activeTimelineLevel === 'pratyantardasha' ? 'Hide' : 'Timeline'}
-              />
+              <div className="space-y-3 min-w-0">
+                <CompactDashaLevelCard
+                  label="Pratyantardasha (Phase)"
+                  sublabel="Immediate seasonal focus"
+                  period={pd}
+                  compactMobile={mobileCompactLayout}
+                  isActive={activeTimelineLevel === 'pratyantardasha'}
+                  onClick={() => handleToggleCompactLevel('pratyantardasha')}
+                  expandHint={activeTimelineLevel === 'pratyantardasha' ? 'Hide' : 'Timeline'}
+                />
+                {!isDesktopMd && activeTimelineLevel === 'pratyantardasha' && (
+                  <div className="min-w-0">{renderCompactPreviewPanel('pratyantardasha')}</div>
+                )}
+              </div>
             )}
           </div>
 
-          {/* Expandable Preview Timeline (Read-only Cosmic Preview) */}
-          {activeTimelineLevel !== null &&
-            (resolvedCompactChart ? (
-              <CompactDashaTimelinePreview
-                level={activeTimelineLevel}
-                chart={resolvedCompactChart}
-                profileId={compactSummary.profileId}
-                birthDate={birthDate || compactSummary.birthDate}
-                onClose={() => setActiveTimelineLevel(null)}
-              />
-            ) : (
-              <div
-                data-preview-slot={activeTimelineLevel}
-                className="rounded-2xl border border-white/[0.14] bg-[#130E21]/78 backdrop-blur-md p-4 sm:p-5 text-[#FAF7F2]"
-              >
-                {loadingLazyChart ? (
-                  <div className="flex items-center gap-3 text-sm text-[#FAF7F2]/80">
-                    <RefreshCw className="h-4 w-4 animate-spin text-[#FBE4B4] shrink-0" />
-                    <span>Loading {activeTimelineLevel} timeline…</span>
-                  </div>
-                ) : lazyChartError ? (
-                  <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
-                    <span className="text-[#F8C4B4]">{lazyChartError}</span>
-                    <button
-                      type="button"
-                      onClick={() => void ensureCompactChartLoaded(true)}
-                      className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/[0.10] px-4 py-1.5 text-xs font-semibold text-[#FAF7F2] hover:bg-white/[0.18] transition-colors cursor-pointer"
-                    >
-                      <RefreshCw className="h-3.5 w-3.5 text-[#FBE4B4]" />
-                      <span>Retry</span>
-                    </button>
-                  </div>
-                ) : null}
-              </div>
-            ))}
+          {/* Desktop Expandable Preview Timeline (Read-only Cosmic Preview, unchanged below 3-card row) */}
+          {isDesktopMd &&
+            activeTimelineLevel !== null &&
+            renderCompactPreviewPanel(activeTimelineLevel)}
 
           {/* Seamless Next Transition Strip + Downward-Arrow Toggle */}
           <div
