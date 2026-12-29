@@ -334,7 +334,7 @@ const CompanionsPage: React.FC = () => {
         </p>
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div className="space-y-2 max-w-2xl">
-            <h1 className="font-cc-display text-3xl sm:text-4xl lg:text-5xl font-semibold text-[#3D3830] tracking-[-0.025em] leading-[1.08]">
+            <h1 className="font-sans text-2xl sm:text-3xl lg:text-[38px] font-bold text-[#2D2923] tracking-[-0.028em] leading-[1.1]">
               Choose a voice for the question on your mind
             </h1>
             <p className="text-sm text-[#5C5449] leading-relaxed">
@@ -385,33 +385,54 @@ const CompanionsPage: React.FC = () => {
           />
 
           <div className="relative z-10 grid grid-cols-1 lg:grid-cols-[auto_minmax(0,1fr)] gap-5 sm:gap-7 items-center">
-            <div className="flex items-center gap-4 lg:block">
-              <div
-                className="rounded-full p-1 inline-flex shrink-0"
-                style={{
-                  boxShadow: `0 0 0 1px ${(spotlightCard.monogram_palette?.ring || '#B8965A')}55, 0 10px 26px -10px rgba(61,56,48,0.26)`,
-                  backgroundColor: '#FAF7F2',
-                }}
+            <div className="flex items-start justify-between gap-3 lg:block">
+              <div className="flex items-center gap-4 min-w-0">
+                <div
+                  className="rounded-full p-1 inline-flex shrink-0"
+                  style={{
+                    boxShadow: `0 0 0 1px ${(spotlightCard.monogram_palette?.ring || '#B8965A')}55, 0 10px 26px -10px rgba(61,56,48,0.26)`,
+                    backgroundColor: '#FAF7F2',
+                  }}
+                >
+                  <CompanionAvatar
+                    name={spotlightCard.name}
+                    avatarUrl={spotlightCard.avatar_url}
+                    palette={spotlightCard.monogram_palette}
+                    size="xl"
+                    shape="circle"
+                  />
+                </div>
+                <div className="lg:hidden min-w-0 space-y-0.5">
+                  <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#8B7355]">
+                    Featured Voice
+                  </p>
+                  <h2 className="font-sans text-xl font-bold text-[#2D2923] leading-tight tracking-[-0.02em]">
+                    {spotlightCard.name}
+                  </h2>
+                  <p className="text-xs text-[#6E665B]">
+                    {spotlightCard.card_subtitle || spotlightCard.primary_expertise}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={(e) => handleToggleCardFavorite(e, spotlightCard)}
+                aria-pressed={isFavorite(spotlightEntry.id)}
+                aria-label={
+                  isFavorite(spotlightEntry.id)
+                    ? `Remove ${spotlightCard.name} from favourites`
+                    : `Pin ${spotlightCard.name} to favourites`
+                }
+                className={`lg:hidden shrink-0 inline-flex h-10 w-10 items-center justify-center rounded-full border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
+                  isFavorite(spotlightEntry.id)
+                    ? 'border-[rgba(194,109,92,0.45)] bg-[rgba(194,109,92,0.12)] text-[#B85A47]'
+                    : 'border-[rgba(61,56,48,0.14)] bg-[#FFFFFF] text-[#6E665B] hover:text-[#B85A47]'
+                }`}
               >
-                <CompanionAvatar
-                  name={spotlightCard.name}
-                  avatarUrl={spotlightCard.avatar_url}
-                  palette={spotlightCard.monogram_palette}
-                  size="xl"
-                  shape="circle"
+                <Heart
+                  className={`h-4 w-4 ${isFavorite(spotlightEntry.id) ? 'fill-current' : ''}`}
                 />
-              </div>
-              <div className="lg:hidden min-w-0 space-y-0.5">
-                <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#8B7355]">
-                  Featured Voice
-                </p>
-                <h2 className="font-cc-display text-2xl font-semibold text-[#3D3830] leading-tight">
-                  {spotlightCard.name}
-                </h2>
-                <p className="text-xs text-[#6E665B]">
-                  {spotlightCard.card_subtitle || spotlightCard.primary_expertise}
-                </p>
-              </div>
+              </button>
             </div>
 
             <div className="space-y-4 min-w-0">
@@ -422,7 +443,7 @@ const CompanionsPage: React.FC = () => {
                     <span>Featured Voice</span>
                   </p>
                   <div className="flex items-baseline gap-2.5 flex-wrap">
-                    <h2 className="font-cc-display text-3xl font-semibold text-[#3D3830] tracking-[-0.02em]">
+                    <h2 className="font-sans text-2xl sm:text-[26px] font-bold text-[#2D2923] tracking-[-0.025em]">
                       {spotlightCard.name}
                     </h2>
                     <span className="text-xs font-medium text-[#6E665B]">
@@ -451,7 +472,7 @@ const CompanionsPage: React.FC = () => {
                 </button>
               </div>
 
-              <blockquote className="font-cc-display text-lg sm:text-xl text-[#3D3830] leading-snug max-w-2xl">
+              <blockquote className="font-sans text-[16px] sm:text-[18px] font-medium text-[#2D2923] leading-snug max-w-2xl">
                 &ldquo;{spotlightCard.tagline}&rdquo;
               </blockquote>
 
@@ -461,43 +482,28 @@ const CompanionsPage: React.FC = () => {
                 </p>
               )}
 
-              <div className="flex flex-wrap items-center gap-2.5 pt-1">
+              <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 sm:gap-2.5 pt-1 w-full sm:w-auto">
                 <button
                   type="button"
                   disabled={startingSlug === spotlightCard.slug}
                   onClick={() => void handleStartPresetCompanion(spotlightCard)}
-                  className="min-h-[42px] inline-flex items-center gap-2 rounded-full bg-[#4A453D] hover:bg-[#38342E] disabled:opacity-60 text-[#FAF7F2] px-5 py-2 text-xs font-bold transition-colors cursor-pointer"
+                  className="cc-obsidian-btn min-h-[40px] w-full sm:w-auto inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-full disabled:opacity-60 px-2.5 sm:px-5 py-2 text-[11.5px] sm:text-xs font-semibold whitespace-nowrap transition-all active:translate-y-[0.5px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
                 >
-                  <MessageCircle className="h-3.5 w-3.5" />
+                  <MessageCircle className="hidden sm:block h-3.5 w-3.5 shrink-0" />
                   <span>
                     {spotlightCard.last_conversation_id
                       ? `Continue with ${spotlightCard.name}`
                       : `Chat with ${spotlightCard.name}`}
                   </span>
-                  <ArrowRight className="h-3.5 w-3.5" />
+                  <ArrowRight className="h-3.5 w-3.5 shrink-0" />
                 </button>
                 <button
                   type="button"
                   onClick={() => setSheetCompanion(spotlightCard)}
-                  className="min-h-[42px] inline-flex items-center gap-1.5 rounded-full border border-[rgba(61,56,48,0.16)] bg-[#FFFFFF] hover:bg-[#FAF7F2] text-[#3D3830] px-4 py-2 text-xs font-semibold transition-colors cursor-pointer"
+                  className="cc-utility-pill min-h-[40px] w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-full text-[#3D3830] px-2.5 sm:px-4 py-2 text-[11.5px] sm:text-xs font-semibold whitespace-nowrap transition-all active:translate-y-[0.5px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
                 >
-                  <Info className="h-3.5 w-3.5 text-[#8B7355]" />
+                  <Info className="h-3.5 w-3.5 text-[#8B7355] shrink-0" />
                   <span>About {spotlightCard.name}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={(e) => handleToggleCardFavorite(e, spotlightCard)}
-                  aria-pressed={isFavorite(spotlightEntry.id)}
-                  className={`lg:hidden min-h-[42px] inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-semibold transition-colors cursor-pointer ${
-                    isFavorite(spotlightEntry.id)
-                      ? 'border-[rgba(194,109,92,0.45)] bg-[rgba(194,109,92,0.12)] text-[#B85A47]'
-                      : 'border-[rgba(61,56,48,0.14)] bg-[#FFFFFF] text-[#5C5449]'
-                  }`}
-                >
-                  <Heart
-                    className={`h-3.5 w-3.5 ${isFavorite(spotlightEntry.id) ? 'fill-current' : ''}`}
-                  />
-                  <span>{isFavorite(spotlightEntry.id) ? 'Pinned' : 'Pin'}</span>
                 </button>
               </div>
             </div>
@@ -509,7 +515,7 @@ const CompanionsPage: React.FC = () => {
       {!hasFilters && coreCouncilEntries.length > 0 && (
         <section className="space-y-3">
           <div className="flex items-baseline justify-between gap-2">
-            <h2 className="font-cc-display text-xl sm:text-2xl font-semibold text-[#3D3830] tracking-[-0.02em]">
+            <h2 className="font-sans text-[17px] sm:text-[20px] font-bold text-[#2D2923] tracking-[-0.022em]">
               Core Astrologers
             </h2>
             <span className="text-xs text-[#6E665B]">Separate classical traditions</span>
@@ -521,7 +527,6 @@ const CompanionsPage: React.FC = () => {
                 variant="chat"
                 title={entry.title}
                 subtitle={entry.subtitle}
-                eyebrow={entry.categoryLabel}
                 traditionLabel={entry.tradition === 'vedic' ? 'Vedic Sidereal' : entry.tradition === 'western' ? 'Western Tropical' : null}
                 monogramPalette={entry.monogramPalette}
                 avatarUrl={entry.avatarUrl}
@@ -559,7 +564,7 @@ const CompanionsPage: React.FC = () => {
       {/* Editorial Portrait / Orb Grid */}
       <section className="space-y-4">
         <div className="flex items-baseline justify-between gap-2">
-          <h2 className="font-cc-display text-xl sm:text-2xl font-semibold text-[#3D3830] tracking-[-0.02em]">
+          <h2 className="font-sans text-[17px] sm:text-[20px] font-bold text-[#2D2923] tracking-[-0.022em]">
             {hasFilters ? `Matching ${COMPANION_LABEL_PLURAL}` : `All ${COMPANION_LABEL_PLURAL}`}
           </h2>
           <span className="font-mono text-xs tabular-nums text-[#6E665B]">
@@ -588,7 +593,7 @@ const CompanionsPage: React.FC = () => {
           </div>
         ) : filteredCompanions.length === 0 ? (
           <div className="rounded-[24px] border border-[rgba(61,56,48,0.12)] bg-[#FFFFFF] px-6 py-12 text-center space-y-3">
-            <h3 className="font-cc-display text-xl font-semibold text-[#3D3830]">
+            <h3 className="font-sans text-lg font-bold text-[#2D2923] tracking-[-0.02em]">
               No matching voices found
             </h3>
             <p className="text-xs sm:text-sm text-[#5C5449] max-w-md mx-auto leading-relaxed">
@@ -601,7 +606,7 @@ const CompanionsPage: React.FC = () => {
                 setActiveMood('all');
                 setActiveSpecialization(null);
               }}
-              className="rounded-full bg-[#4A453D] hover:bg-[#38342E] text-[#FAF7F2] px-5 py-2 text-xs font-bold transition-colors cursor-pointer"
+              className="cc-obsidian-btn min-h-[38px] rounded-full px-5 py-2 text-xs font-semibold transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
             >
               Reset filters
             </button>

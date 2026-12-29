@@ -74,12 +74,28 @@ const ExperienceCard: React.FC<ExperienceCardProps> = ({
     !isDark && isChat && monogramPalette?.bg ? monogramPalette.bg : undefined;
   const ringColor = monogramPalette?.ring || '#B8965A';
 
+  const hasMetaRow = Boolean(eyebrow || traditionLabel || metaLabel || isDraftPreview);
+
   return (
     <article
       className={`group relative flex flex-col justify-between overflow-hidden rounded-[22px] transition-all duration-200 min-w-0 ${
-        compact ? 'p-4 gap-3.5' : 'p-5 sm:p-6 gap-4'
+        isChat
+          ? compact
+            ? 'p-4 gap-3.5'
+            : 'p-5 sm:p-6 gap-4'
+          : 'p-4 sm:p-4.5 gap-2.5 hover:-translate-y-0.5'
       } ${cardClasses}`}
     >
+      {/* App Store-style whole-card click target (no redundant "Open app" button) */}
+      {!isChat && (
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label={`Open ${title}`}
+          className="absolute inset-0 z-10 cursor-pointer rounded-[22px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
+        />
+      )}
+
       {/* Subtle ambient monogram glow on Chat portrait cards */}
       {isChat && !isDark && haloBg && (
         <span
@@ -89,15 +105,15 @@ const ExperienceCard: React.FC<ExperienceCardProps> = ({
         />
       )}
 
-      <div className="relative z-10 flex items-start justify-between gap-3">
-        <div className="flex items-start gap-3.5 min-w-0">
+      <div className="relative z-10 flex items-start justify-between gap-3 pointer-events-none">
+        <div className={`flex min-w-0 ${isChat ? 'items-start gap-3.5' : 'items-center gap-3'}`}>
           {/* Visual Grammar: Circles = Chat identities, Rounded Squares = Apps */}
           {isChat ? (
             <button
               type="button"
               onClick={onOpen}
               aria-label={`Open ${title}`}
-              className="shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] cursor-pointer transition-transform duration-200 group-hover:scale-[1.03]"
+              className="pointer-events-auto shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] cursor-pointer transition-transform duration-200 group-hover:scale-[1.03]"
               style={{
                 boxShadow: `0 0 0 1px ${ringColor}40, 0 4px 12px -4px rgba(61,56,48,0.18)`,
               }}
@@ -111,12 +127,9 @@ const ExperienceCard: React.FC<ExperienceCardProps> = ({
               />
             </button>
           ) : (
-            <button
-              type="button"
-              onClick={onOpen}
-              aria-label={`Open ${title}`}
-              className={`relative shrink-0 overflow-hidden flex items-center justify-center border transition-transform duration-200 group-hover:scale-[1.03] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
-                compact ? 'h-11 w-11 rounded-[14px]' : 'h-12 w-12 rounded-[16px]'
+            <div
+              className={`relative shrink-0 overflow-hidden flex items-center justify-center border transition-transform duration-200 group-hover:scale-[1.04] ${
+                compact ? 'h-11 w-11 rounded-[13px]' : 'h-12 w-12 rounded-[15px]'
               }`}
               style={{
                 backgroundColor: isDark
@@ -142,54 +155,66 @@ const ExperienceCard: React.FC<ExperienceCardProps> = ({
                   decoding="async"
                 />
               ) : (
-                renderMiniAppIcon(iconKey || 'sparkles', compact ? 'h-[18px] w-[18px]' : 'h-5 w-5')
-              )}
-            </button>
-          )}
-
-          <div className="min-w-0 space-y-1 pt-0.5">
-            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10.5px] font-semibold uppercase tracking-[0.09em]">
-              {eyebrow && (
-                <span className={subtleMeta}>{eyebrow}</span>
-              )}
-              {traditionLabel && (
-                <>
-                  {eyebrow && <span className={subtleMeta} aria-hidden="true">·</span>}
-                  <span style={{ color: isDark ? '#DFC592' : '#8B7355' }}>
-                    {traditionLabel}
-                  </span>
-                </>
-              )}
-              {metaLabel && (
-                <>
-                  {(eyebrow || traditionLabel) && (
-                    <span className={subtleMeta} aria-hidden="true">·</span>
-                  )}
-                  <span className={`font-mono normal-case tracking-normal tabular-nums ${subtleMeta}`}>
-                    {metaLabel}
-                  </span>
-                </>
-              )}
-              {isDraftPreview && (
-                <span className="rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider bg-[#B8965A] text-[#1B1916]">
-                  Draft
-                </span>
+                renderMiniAppIcon(iconKey || 'sparkles', compact ? 'h-[19px] w-[19px]' : 'h-5 w-5')
               )}
             </div>
+          )}
 
-            <button
-              type="button"
-              onClick={onOpen}
-              className="block text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] rounded"
-            >
+          <div className={`min-w-0 ${hasMetaRow ? 'space-y-0.5 pt-0.5' : ''}`}>
+            {hasMetaRow && (
+              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10.5px] font-semibold uppercase tracking-[0.09em]">
+                {eyebrow && (
+                  <span className={subtleMeta}>{eyebrow}</span>
+                )}
+                {traditionLabel && (
+                  <>
+                    {eyebrow && <span className={subtleMeta} aria-hidden="true">·</span>}
+                    <span style={{ color: isDark ? '#DFC592' : '#8B7355' }}>
+                      {traditionLabel}
+                    </span>
+                  </>
+                )}
+                {metaLabel && (
+                  <>
+                    {(eyebrow || traditionLabel) && (
+                      <span className={subtleMeta} aria-hidden="true">·</span>
+                    )}
+                    <span className={`font-mono normal-case tracking-normal tabular-nums ${subtleMeta}`}>
+                      {metaLabel}
+                    </span>
+                  </>
+                )}
+                {isDraftPreview && (
+                  <span className="rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider bg-[#B8965A] text-[#1B1916]">
+                    Draft
+                  </span>
+                )}
+              </div>
+            )}
+
+            {isChat ? (
+              <button
+                type="button"
+                onClick={onOpen}
+                className="pointer-events-auto min-h-[32px] sm:min-h-0 flex items-center text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] rounded"
+              >
+                <h3
+                  className={`font-sans font-bold tracking-[-0.02em] leading-snug break-words ${
+                    compact ? 'text-[16px]' : 'text-[17px] sm:text-[19px]'
+                  } ${isDark ? 'text-[#F4EFE6]' : 'text-[#2D2923]'}`}
+                >
+                  {title}
+                </h3>
+              </button>
+            ) : (
               <h3
-                className={`font-cc-display font-semibold tracking-[-0.02em] leading-snug break-words ${
-                  compact ? 'text-[17px]' : 'text-[19px] sm:text-[21px]'
-                } ${isDark ? 'text-[#F4EFE6]' : 'text-[#3D3830]'}`}
+                className={`font-sans font-semibold tracking-[-0.018em] leading-snug break-words ${
+                  compact ? 'text-[15px] sm:text-[15.5px]' : 'text-[16px] sm:text-[17px]'
+                } ${isDark ? 'text-[#F4EFE6]' : 'text-[#2D2923]'}`}
               >
                 {title}
               </h3>
-            </button>
+            )}
           </div>
         </div>
 
@@ -202,7 +227,7 @@ const ExperienceCard: React.FC<ExperienceCardProps> = ({
               ? `Remove ${title} from favourites`
               : `Pin ${title} to favourites`
           }
-          className={`shrink-0 inline-flex h-9 w-9 items-center justify-center rounded-full border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
+          className={`pointer-events-auto relative z-20 shrink-0 inline-flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-full border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
             isFavorite
               ? isDark
                 ? 'border-[rgba(194,109,92,0.55)] bg-[rgba(194,109,92,0.18)] text-[#E89B8C]'
@@ -212,13 +237,13 @@ const ExperienceCard: React.FC<ExperienceCardProps> = ({
               : 'border-[rgba(61,56,48,0.10)] bg-[#FAF7F2] text-[#8B8275] hover:text-[#B85A47] hover:bg-[#F3EDE2]'
           }`}
         >
-          <Heart className={`h-4 w-4 ${isFavorite ? 'fill-current' : ''}`} />
+          <Heart className={`h-3.5 w-3.5 sm:h-4 sm:w-4 ${isFavorite ? 'fill-current' : ''}`} />
         </button>
       </div>
 
-      {/* Editorial 1-line subtitle + optional how-it-feels cue */}
-      <div className="relative z-10 space-y-1.5 min-w-0">
-        <p className={`text-[13px] leading-relaxed line-clamp-2 ${mutedText}`}>
+      {/* Editorial 1–2 line subtitle + optional how-it-feels cue */}
+      <div className="relative z-10 space-y-1.5 min-w-0 pointer-events-none">
+        <p className={`text-[12.5px] sm:text-[13px] leading-relaxed line-clamp-2 ${mutedText}`}>
           {subtitle}
         </p>
         {feelCue && (
@@ -230,40 +255,46 @@ const ExperienceCard: React.FC<ExperienceCardProps> = ({
         )}
       </div>
 
-      {/* Quiet Footer Action Row */}
-      <div
-        className={`relative z-10 flex items-center justify-between gap-2 pt-3 border-t ${
-          isDark ? 'border-[rgba(244,239,230,0.10)]' : 'border-[rgba(61,56,48,0.08)]'
-        }`}
-      >
-        <button
-          type="button"
-          onClick={onOpen}
-          className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-bold transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
-            isDark
-              ? 'bg-[#F4EFE6] text-[#1B1916] hover:bg-[#FFFFFF]'
-              : 'bg-[#4A453D] text-[#FAF7F2] hover:bg-[#38342E]'
+      {/* Footer Action Row — Companions only (App cards are whole-card clickable without redundant "Open app" buttons) */}
+      {isChat && (
+        <div
+          className={`relative z-10 ${
+            onPreview
+              ? 'grid grid-cols-2 sm:flex sm:items-center sm:justify-between'
+              : 'flex items-center sm:justify-between'
+          } gap-2 pt-3 border-t ${
+            isDark ? 'border-[rgba(244,239,230,0.10)]' : 'border-[rgba(61,56,48,0.08)]'
           }`}
         >
-          <span>{actionLabel}</span>
-          <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
-        </button>
-
-        {onPreview && (
           <button
             type="button"
-            onClick={onPreview}
-            className={`inline-flex items-center gap-1 rounded-full px-3 py-2 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
+            onClick={onOpen}
+            className={`min-h-[38px] sm:min-h-[34px] w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-full px-3 sm:px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-all cursor-pointer active:translate-y-[0.5px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
               isDark
-                ? 'text-[#C8C0B4] hover:text-[#F4EFE6] hover:bg-[#332E27]'
-                : 'text-[#5C5449] hover:text-[#3D3830] hover:bg-[#EFEAE0]'
+                ? 'bg-[#F4EFE6] text-[#1B1916] hover:bg-[#FFFFFF]'
+                : 'cc-obsidian-btn'
             }`}
           >
-            <Info className="h-3.5 w-3.5" />
-            <span>{previewLabel}</span>
+            <span>{actionLabel}</span>
+            <ArrowRight className="h-3.5 w-3.5 shrink-0 transition-transform group-hover:translate-x-0.5" />
           </button>
-        )}
-      </div>
+
+          {onPreview && (
+            <button
+              type="button"
+              onClick={onPreview}
+              className={`min-h-[38px] sm:min-h-[34px] w-full sm:w-auto inline-flex items-center justify-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
+                isDark
+                  ? 'text-[#C8C0B4] hover:text-[#F4EFE6] hover:bg-[#332E27]'
+                  : 'cc-utility-pill text-[#5C5449] hover:text-[#2D2923]'
+              }`}
+            >
+              <Info className="h-3.5 w-3.5 shrink-0" />
+              <span>{previewLabel}</span>
+            </button>
+          )}
+        </div>
+      )}
     </article>
   );
 };

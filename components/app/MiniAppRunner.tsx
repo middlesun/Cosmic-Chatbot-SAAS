@@ -974,13 +974,13 @@ const MiniAppRunner: React.FC = () => {
   if (!appDef) {
     return (
       <SurfaceCard level="elevated" radius="2xl" padding="lg" className="text-center space-y-4">
-        <h1 className="font-cc-display text-3xl font-bold text-[#3D3830]">App not found</h1>
+        <h1 className="font-sans text-3xl font-bold text-[#3D3830]">App not found</h1>
         <p className="text-sm text-[#5C5449]">
           This tool is either unavailable or its link has changed.
         </p>
         <Link
           to="/app/apps"
-          className="inline-flex items-center gap-2 rounded-xl bg-[#4A453D] px-5 py-2.5 text-xs font-bold text-[#FAF7F2] hover:bg-[#38342E] shadow-[var(--cc-shadow-sm)] transition-colors"
+          className="inline-flex items-center gap-2 rounded-xl cc-obsidian-btn px-5 py-2.5 text-xs font-semibold shadow-[var(--cc-shadow-sm)] transition-colors"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           <span>Back to Apps</span>
@@ -1062,9 +1062,9 @@ const MiniAppRunner: React.FC = () => {
             : ''
         }`}
       >
-      {/* Calm Top Navigation & Context Bar */}
+      {/* Calm Top Navigation & Context Bar (shell already renders Back nav) */}
       <header
-        className="cc-exp-header-bar relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[rgba(61,56,48,0.10)] pb-5 rounded-t-xl px-1"
+        className="cc-exp-header-bar relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 sm:gap-4 border-b border-[rgba(61,56,48,0.10)] pb-4 sm:pb-5 rounded-t-xl"
         style={{
           borderBottomColor:
             hasCustomAppTheme || effectiveAppBackdropMode === 'observatory'
@@ -1072,38 +1072,31 @@ const MiniAppRunner: React.FC = () => {
               : undefined,
         }}
       >
-        <div className="flex items-start gap-3.5 min-w-0">
-          <Link
-            to="/app/apps"
-            aria-label="Back to Apps"
-            className="mt-0.5 h-10 w-10 rounded-xl border border-[#3D3830]/12 bg-[#FFFFFF] shadow-[var(--cc-shadow-xs)] flex items-center justify-center text-[#5C5449] hover:text-[#3D3830] hover:bg-[#EFEAE0]/70 transition-colors shrink-0"
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </Link>
-          <div className="min-w-0">
-            <p className="text-xs text-[#6E665B]">
-              {appDef.categoryLabel} · {appDef.tagline}
-            </p>
-            <h1 className="font-cc-display text-3xl md:text-4xl font-bold text-[#3D3830] tracking-[-0.025em]">
-              {appDef.title}
-            </h1>
-          </div>
+        <div className="min-w-0 space-y-1">
+          <h1 className="font-sans text-2xl sm:text-3xl font-bold text-[#2D2923] tracking-[-0.025em] leading-[1.12]">
+            {appDef.title}
+          </h1>
+          <p className="text-[13px] text-[#5C5449] leading-relaxed max-w-xl">
+            {appDef.tagline}
+          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0 w-full lg:w-auto">
           {isTraditionLocked ? (
-            <span className="inline-flex h-10 items-center rounded-xl border border-[#3D3830]/12 bg-[#F1ECE3]/80 px-3.5 text-xs font-medium text-[#5C5449]">
+            <span className="inline-flex h-9 sm:h-10 items-center rounded-full border border-[#3D3830]/12 bg-[#F1ECE3]/80 px-3.5 text-xs font-semibold text-[#5C5449] whitespace-nowrap shrink-0">
               {modeDisplayLabel}
             </span>
           ) : (
-            <AstrologyModeToggle
-              value={astrologyMode}
-              onChange={handleModeSwitch}
-              size="sm"
-            />
+            <div className="shrink-0">
+              <AstrologyModeToggle
+                value={astrologyMode}
+                onChange={handleModeSwitch}
+                size="sm"
+              />
+            </div>
           )}
           {profiles.length > 0 && (
-            <div className="w-44">
+            <div className="flex-1 min-w-[136px] sm:flex-none sm:w-44">
               <CustomSelect
                 value={selectedProfileId}
                 onChange={handleProfileChange}
@@ -1128,10 +1121,10 @@ const MiniAppRunner: React.FC = () => {
                   ? 'Enable backdrop atmosphere'
                   : 'Switch to Calm Paper mode'
               }
-              className={`h-10 inline-flex items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold shadow-[var(--cc-shadow-xs)] transition-colors cursor-pointer shrink-0 ${
+              className={`h-9 sm:h-10 inline-flex items-center gap-1.5 rounded-full border px-3 text-xs font-semibold shadow-[var(--cc-shadow-xs)] transition-colors cursor-pointer shrink-0 ${
                 readerAtmosphere === 'on'
-                  ? 'border-[#B8965A]/55 bg-[#121210] text-[#ECE7DE]'
-                  : 'border-[#3D3830]/12 bg-[#FFFFFF] text-[#5C5449] hover:text-[#3D3830] hover:bg-[#EFEAE0]/70'
+                  ? 'border-[#B8965A]/55 bg-[#15191E] text-[#ECE7DE]'
+                  : 'cc-utility-pill text-[#5C5449] hover:text-[#2D2923]'
               }`}
             >
               <Sparkles className="h-3.5 w-3.5 text-[#B8965A]" />
@@ -1144,10 +1137,10 @@ const MiniAppRunner: React.FC = () => {
             type="button"
             onClick={() => void handleToggleFavorite()}
             aria-label={isFavorite ? 'Remove from saved apps' : 'Save app'}
-            className={`h-10 w-10 rounded-xl border flex items-center justify-center shadow-[var(--cc-shadow-xs)] transition-colors cursor-pointer shrink-0 ${
+            className={`h-9 w-9 sm:h-10 sm:w-10 rounded-full border flex items-center justify-center shadow-[var(--cc-shadow-xs)] transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
               isFavorite
-                ? 'border-[#B8965A]/45 bg-[#F7F1E5] text-[#B8965A]'
-                : 'border-[#3D3830]/12 bg-[#FFFFFF] text-[#6E665B] hover:text-[#3D3830] hover:bg-[#EFEAE0]/70'
+                ? 'border-[rgba(194,109,92,0.38)] bg-[rgba(194,109,92,0.10)] text-[#B85A47]'
+                : 'cc-utility-pill text-[#6E665B] hover:text-[#B85A47]'
             }`}
           >
             <Heart className={`h-4 w-4 ${isFavorite ? 'fill-current' : ''}`} />
@@ -1157,7 +1150,7 @@ const MiniAppRunner: React.FC = () => {
 
       {/* Profile Required Gate */}
       {needsProfileWall ? (
-        <section className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-8 md:p-12 text-center space-y-4">
+        <section className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-6 sm:p-8 md:p-12 text-center space-y-4">
           <div
             className="relative mx-auto h-12 w-12 rounded-2xl overflow-hidden bg-[#F1ECE3] flex items-center justify-center text-[#8B7355]"
             style={{
@@ -1178,7 +1171,7 @@ const MiniAppRunner: React.FC = () => {
               renderMiniAppIcon(appDef.iconKey, 'h-5 w-5')
             )}
           </div>
-          <h2 className="font-cc-display text-2xl md:text-3xl font-medium text-[#3D3830]">
+          <h2 className="font-sans text-2xl md:text-3xl font-bold tracking-[-0.02em] text-[#3D3830]">
             Add Birth Details to Personalize {appDef.title}
           </h2>
           <p className="text-sm text-[#5C5449] max-w-md mx-auto leading-relaxed">
@@ -1187,7 +1180,7 @@ const MiniAppRunner: React.FC = () => {
           <div className="pt-2">
             <Link
               to="/app/profiles"
-              className="min-h-[44px] inline-flex items-center gap-2 rounded-full bg-[#4A453D] px-6 py-3 text-sm font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors"
+              className="min-h-[44px] inline-flex items-center gap-2 rounded-full cc-obsidian-btn px-6 py-3 text-sm font-semibold transition-colors"
             >
               <UserPlus className="h-4 w-4" />
               <span>Add Your Birth Profile</span>
@@ -1242,7 +1235,7 @@ const MiniAppRunner: React.FC = () => {
                       </>
                     )}
                   </div>
-                  <h2 className="font-cc-display text-2xl md:text-3xl font-medium text-[#3D3830]">
+                  <h2 className="font-sans text-2xl md:text-3xl font-bold tracking-[-0.02em] text-[#3D3830]">
                     Ready to generate your {appDef.title}
                   </h2>
                   <p className="text-sm text-[#5C5449] leading-relaxed max-w-2xl">
@@ -1255,7 +1248,7 @@ const MiniAppRunner: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => void executeMiniApp({ forceRefresh: false })}
-                  className="min-h-[46px] inline-flex items-center gap-2 rounded-full bg-[#4A453D] px-6 py-3 text-sm font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors cursor-pointer"
+                  className="min-h-[46px] inline-flex items-center gap-2 rounded-full cc-obsidian-btn px-6 py-3 text-sm font-semibold transition-colors cursor-pointer"
                 >
                   <Sparkles className="h-4 w-4 text-[#B8965A]" />
                   <span>
@@ -1316,7 +1309,7 @@ const MiniAppRunner: React.FC = () => {
                       }}
                       className={`px-4 py-2 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                         isActive
-                          ? 'bg-[#4A453D] text-[#FAF7F2]'
+                          ? 'cc-obsidian-btn'
                           : 'bg-[#F1ECE3] text-[#5C5449] hover:text-[#3D3830] hover:bg-[#EAE3D7]'
                       }`}
                     >
@@ -1329,7 +1322,7 @@ const MiniAppRunner: React.FC = () => {
               {/* Focused Sub-Topic Cards */}
               <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-6 space-y-4">
                 <div>
-                  <h2 className="font-cc-display text-2xl font-medium text-[#3D3830]">
+                  <h2 className="font-sans text-2xl font-bold tracking-[-0.02em] text-[#3D3830]">
                     {activeDomain.title}
                   </h2>
                   <p className="text-xs text-[#5C5449] mt-0.5">{activeDomain.subtitle}</p>
@@ -1348,7 +1341,7 @@ const MiniAppRunner: React.FC = () => {
                         }
                         className={`rounded-2xl p-4 text-left border transition-colors cursor-pointer disabled:opacity-60 ${
                           isSelected
-                            ? 'bg-[#4A453D] text-[#FAF7F2] border-[#4A453D]'
+                            ? 'cc-obsidian-btn border-[#15191E]'
                             : 'bg-[#FAF7F2] text-[#3D3830] border-[#3D3830]/10 hover:bg-[#F1ECE3]'
                         }`}
                       >
@@ -1370,12 +1363,12 @@ const MiniAppRunner: React.FC = () => {
 
           {/* TEMPLATE C: FORM-INPUT READINGS */}
           {appDef.template === 'form_reading' && (
-            <section className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-6 md:p-7 space-y-5">
+            <section className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-4 sm:p-6 md:p-7 space-y-5">
               {appDef.slug === 'love-compatibility' && (
                 <div className="space-y-5">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <h2 className="font-cc-display text-2xl font-medium text-[#3D3830]">
+                      <h2 className="font-sans text-2xl font-bold tracking-[-0.02em] text-[#3D3830]">
                         Who would you like to compare with?
                       </h2>
                       <p className="text-xs text-[#5C5449] mt-0.5">
@@ -1389,7 +1382,7 @@ const MiniAppRunner: React.FC = () => {
                           onClick={() => setPartnerMode('saved')}
                           className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer ${
                             partnerMode === 'saved'
-                              ? 'bg-[#4A453D] text-[#FAF7F2]'
+                              ? 'cc-obsidian-btn'
                               : 'text-[#5C5449] hover:text-[#3D3830]'
                           }`}
                         >
@@ -1400,7 +1393,7 @@ const MiniAppRunner: React.FC = () => {
                           onClick={() => setPartnerMode('manual')}
                           className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer ${
                             partnerMode === 'manual'
-                              ? 'bg-[#4A453D] text-[#FAF7F2]'
+                              ? 'cc-obsidian-btn'
                               : 'text-[#5C5449] hover:text-[#3D3830]'
                           }`}
                         >
@@ -1472,7 +1465,7 @@ const MiniAppRunner: React.FC = () => {
                             : { partnerName: partnerName.trim() || 'Partner', partnerDob },
                       })
                     }
-                    className="min-h-[44px] inline-flex items-center gap-2 rounded-full bg-[#4A453D] px-6 py-3 text-sm font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors disabled:opacity-45 cursor-pointer"
+                    className="min-h-[44px] inline-flex items-center gap-2 rounded-full cc-obsidian-btn px-6 py-3 text-sm font-semibold transition-colors disabled:opacity-45 cursor-pointer"
                   >
                     {isLoading ? (
                       <>
@@ -1492,7 +1485,7 @@ const MiniAppRunner: React.FC = () => {
               {appDef.slug === 'dream-interpreter' && (
                 <div className="space-y-4">
                   <div>
-                    <h2 className="font-cc-display text-2xl font-medium text-[#3D3830]">
+                    <h2 className="font-sans text-2xl font-bold tracking-[-0.02em] text-[#3D3830]">
                       Describe the dream while it is fresh
                     </h2>
                     <p className="text-xs text-[#5C5449] mt-0.5">
@@ -1523,7 +1516,7 @@ const MiniAppRunner: React.FC = () => {
                     type="button"
                     disabled={isLoading || !dreamText.trim()}
                     onClick={() => void executeMiniApp({ inputs: { dreamText: dreamText.trim() } })}
-                    className="min-h-[44px] inline-flex items-center gap-2 rounded-full bg-[#4A453D] px-6 py-3 text-sm font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors disabled:opacity-45 cursor-pointer"
+                    className="min-h-[44px] inline-flex items-center gap-2 rounded-full cc-obsidian-btn px-6 py-3 text-sm font-semibold transition-colors disabled:opacity-45 cursor-pointer"
                   >
                     {isLoading ? (
                       <>
@@ -1543,7 +1536,7 @@ const MiniAppRunner: React.FC = () => {
               {appDef.slug === 'affirmations-generator' && (
                 <div className="space-y-4">
                   <div>
-                    <h2 className="font-cc-display text-2xl font-medium text-[#3D3830]">
+                    <h2 className="font-sans text-2xl font-bold tracking-[-0.02em] text-[#3D3830]">
                       What are you navigating right now?
                     </h2>
                     <p className="text-xs text-[#5C5449] mt-0.5">
@@ -1576,7 +1569,7 @@ const MiniAppRunner: React.FC = () => {
                     onClick={() =>
                       void executeMiniApp({ inputs: { situation: situationText.trim() } })
                     }
-                    className="min-h-[44px] inline-flex items-center gap-2 rounded-full bg-[#4A453D] px-6 py-3 text-sm font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors disabled:opacity-45 cursor-pointer"
+                    className="min-h-[44px] inline-flex items-center gap-2 rounded-full cc-obsidian-btn px-6 py-3 text-sm font-semibold transition-colors disabled:opacity-45 cursor-pointer"
                   >
                     {isLoading ? (
                       <>
@@ -1596,7 +1589,7 @@ const MiniAppRunner: React.FC = () => {
               {appDef.slug === 'salary-negotiator' && (
                 <div className="space-y-4">
                   <div>
-                    <h2 className="font-cc-display text-2xl font-medium text-[#3D3830]">
+                    <h2 className="font-sans text-2xl font-bold tracking-[-0.02em] text-[#3D3830]">
                       Share your offer or compensation goal
                     </h2>
                     <p className="text-xs text-[#5C5449] mt-0.5">
@@ -1625,7 +1618,7 @@ const MiniAppRunner: React.FC = () => {
                     onClick={() =>
                       void executeMiniApp({ inputs: { offerContext: offerContext.trim() } })
                     }
-                    className="min-h-[44px] inline-flex items-center gap-2 rounded-full bg-[#4A453D] px-6 py-3 text-sm font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors disabled:opacity-45 cursor-pointer"
+                    className="min-h-[44px] inline-flex items-center gap-2 rounded-full cc-obsidian-btn px-6 py-3 text-sm font-semibold transition-colors disabled:opacity-45 cursor-pointer"
                   >
                     {isLoading ? (
                       <>
@@ -1645,7 +1638,7 @@ const MiniAppRunner: React.FC = () => {
               {appDef.slug === 'birth-chart-matching' && (
                 <div className="space-y-5">
                   <div>
-                    <h2 className="font-cc-display text-2xl font-medium text-[#3D3830]">
+                    <h2 className="font-sans text-2xl font-bold tracking-[-0.02em] text-[#3D3830]">
                       Compare two birth charts
                     </h2>
                     <p className="text-xs text-[#5C5449] mt-0.5">
@@ -1782,7 +1775,7 @@ const MiniAppRunner: React.FC = () => {
                               },
                       })
                     }
-                    className="min-h-[44px] inline-flex items-center gap-2 rounded-full bg-[#4A453D] px-6 py-3 text-sm font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors disabled:opacity-45 cursor-pointer"
+                    className="min-h-[44px] inline-flex items-center gap-2 rounded-full cc-obsidian-btn px-6 py-3 text-sm font-semibold transition-colors disabled:opacity-45 cursor-pointer"
                   >
                     {isLoading ? (
                       <>
@@ -1802,7 +1795,7 @@ const MiniAppRunner: React.FC = () => {
               {appDef.slug === 'breakup-clarity' && (
                 <div className="space-y-4">
                   <div>
-                    <h2 className="font-cc-display text-2xl font-medium text-[#3D3830]">
+                    <h2 className="font-sans text-2xl font-bold tracking-[-0.02em] text-[#3D3830]">
                       Reflect calmly on what shifted
                     </h2>
                     <p className="text-xs text-[#5C5449] mt-0.5">
@@ -1839,7 +1832,7 @@ const MiniAppRunner: React.FC = () => {
                         },
                       })
                     }
-                    className="min-h-[44px] inline-flex items-center gap-2 rounded-full bg-[#4A453D] px-6 py-3 text-sm font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors disabled:opacity-45 cursor-pointer"
+                    className="min-h-[44px] inline-flex items-center gap-2 rounded-full cc-obsidian-btn px-6 py-3 text-sm font-semibold transition-colors disabled:opacity-45 cursor-pointer"
                   >
                     {isLoading ? (
                       <>
@@ -1859,7 +1852,7 @@ const MiniAppRunner: React.FC = () => {
               {appDef.slug === 'relationship-patterns' && (
                 <div className="space-y-4">
                   <div>
-                    <h2 className="font-cc-display text-2xl font-medium text-[#3D3830]">
+                    <h2 className="font-sans text-2xl font-bold tracking-[-0.02em] text-[#3D3830]">
                       What pattern keeps showing up in love?
                     </h2>
                     <p className="text-xs text-[#5C5449] mt-0.5">
@@ -1894,7 +1887,7 @@ const MiniAppRunner: React.FC = () => {
                         inputs: { patternFocus: patternFocus.trim() },
                       })
                     }
-                    className="min-h-[44px] inline-flex items-center gap-2 rounded-full bg-[#4A453D] px-6 py-3 text-sm font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors disabled:opacity-45 cursor-pointer"
+                    className="min-h-[44px] inline-flex items-center gap-2 rounded-full cc-obsidian-btn px-6 py-3 text-sm font-semibold transition-colors disabled:opacity-45 cursor-pointer"
                   >
                     {isLoading ? (
                       <>
@@ -1914,7 +1907,7 @@ const MiniAppRunner: React.FC = () => {
               {appDef.slug === 'pet-bond' && (
                 <div className="space-y-4">
                   <div>
-                    <h2 className="font-cc-display text-2xl font-medium text-[#3D3830]">
+                    <h2 className="font-sans text-2xl font-bold tracking-[-0.02em] text-[#3D3830]">
                       Tell us about your companion animal
                     </h2>
                     <p className="text-xs text-[#5C5449] mt-0.5">
@@ -1978,7 +1971,7 @@ const MiniAppRunner: React.FC = () => {
                         },
                       })
                     }
-                    className="min-h-[44px] inline-flex items-center gap-2 rounded-full bg-[#4A453D] px-6 py-3 text-sm font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors disabled:opacity-45 cursor-pointer"
+                    className="min-h-[44px] inline-flex items-center gap-2 rounded-full cc-obsidian-btn px-6 py-3 text-sm font-semibold transition-colors disabled:opacity-45 cursor-pointer"
                   >
                     {isLoading ? (
                       <>
@@ -1998,7 +1991,7 @@ const MiniAppRunner: React.FC = () => {
               {!BUILTIN_FORM_SLUGS.has(appDef.slug) && (
                 <div className="space-y-4">
                   <div>
-                    <h2 className="font-cc-display text-2xl font-medium text-[#3D3830]">
+                    <h2 className="font-sans text-2xl font-bold tracking-[-0.02em] text-[#3D3830]">
                       {appDef.inputLabel || 'Share your question or context'}
                     </h2>
                     <p className="text-xs text-[#5C5449] mt-0.5">
@@ -2023,7 +2016,7 @@ const MiniAppRunner: React.FC = () => {
                         inputs: { userInput: customFormInput.trim() },
                       })
                     }
-                    className="min-h-[44px] inline-flex items-center gap-2 rounded-full bg-[#4A453D] px-6 py-3 text-sm font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors disabled:opacity-45 cursor-pointer"
+                    className="min-h-[44px] inline-flex items-center gap-2 rounded-full cc-obsidian-btn px-6 py-3 text-sm font-semibold transition-colors disabled:opacity-45 cursor-pointer"
                   >
                     {isLoading ? (
                       <>
@@ -2049,7 +2042,7 @@ const MiniAppRunner: React.FC = () => {
               {quizStep === 'select' && (
                 <div className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-6 md:p-8 space-y-5">
                   <div>
-                    <h2 className="font-cc-display text-2xl font-medium text-[#3D3830]">
+                    <h2 className="font-sans text-2xl font-bold tracking-[-0.02em] text-[#3D3830]">
                       Choose a planet to assess
                     </h2>
                     <p className="text-xs text-[#5C5449] mt-1">
@@ -2066,7 +2059,7 @@ const MiniAppRunner: React.FC = () => {
                         onClick={() => void handleStartPlanetQuiz(planet)}
                         className="rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/12 px-4 py-5 text-center hover:bg-[#F1ECE3] hover:border-[#3D3830]/25 transition-colors cursor-pointer disabled:opacity-55"
                       >
-                        <p className="font-cc-display text-xl font-medium text-[#3D3830]">{planet}</p>
+                        <p className="font-sans text-xl font-bold tracking-[-0.02em] text-[#3D3830]">{planet}</p>
                         <p className="mt-1 text-[11px] text-[#8B8275]">5 questions</p>
                       </button>
                     ))}
@@ -2097,7 +2090,7 @@ const MiniAppRunner: React.FC = () => {
                     />
                   </div>
 
-                  <h3 className="font-cc-display text-2xl font-medium text-[#3D3830] leading-snug">
+                  <h3 className="font-sans text-2xl font-bold tracking-[-0.02em] text-[#3D3830] leading-snug">
                     {quizQuestions[quizAnswers.length].question}
                   </h3>
 
@@ -2108,7 +2101,7 @@ const MiniAppRunner: React.FC = () => {
                         type="button"
                         disabled={isLoading}
                         onClick={() => void handleAnswerPlanetQuestion(opt, idx + 1)}
-                        className="w-full rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/12 px-5 py-3.5 text-left text-sm text-[#3D3830] hover:bg-[#4A453D] hover:text-[#FAF7F2] hover:border-[#4A453D] transition-colors cursor-pointer disabled:opacity-50"
+                        className="w-full rounded-2xl bg-[#FAF7F2] border border-[#3D3830]/12 px-5 py-3.5 text-left text-sm text-[#3D3830] hover:bg-[#15191E] hover:text-[#FAF7F2] hover:border-[#15191E] transition-colors cursor-pointer disabled:opacity-50"
                       >
                         {opt}
                       </button>
@@ -2139,7 +2132,7 @@ const MiniAppRunner: React.FC = () => {
               {insufficientCredits && (
                 <Link
                   to="/app/billing"
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[#4A453D] px-4 py-1.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors shrink-0"
+                  className="inline-flex items-center gap-1.5 rounded-full cc-obsidian-btn px-4 py-1.5 text-xs font-semibold transition-colors shrink-0"
                 >
                   <span>Top up credits</span>
                   <ArrowRight className="h-3.5 w-3.5" />
@@ -2152,7 +2145,7 @@ const MiniAppRunner: React.FC = () => {
           {isLoading && (
             <section className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-8 md:p-10 flex flex-col items-center justify-center gap-3 text-center">
               <Loader2 className="h-6 w-6 text-[#B8965A] animate-spin" />
-              <p className="font-cc-display text-xl text-[#3D3830]">
+              <p className="font-sans text-xl text-[#3D3830]">
                 {appDef.slug === 'current-transits'
                   ? `Mapping current ${effectiveAstrologyMode === 'western' ? 'Tropical' : 'Sidereal'} sky positions...`
                   : appDef.slug === 'numerology' || appTradition === 'universal'
@@ -2173,7 +2166,7 @@ const MiniAppRunner: React.FC = () => {
                   <p className="text-xs text-[#F4EFE6]/65">{result.structured.eyebrow}</p>
                 )}
                 {result.structured.headline && (
-                  <h2 className="mt-1 font-cc-display text-2xl md:text-3xl font-medium text-[#F4EFE6]">
+                  <h2 className="mt-1 font-sans text-2xl md:text-3xl font-bold tracking-[-0.02em] text-[#F4EFE6]">
                     {result.structured.headline}
                   </h2>
                 )}
@@ -2448,7 +2441,7 @@ const MiniAppRunner: React.FC = () => {
                   remarkPlugins={[remarkGfm]}
                   components={{
                     h1: ({ children }) => (
-                      <h2 className="font-cc-display text-3xl font-medium text-[#3D3830] pt-2 pb-1 border-b border-[#3D3830]/10">
+                      <h2 className="font-sans text-3xl font-bold tracking-[-0.02em] text-[#3D3830] pt-2 pb-1 border-b border-[#3D3830]/10">
                         {children}
                       </h2>
                     ),
@@ -2456,8 +2449,8 @@ const MiniAppRunner: React.FC = () => {
                       <h2
                         className={
                           isDossierView
-                            ? 'font-cc-display text-xl md:text-2xl font-semibold text-[#3D3830] pt-5 pb-2 border-b border-[#B8965A]/30 first:pt-1'
-                            : 'font-cc-display text-2xl md:text-3xl font-medium text-[#3D3830] pt-3'
+                            ? 'font-sans text-xl md:text-2xl font-semibold text-[#3D3830] pt-5 pb-2 border-b border-[#B8965A]/30 first:pt-1'
+                            : 'font-sans text-2xl md:text-3xl font-bold tracking-[-0.02em] text-[#3D3830] pt-3'
                         }
                       >
                         {children}
@@ -2467,15 +2460,15 @@ const MiniAppRunner: React.FC = () => {
                       <h3
                         className={
                           isDossierView
-                            ? 'font-cc-display text-lg md:text-xl font-semibold text-[#3D3830] mt-5 mb-1.5 pl-3 border-l-2 border-[#B8965A] py-0.5'
-                            : 'font-cc-display text-2xl font-medium text-[#3D3830] pt-4'
+                            ? 'font-sans text-lg md:text-xl font-bold text-[#2D2923] tracking-[-0.018em] mt-5 mb-1.5 py-0.5'
+                            : 'font-sans text-lg md:text-xl font-bold text-[#2D2923] tracking-[-0.018em] pt-4'
                         }
                       >
                         {children}
                       </h3>
                     ),
                     h4: ({ children }) => (
-                      <h4 className="font-cc-display text-lg font-medium text-[#3D3830] pt-2">
+                      <h4 className="font-sans text-lg font-bold tracking-[-0.02em] text-[#3D3830] pt-2">
                         {children}
                       </h4>
                     ),
@@ -2544,7 +2537,7 @@ const MiniAppRunner: React.FC = () => {
                   <button
                     type="button"
                     onClick={handleDiscussInChat}
-                    className="min-h-[42px] inline-flex items-center gap-2 rounded-full bg-[#4A453D] px-5 py-2.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors cursor-pointer"
+                    className="min-h-[42px] inline-flex items-center gap-2 rounded-full cc-obsidian-btn px-5 py-2.5 text-xs font-semibold transition-colors cursor-pointer"
                   >
                     <MessageSquare className="h-3.5 w-3.5" />
                     <span>Explore Deeper in Chat</span>
@@ -2581,11 +2574,11 @@ const MiniAppRunner: React.FC = () => {
 
           {/* PAST READINGS HISTORY */}
           {!isLoading && (isLoadingReadings || pastReadings.length > 0) && (
-            <section className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-6 md:p-7 space-y-4">
+            <section className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-4 sm:p-6 md:p-7 space-y-4">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
                   <Clock className="h-4 w-4 text-[#8B7355]" />
-                  <h3 className="font-cc-display text-xl font-medium text-[#3D3830]">
+                  <h3 className="font-sans text-xl font-bold tracking-[-0.02em] text-[#3D3830]">
                     Past Readings
                   </h3>
                 </div>

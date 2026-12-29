@@ -43,10 +43,10 @@ export const HOME_BUTTON_STYLES = {
     'cc-smoked-glass-btn inline-flex items-center justify-center gap-1.5 rounded-full backdrop-blur-sm font-medium active:translate-y-[0.5px] transition-all cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6D3B3]',
   /** Compact circular icon button (close ×, utility). */
   iconCircle:
-    'cc-utility-pill h-7 w-7 inline-flex items-center justify-center rounded-full text-[#5C5449] hover:text-[#2D2923] active:translate-y-[0.5px] transition-all cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BFA980]',
-  /** Quiet borderless star toggle for cards — never overpowers Soft Glass icons or avatars. */
+    'cc-utility-pill h-8 w-8 sm:h-7 sm:w-7 inline-flex items-center justify-center rounded-full text-[#5C5449] hover:text-[#2D2923] active:translate-y-[0.5px] transition-all cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BFA980]',
+  /** Quiet borderless star toggle for cards — comfortable mobile hit area, restrained visual weight. */
   cardStar:
-    'h-6 w-6 inline-flex items-center justify-center rounded-full transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BFA980]',
+    'h-8 w-8 sm:h-6 sm:w-6 inline-flex items-center justify-center rounded-full transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BFA980]',
   /** Light-surface Soft Glass icon badge (Apps, shortcuts, light utility icons). */
   appGlyphBadge:
     'cc-glass-orb-light flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px]',
@@ -73,7 +73,7 @@ export const HomeSectionHeading: React.FC<HomeSectionHeadingProps> = ({
 
   return (
     <div className="space-y-0.5">
-      <div className="flex min-h-[26px] sm:min-h-[28px] items-center justify-between gap-2 sm:gap-3 min-w-0">
+      <div className="flex min-h-[32px] sm:min-h-[28px] items-center justify-between gap-2 sm:gap-3 min-w-0">
         <div className="space-y-0.5 min-w-0">
           {eyebrow && (
             <p
@@ -99,7 +99,7 @@ export const HomeSectionHeading: React.FC<HomeSectionHeadingProps> = ({
             {actionLabel && actionTo && (
               <Link
                 to={actionTo}
-                className={`h-6 sm:h-7 inline-flex items-center gap-1 text-[11.5px] sm:text-[12.5px] font-semibold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BFA980] rounded-lg px-0.5 ${
+                className={`min-h-[32px] sm:min-h-[28px] sm:h-7 -my-1 sm:my-0 px-1 sm:px-0.5 inline-flex items-center gap-1 text-[11.5px] sm:text-[12.5px] font-semibold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BFA980] rounded-lg ${
                   isDark
                     ? 'text-[#CCBB98] hover:text-[#FAF7F2]'
                     : 'text-[#6A5736] hover:text-[#2D2923]'
@@ -113,7 +113,7 @@ export const HomeSectionHeading: React.FC<HomeSectionHeadingProps> = ({
               <button
                 type="button"
                 onClick={onActionClick}
-                className={`h-6 sm:h-7 inline-flex items-center gap-1 text-[11.5px] sm:text-[12.5px] font-semibold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BFA980] rounded-lg px-0.5 ${
+                className={`min-h-[32px] sm:min-h-[28px] sm:h-7 -my-1 sm:my-0 px-1 sm:px-0.5 inline-flex items-center gap-1 text-[11.5px] sm:text-[12.5px] font-semibold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BFA980] rounded-lg ${
                   isDark
                     ? 'text-[#CCBB98] hover:text-[#FAF7F2]'
                     : 'text-[#6A5736] hover:text-[#2D2923]'
@@ -161,6 +161,10 @@ export interface HomeOverlayTileProps {
  * artwork fills brightly and vividly, with a compact soft bottom-left radial
  * smoked-obsidian scrim (~15% footprint) keeping titles legible right at the
  * corner with equidistant left & bottom padding. Never uses pure #000000.
+ *
+ * Archetype rule (`CC-COMP-003`): Reserved strictly for category and
+ * navigational destination cards. Product and package cards must use
+ * `HomeProductPackageCard` so titles and pricing sit below the artwork.
  */
 export const HomeOverlayTile: React.FC<HomeOverlayTileProps> = ({
   imageUrl,
@@ -207,7 +211,7 @@ export const HomeOverlayTile: React.FC<HomeOverlayTileProps> = ({
           {title}
         </p>
         {subtitle && (
-          <p className="mt-0.5 text-[11px] sm:text-[11.5px] text-[#E7E0D5]/92 leading-tight line-clamp-1 drop-shadow-[0_1px_2px_rgba(21,25,30,0.8)]">
+          <p className="mt-0.5 text-[11px] sm:text-[11.5px] text-[#E7E0D5]/90 leading-tight line-clamp-1 drop-shadow-[0_1px_2px_rgba(21,25,30,0.8)]">
             {subtitle}
           </p>
         )}
@@ -233,6 +237,94 @@ export const HomeOverlayTile: React.FC<HomeOverlayTileProps> = ({
       aria-controls={ariaControls}
       aria-label={ariaLabel || title}
       className={`${sharedClasses} cursor-pointer w-full`}
+    >
+      {inner}
+    </button>
+  );
+};
+
+export interface HomeProductPackageCardProps {
+  imageUrl: string;
+  title: string;
+  priceLabel: string;
+  selected?: boolean;
+  to?: string;
+  onClick?: () => void;
+  ariaExpanded?: boolean;
+  ariaControls?: string;
+  aspectClassName?: string;
+  className?: string;
+  ariaLabel?: string;
+}
+
+/**
+ * Canonical product / package card (`CC-COMP-003`, updated `UI-025`):
+ * Full-bleed background artwork filling the entire card with no separate footer.
+ * A smoked-obsidian directional bottom scrim (using inline `rgba(21,25,30,...)`
+ * so Tailwind v3 CDN never drops opacity steps, never pure `#000000`) guarantees
+ * crisp legibility for overlaid title and pricing across bright and dark art.
+ */
+export const HomeProductPackageCard: React.FC<HomeProductPackageCardProps> = ({
+  imageUrl,
+  title,
+  priceLabel,
+  selected = false,
+  to,
+  onClick,
+  ariaExpanded,
+  ariaControls,
+  aspectClassName = 'aspect-[4/3]',
+  className = '',
+  ariaLabel,
+}) => {
+  const inner = (
+    <>
+      <img
+        src={imageUrl}
+        alt=""
+        aria-hidden="true"
+        loading="lazy"
+        decoding="async"
+        referrerPolicy="no-referrer"
+        className="absolute inset-0 h-full w-full object-cover object-center transition-transform duration-500 group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_top,rgba(21,25,30,0.9)_0%,rgba(21,25,30,0.56)_44%,rgba(21,25,30,0.1)_76%,rgba(21,25,30,0)_100%)]"
+      />
+      <div className="relative z-10 mt-auto flex flex-col gap-1 p-3 sm:p-3.5 text-left min-w-0">
+        <p className="text-[13px] sm:text-[13.5px] font-semibold tracking-[-0.014em] text-[#FAF7F2] leading-[1.2] line-clamp-2 drop-shadow-[0_1px_3px_rgba(21,25,30,0.88)]">
+          {title}
+        </p>
+        <p className="font-mono tabular-nums text-[11.5px] sm:text-[12px] font-semibold text-[#F2DFB8] leading-tight drop-shadow-[0_1px_2px_rgba(21,25,30,0.88)]">
+          {priceLabel}
+        </p>
+      </div>
+    </>
+  );
+
+  const sharedClasses = `group relative flex w-full ${aspectClassName} flex-col justify-end overflow-hidden rounded-2xl border bg-[#1B2129] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_14px_28px_-16px_rgba(21,25,30,0.44)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] min-w-0 ${
+    selected
+      ? 'border-[#B8965A] ring-2 ring-[#B8965A]/70 shadow-[0_14px_28px_-16px_rgba(184,150,90,0.48)]'
+      : 'border-[#3D3830]/14 hover:border-[#B8965A]/55 shadow-[0_4px_14px_-10px_rgba(21,25,30,0.28)]'
+  } ${className}`;
+
+  if (to) {
+    return (
+      <Link to={to} aria-label={ariaLabel || `${title} — ${priceLabel}`} className={sharedClasses}>
+        {inner}
+      </Link>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-expanded={ariaExpanded}
+      aria-controls={ariaControls}
+      aria-label={ariaLabel || `${title} — ${priceLabel}`}
+      className={`${sharedClasses} cursor-pointer`}
     >
       {inner}
     </button>

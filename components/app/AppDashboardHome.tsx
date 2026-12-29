@@ -548,7 +548,7 @@ const AppDashboardHome: React.FC = () => {
             <button
               type="button"
               onClick={compactHeaderOnClose}
-              className="h-6 inline-flex items-center px-2 text-[11px] font-semibold text-[#6A5736] hover:text-[#2D2923] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] rounded-lg"
+              className="h-8 sm:h-6 inline-flex items-center px-2.5 sm:px-2 text-[11px] font-semibold text-[#6A5736] hover:text-[#2D2923] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] rounded-lg"
             >
               Collapse
             </button>
@@ -595,7 +595,7 @@ const AppDashboardHome: React.FC = () => {
   const openChatButton = (
     <Link
       to={openChatHref}
-      className={`${HOME_BUTTON_STYLES.obsidian} h-7 sm:h-8 px-2.5 sm:px-3 text-[11px] sm:text-[12px]`}
+      className={`${HOME_BUTTON_STYLES.obsidian} h-8 px-3 text-[11.5px] sm:text-[12px]`}
     >
       <span>Open Chat</span>
       <ArrowRight className="h-3 w-3 text-[#CCBB98]" aria-hidden="true" />
@@ -619,7 +619,7 @@ const AppDashboardHome: React.FC = () => {
                   onClick={() => handleToggleTracker(btn.id)}
                   className={`${
                     isOpen ? HOME_BUTTON_STYLES.obsidian : HOME_BUTTON_STYLES.ivory
-                  } h-8 w-full sm:w-auto shrink-0 px-2.5 sm:px-3 text-[11.5px] sm:text-[12px]`}
+                  } h-9 sm:h-8 w-full sm:w-auto shrink-0 px-2.5 sm:px-3 text-[11.5px] sm:text-[12px]`}
                 >
                   <span className={isOpen ? 'text-[#CCBB98]' : 'text-[#8B7355]'}>{btn.icon}</span>
                   <span>{btn.label}</span>
@@ -645,7 +645,7 @@ const AppDashboardHome: React.FC = () => {
         </div>
 
         {/* Compact Expandable Daily Reading Strip */}
-        <div className="rounded-xl border border-[#3D3830]/12 border-l-2 border-l-[#B8965A] bg-gradient-to-b from-[#FFFFFF] via-[#FDFBF7] to-[#F6F1E7] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_3px_10px_-6px_rgba(21,25,30,0.18)] overflow-hidden">
+        <div className="rounded-xl border border-[#3D3830]/12 bg-gradient-to-b from-[#FFFFFF] via-[#FDFBF7] to-[#F6F1E7] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_3px_10px_-6px_rgba(21,25,30,0.18)] overflow-hidden">
           <button
             type="button"
             onClick={() => setDailyReadingOpen((prev) => !prev)}
@@ -740,7 +740,7 @@ const AppDashboardHome: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setActiveTrackerTab(null)}
-                className="h-6 inline-flex items-center px-2 text-[11px] font-semibold text-[#6A5736] hover:text-[#2D2923] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] rounded-lg"
+                className="h-8 sm:h-6 inline-flex items-center px-2.5 sm:px-2 text-[11px] font-semibold text-[#6A5736] hover:text-[#2D2923] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] rounded-lg"
               >
                 Collapse
               </button>
@@ -790,11 +790,24 @@ const AppDashboardHome: React.FC = () => {
                     !chatActivity.isStreaming &&
                     chatActivity.completedUnread &&
                     chatActivity.conversationId === conv.id;
+                  const toneSeed = `${conv.id}:${conv.companion_name || ''}:${conv.pillar || ''}`;
+                  let toneHash = 0;
+                  for (let i = 0; i < toneSeed.length; i += 1) {
+                    toneHash = (toneHash * 31 + toneSeed.charCodeAt(i)) >>> 0;
+                  }
+                  const CONVERSATION_TONES = [
+                    'border-[#3D3830]/11 bg-gradient-to-b from-[#FFFFFF] to-[#FAF7F2] hover:border-[#BFA980]/55',
+                    'border-[#8E7648]/15 bg-gradient-to-b from-[#FCF9F2] to-[#F5EFE3] hover:border-[#B8965A]/55',
+                    'border-[#5E6964]/14 bg-gradient-to-b from-[#F7F9F7] to-[#EEF1ED] hover:border-[#7B8B83]/50',
+                    'border-[#7A6358]/14 bg-gradient-to-b from-[#FBF8F5] to-[#F3ECE6] hover:border-[#A4887A]/50',
+                    'border-[#595F6A]/14 bg-gradient-to-b from-[#F8F9FA] to-[#EFF0F2] hover:border-[#7D8594]/50',
+                  ] as const;
+                  const cardToneClass = CONVERSATION_TONES[toneHash % CONVERSATION_TONES.length];
                   return (
                     <Link
                       key={conv.id}
                       to={`/app/chat/${conv.id}`}
-                      className={`snap-start shrink-0 w-[196px] sm:w-[236px] md:w-auto group flex flex-col justify-between gap-2 ${HOME_BUTTON_STYLES.functionalCard} p-2.5 sm:p-3 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BFA980] min-w-0`}
+                      className={`snap-start shrink-0 w-[196px] sm:w-[236px] md:w-auto group flex flex-col justify-between gap-2 rounded-[20px] rounded-bl-[6px] border ${cardToneClass} shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_2px_10px_-6px_rgba(61,56,48,0.16)] transition-all p-3 sm:p-3.5 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BFA980] min-w-0`}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <span className="shrink-0">
@@ -832,7 +845,7 @@ const AppDashboardHome: React.FC = () => {
                       </div>
 
                       <div className="min-w-0 space-y-0.5">
-                        <p className="text-[13.5px] font-semibold text-[#2D2923] leading-snug line-clamp-2">
+                        <p className="text-[13.5px] font-normal text-[#2D2923] leading-snug line-clamp-2">
                           {conv.title || conv.companion_name || 'Consultation'}
                         </p>
                         <p className="text-[11px] text-[#6B6256] truncate">
@@ -913,7 +926,7 @@ const AppDashboardHome: React.FC = () => {
                                 : `Add ${companion.name} to favourites`
                             }
                             aria-pressed={fav}
-                            className={`${HOME_BUTTON_STYLES.cardStar} -mt-0.5 -mr-0.5 ${
+                            className={`${HOME_BUTTON_STYLES.cardStar} -mt-1.5 -mr-1.5 sm:-mt-0.5 sm:-mr-0.5 ${
                               fav
                                 ? 'text-[#B8965A] hover:bg-[#F4EFE6]'
                                 : 'text-[#A09688] hover:text-[#2D2923] hover:bg-[#F4EFE6]'
@@ -979,15 +992,14 @@ const AppDashboardHome: React.FC = () => {
         {renderDashaBlock()}
       </section>
 
-      {/* ─── SECTION 5: EXPLORE YOUR BIRTH CHART (4 FLAGSHIPS INSIDE OBSIDIAN CHAMBER) ─── */}
-      <section aria-label="Explore your birth chart">
-        <div className="cc-obsidian-chamber rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 space-y-3">
-          <HomeSectionHeading
-            title="Explore your birth chart"
-            actionLabel="Manage charts"
-            actionTo="/app/profiles"
-            tone="dark"
-          />
+      {/* ─── SECTION 5: EXPLORE YOUR BIRTH CHART (HEADING OUTSIDE, 4 FLAGSHIPS INSIDE OBSIDIAN CHAMBER) ─── */}
+      <section aria-label="Explore your birth chart" className="space-y-2.5">
+        <HomeSectionHeading
+          title="Explore your birth chart"
+          actionLabel="Manage charts"
+          actionTo="/app/profiles"
+        />
+        <div className="cc-obsidian-chamber rounded-2xl sm:rounded-3xl p-3.5 sm:p-5">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
             {HOME_BIRTH_CHART_FLAGSHIPS.map((card) => (
               <HomeOverlayTile
@@ -1093,7 +1105,7 @@ const AppDashboardHome: React.FC = () => {
                           : `Add ${entry.title} to favourites`
                       }
                       aria-pressed={fav}
-                      className={`${HOME_BUTTON_STYLES.cardStar} -mt-0.5 -mr-0.5 ${
+                      className={`${HOME_BUTTON_STYLES.cardStar} -mt-1.5 -mr-1.5 sm:-mt-0.5 sm:-mr-0.5 ${
                         fav
                           ? 'text-[#B8A680] hover:bg-[#F2ECE1]'
                           : 'text-[#A09688] hover:text-[#2D2923] hover:bg-[#F2ECE1]'

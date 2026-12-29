@@ -6,9 +6,37 @@ import type {
   InstantClarityProductDTO,
 } from '../../instantClarity/types';
 import { getDossierCoverArtwork } from '../reports/dossierArtwork';
+import {
+  assignUniqueMediaAssets,
+  getMediaAssetUrl,
+  type MediaAssetTheme,
+} from '../../../lib/mediaAssetLibrary';
 import { formatFixedUsd } from '../../../lib/currency';
 import { HOME_CLARITY_BANNER_ART } from './homeConfig';
-import { HOME_BUTTON_STYLES, HomeOverlayTile } from './HomeVisualPrimitives';
+import { HOME_BUTTON_STYLES, HomeProductPackageCard } from './HomeVisualPrimitives';
+
+function inferPackageThemes(pkg: InstantClarityProductDTO): MediaAssetTheme[] {
+  const haystack = `${pkg.topicSlug || ''} ${pkg.topicName || ''} ${pkg.slug || ''} ${pkg.name || ''}`.toLowerCase();
+  if (/marriage|married|spouse|wedding|love|romance|relationship|partner|union|reconcil/.test(haystack)) {
+    return ['twilight', 'moon', 'water', 'warmth', 'dusk', 'marriage', 'love'];
+  }
+  if (/child|parent|family|home|fertility/.test(haystack)) {
+    return ['forest', 'sunbeams', 'mist', 'dawn'];
+  }
+  if (/wealth|money|finance|prosper|invest|income|abundance/.test(haystack)) {
+    return ['wealth', 'sun', 'compass', 'fire', 'canyon'];
+  }
+  if (/career|leader|business|calling|job|profession|work|promotion|purpose/.test(haystack)) {
+    return ['mountain', 'dawn', 'compass', 'sun', 'canyon', 'career'];
+  }
+  if (/phase|stuck|second|change|transform|turning|eclipse|shadow|karma|transition|timing|time/.test(haystack)) {
+    return ['eclipse', 'stars', 'cosmos', 'moon', 'transition', 'time'];
+  }
+  if (/health|wellbeing|peace|calm|mind|burnout|stress/.test(haystack)) {
+    return ['calm', 'mist', 'water', 'forest', 'wellbeing'];
+  }
+  return ['celestial', 'manuscript', 'wisdom', 'stars', 'sky'];
+}
 
 // Lazy-mount the existing UniversalConsultationForm only when user opens a package or custom mode
 const LazyUniversalConsultationForm = lazy(
@@ -131,6 +159,18 @@ export const HomeInstantClaritySection: React.FC<HomeInstantClaritySectionProps>
     return products.filter((p) => p.topicSlug === activeTopicSlug);
   }, [activeTopicSlug, products]);
 
+  // Assign a unique, mood-matched curated landscape photo to every package card lacking Admin artwork.
+  const packageMediaMap = useMemo(() => {
+    const entries = products
+      .filter((pkg) => !pkg.artworkUrl)
+      .map((pkg) => ({
+        key: pkg.id || pkg.slug,
+        themes: inferPackageThemes(pkg),
+      }));
+    if (entries.length === 0) return {};
+    return assignUniqueMediaAssets(entries, { orientation: 'landscape', usage: 'card' });
+  }, [products]);
+
   const supportsCustom = Boolean(
     catalog?.customTemplateAvailable !== false && (catalog?.customPricing || isPreviewMode)
   );
@@ -252,33 +292,36 @@ export const HomeInstantClaritySection: React.FC<HomeInstantClaritySectionProps>
           {[0, 1, 2, 3, 4].map((idx) => (
             <div
               key={idx}
-              className="shrink-0 w-[204px] sm:w-[236px] md:w-auto aspect-[16/10] rounded-2xl bg-[#EAE3D7] animate-pulse"
+              className="shrink-0 w-[184px] sm:w-[216px] md:w-auto aspect-[4/3] overflow-hidden rounded-2xl border border-[#3D3830]/10 bg-[#EAE3D7] animate-pulse"
             />
           ))}
         </div>
       ) : filteredProducts.length > 0 ? (
         <div className="flex gap-2.5 sm:gap-3.5 overflow-x-auto overscroll-x-contain pb-1 snap-x no-scrollbar md:grid md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 md:overflow-visible">
           {filteredProducts.map((pkg) => {
-            const art = pkg.artworkUrl
-              ? { url: pkg.artworkUrl }
-              : getDossierCoverArtwork({
-                  category: pkg.topicName || pkg.topicSlug || 'general',
-                  reportName: pkg.name,
-                  seed: pkg.id,
-                });
+            const mediaAsset = !pkg.artworkUrl ? packageMediaMap[pkg.id || pkg.slug] : undefined;
+            const artUrl = pkg.artworkUrl
+              ? pkg.artworkUrl
+              : mediaAsset
+                ? getMediaAssetUrl(mediaAsset, 'card')
+                : getDossierCoverArtwork({
+                    category: pkg.topicName || pkg.topicSlug || 'general',
+                    reportName: pkg.name,
+                    seed: pkg.id,
+                  }).url;
             const isSelected =
               panelOpen && activeMode === 'package' && selectedProductSlug === pkg.slug;
             return (
-              <div key={pkg.id} className="snap-start shrink-0 w-[178px] sm:w-[216px] md:w-auto min-w-0">
-                <HomeOverlayTile
-                  imageUrl={art.url}
+              <div key={pkg.id} className="snap-start shrink-0 w-[184px] sm:w-[216px] md:w-auto min-w-0 flex">
+                <HomeProductPackageCard
+                  imageUrl={artUrl}
                   title={pkg.name}
-                  subtitle={formatFixedUsd(pkg.priceCredits)}
-                  aspectClassName="aspect-[16/10]"
+                  priceLabel={formatFixedUsd(pkg.priceCredits)}
+                  selected={isSelected}
+                  aspectClassName="aspect-[4/3]"
                   ariaExpanded={isSelected}
                   ariaControls={hasMountedForm ? 'home-clarity-form-panel' : undefined}
                   onClick={() => handleTogglePackage(pkg)}
-                  className={isSelected ? 'ring-2 ring-[#B8965A] border-[#B8965A]' : ''}
                 />
               </div>
             );
@@ -320,7 +363,7 @@ export const HomeInstantClaritySection: React.FC<HomeInstantClaritySectionProps>
             <div className="flex items-center gap-1.5 shrink-0">
               <Link
                 to="/app/reports"
-                className="h-7 inline-flex items-center gap-1 text-[11.5px] font-semibold text-[#6A5736] hover:text-[#2D2923] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] rounded-lg px-1"
+                className="min-h-[32px] sm:h-7 inline-flex items-center gap-1 text-[11.5px] font-semibold text-[#6A5736] hover:text-[#2D2923] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] rounded-lg px-1"
               >
                 <span>All consultations</span>
                 <ArrowRight className="h-3 w-3" aria-hidden="true" />

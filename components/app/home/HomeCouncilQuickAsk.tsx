@@ -250,7 +250,7 @@ export const HomeCouncilQuickAsk: React.FC<HomeCouncilQuickAskProps> = ({
               <button
                 type="submit"
                 disabled={!activeGuide.available}
-                className={`${HOME_BUTTON_STYLES.brass} h-7 sm:h-8 px-3.5 text-[11.5px] sm:text-[12px] disabled:opacity-50 disabled:cursor-not-allowed`}
+                className={`${HOME_BUTTON_STYLES.brass} h-8 px-3.5 text-[11.5px] sm:text-[12px] disabled:opacity-50 disabled:cursor-not-allowed`}
               >
                 <span>Ask</span>
                 <Send className="h-3 w-3" aria-hidden="true" />

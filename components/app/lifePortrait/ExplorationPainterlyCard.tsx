@@ -185,20 +185,23 @@ export const ObsidianBrassTextPlate: React.FC<ObsidianBrassTextPlateProps> = ({
         }}
       />
 
-      {/* Optional subtle translucent Play glyph in top-right corner for video-backed plates */}
+      {/* Optional subtle rounded translucent Play glyph inset cleanly in top-right corner for video-backed plates */}
       {showPlayHint && (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute top-2 right-2 z-10 inline-flex items-center justify-center opacity-40 transition-opacity duration-200 group-hover:opacity-80"
+          className="pointer-events-none absolute top-3 right-3 z-10 inline-flex items-center justify-center opacity-45 transition-opacity duration-200 group-hover:opacity-85"
         >
           <svg
-            width="10"
-            height="11"
-            viewBox="0 0 10 11"
+            width="14"
+            height="14"
+            viewBox="0 0 16 16"
             fill="none"
             className="text-[#CCBB98]"
           >
-            <path d="M1.2 1.1L9 5.5L1.2 9.9V1.1Z" fill="currentColor" />
+            <path
+              d="M4.2 3.35C4.2 2.42 5.21 1.84 6.02 2.3L13.1 6.45C13.91 6.92 13.91 8.08 13.1 8.55L6.02 12.7C5.21 13.16 4.2 12.58 4.2 11.65V3.35Z"
+              fill="currentColor"
+            />
           </svg>
         </span>
       )}

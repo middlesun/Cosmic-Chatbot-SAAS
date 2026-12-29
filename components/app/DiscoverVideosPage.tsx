@@ -2080,16 +2080,18 @@ const DiscoverVideosPage: React.FC = () => {
                                 data-active={isActive ? 'true' : undefined}
                                 selected={isActive}
                                 onClick={() => handleSelectSnapshotPlanet(planet)}
-                                className={`min-h-[32px] shrink-0 whitespace-nowrap inline-flex items-center gap-1 ${
+                                leadingIcon={
+                                  <span aria-hidden="true" className="text-[12px] leading-none">
+                                    {SNAPSHOT_PLANET_GLYPHS[planet]}
+                                  </span>
+                                }
+                                className={`min-h-[32px] shrink-0 whitespace-nowrap ${
                                   isActive
                                     ? '!bg-[#7E6549] !border-[#71593F] !text-[#FAF7F2] hover:!bg-[#71593F] !shadow-[inset_0_1px_0_rgba(255,250,242,0.20),0_1px_3px_rgba(113,89,63,0.22)]'
                                     : ''
                                 }`}
                               >
-                                <span aria-hidden="true" className="text-[12px] leading-none">
-                                  {SNAPSHOT_PLANET_GLYPHS[planet]}
-                                </span>
-                                <span>{planet}</span>
+                                {planet}
                               </FilterChip>
                             );
                           })}
@@ -3481,41 +3483,33 @@ const PersonalisedTopicGalleryBanner: React.FC<PersonalisedTopicGalleryBannerPro
     />
   );
 
+  const headerContent = (
+    <div className="min-w-0 space-y-0.5">
+      {contextHeading && (
+        <div className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#8B7355] truncate">
+          {contextHeading}
+        </div>
+      )}
+      <h2 className="font-cc-display text-lg sm:text-xl font-bold text-[#3D3830] leading-snug">
+        {section.title}
+      </h2>
+      {explanationText && (
+        <p className="text-xs sm:text-[13px] text-[#5C5449] leading-relaxed">
+          {explanationText}
+        </p>
+      )}
+      {!subjectMatch.matched && subjectMatch.truthLine && (
+        <p className="text-xs text-[#6E665B] pt-0.5">{subjectMatch.truthLine}</p>
+      )}
+    </div>
+  );
+
   return (
     <section
       aria-label={`Gallery header for ${section.title}`}
       className="rounded-2xl border border-[#3D3830]/10 bg-[#FDFBF7] px-4 py-3.5 sm:px-5 sm:py-4 space-y-3 min-w-0"
     >
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 min-w-0">
-        <div className="min-w-0 space-y-0.5">
-          {contextHeading && (
-            <div className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#8B7355] truncate">
-              {contextHeading}
-            </div>
-          )}
-          <h2 className="font-cc-display text-lg sm:text-xl font-bold text-[#3D3830] leading-snug">
-            {section.title}
-          </h2>
-          {explanationText && (
-            <p className="text-xs sm:text-[13px] text-[#5C5449] leading-relaxed">
-              {explanationText}
-            </p>
-          )}
-          {!subjectMatch.matched && subjectMatch.truthLine && (
-            <p className="text-xs text-[#6E665B] pt-0.5">{subjectMatch.truthLine}</p>
-          )}
-        </div>
-
-        {/* Single unified action bar matching height & editorial style */}
-        {!showWhatItMeans && (
-          <div className="flex items-center gap-2 shrink-0">
-            {askCouncilBtn}
-            {webSearchPopover}
-          </div>
-        )}
-      </div>
-
-      {showWhatItMeans && subjectMatch.matched && interpretationContext && (
+      {showWhatItMeans && subjectMatch.matched && interpretationContext ? (
         <WhatItMeansBlock
           profileId={interpretationContext.profileId}
           chartVersion={interpretationContext.chartVersion}
@@ -3528,8 +3522,8 @@ const PersonalisedTopicGalleryBanner: React.FC<PersonalisedTopicGalleryBannerPro
           themeVariant="learning"
           presentation="sheet"
           showTeaser
-          stretchActions
-          actionsClassName="flex items-center gap-2 min-w-0"
+          headerSlot={headerContent}
+          actionsClassName="flex flex-wrap items-center gap-2 shrink-0 md:justify-end min-w-0"
           onAskCouncil={handleAskTopicCouncil}
           creditCostLabel={costLabel}
           creditCost={interpretationContext.policy?.creditCost ?? null}
@@ -3546,6 +3540,16 @@ const PersonalisedTopicGalleryBanner: React.FC<PersonalisedTopicGalleryBannerPro
             </>
           }
         />
+      ) : (
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 min-w-0">
+          {headerContent}
+          {!showWhatItMeans && (
+            <div className="flex flex-wrap items-center gap-2 shrink-0 md:justify-end">
+              {askCouncilBtn}
+              {webSearchPopover}
+            </div>
+          )}
+        </div>
       )}
     </section>
   );

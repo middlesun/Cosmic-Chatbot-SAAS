@@ -13860,4 +13860,209 @@ router.put('/appearance', async (req: AuthenticatedRequest, res) => {
   }
 });
 
+// =============================================================================
+// DESIGN CONTROL CENTRE & GOVERNANCE REGISTRY (reuses public.platform_settings)
+// =============================================================================
+router.get('/design-governance', async (_req: AuthenticatedRequest, res) => {
+  try {
+    const fsMod = await import('node:fs');
+    const pathMod = await import('node:path');
+    const {
+      computeRegistryChecksum,
+      computeSyncState,
+      createSeedDesignGovernanceRegistry,
+    } = await import('../../lib/designGovernance');
+    const { readPlatformSettingJson } = await import('../services/platformSettings');
+
+    const repoPath = pathMod.resolve(process.cwd(), 'docs', 'design-governance.json');
+    let repoRegistry = createSeedDesignGovernanceRegistry();
+    if (fsMod.existsSync(repoPath)) {
+      try {
+        const parsed = JSON.parse(fsMod.readFileSync(repoPath, 'utf8'));
+        if (parsed && Array.isArray(parsed.items)) {
+          repoRegistry = parsed;
+        }
+      } catch {
+        // Fallback to seed safely
+      }
+    }
+    const repoChecksum = repoRegistry.checksum || computeRegistryChecksum(repoRegistry);
+    const dbRaw = await readPlatformSettingJson<typeof repoRegistry>('design_governance_registry');
+    const hasDb = Boolean(dbRaw && Array.isArray(dbRaw.items));
+    const dbRegistry = hasDb ? (dbRaw as typeof repoRegistry) : null;
+    const dbChecksum = dbRegistry ? dbRegistry.checksum || computeRegistryChecksum(dbRegistry) : null;
+    const { syncState, driftDetails } = computeSyncState({
+      dbVersion: dbRegistry ? dbRegistry.registryVersion : null,
+      dbChecksum,
+      repoVersion: repoRegistry.registryVersion,
+      repoChecksum,
+    });
+    const activeRegistry =
+      dbRegistry && (!repoRegistry || dbRegistry.registryVersion >= repoRegistry.registryVersion)
+        ? dbRegistry
+        : repoRegistry;
+
+    res.json({
+      registry: activeRegistry,
+      syncState,
+      storageSource: dbRegistry ? 'platform_settings' : 'repo_file',
+      dbVersion: dbRegistry?.registryVersion ?? null,
+      repoVersion: repoRegistry.registryVersion,
+      dbChecksum,
+      repoChecksum,
+      driftDetails,
+      supabaseAvailable: Boolean(getSupabaseAdmin()),
+      devRepoWriteAllowed: process.env.NODE_ENV !== 'production',
+    });
+  } catch (err) {
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Failed to load design governance registry.',
+    });
+  }
+});
+
+router.post('/design-governance/decisions', async (req: AuthenticatedRequest, res) => {
+  try {
+    if (!req.appUser?.id) {
+      res.status(401).json({ error: 'Unauthorized' });
+      return;
+    }
+    const fsMod = await import('node:fs');
+    const pathMod = await import('node:path');
+    const {
+      applyDecisionBatch,
+      computeRegistryChecksum,
+      computeSyncState,
+      createSeedDesignGovernanceRegistry,
+    } = await import('../../lib/designGovernance');
+    const { readPlatformSettingJson, savePlatformSetting } = await import('../services/platformSettings');
+
+    const repoPath = pathMod.resolve(process.cwd(), 'docs', 'design-governance.json');
+    let repoRegistry = createSeedDesignGovernanceRegistry();
+    if (fsMod.existsSync(repoPath)) {
+      try {
+        const parsed = JSON.parse(fsMod.readFileSync(repoPath, 'utf8'));
+        if (parsed && Array.isArray(parsed.items)) repoRegistry = parsed;
+      } catch {
+        // Fallback safely
+      }
+    }
+    const dbRaw = await readPlatformSettingJson<typeof repoRegistry>('design_governance_registry');
+    const current = dbRaw && Array.isArray(dbRaw.items) ? (dbRaw as typeof repoRegistry) : repoRegistry;
+
+    const actor = req.appUser.full_name || req.appUser.email || req.appUser.id;
+    const outcome = applyDecisionBatch({
+      current,
+      submission: req.body,
+      actor,
+      source: 'db',
+    });
+    if (!outcome.ok) {
+      const status = outcome.code === 'VERSION_CONFLICT' || outcome.code === 'STALE_REVISION' ? 409 : 400;
+      res.status(status).json({ error: outcome.message, code: outcome.code, currentVersion: current.registryVersion });
+      return;
+    }
+
+    const saved = await savePlatformSetting('design_governance_registry', outcome.next, req.appUser.id);
+    if (!saved.ok) {
+      res.status(503).json({ error: saved.error || 'Failed to save design decisions.' });
+      return;
+    }
+
+    const repoChecksum = repoRegistry.checksum || computeRegistryChecksum(repoRegistry);
+    const { syncState, driftDetails } = computeSyncState({
+      dbVersion: outcome.next.registryVersion,
+      dbChecksum: outcome.next.checksum,
+      repoVersion: repoRegistry.registryVersion,
+      repoChecksum,
+    });
+
+    res.json({
+      ok: true,
+      updatedCount: outcome.updatedCount,
+      registry: outcome.next,
+      syncState,
+      storageSource: 'platform_settings',
+      dbVersion: outcome.next.registryVersion,
+      repoVersion: repoRegistry.registryVersion,
+      dbChecksum: outcome.next.checksum,
+      repoChecksum,
+      driftDetails,
+      supabaseAvailable: true,
+      devRepoWriteAllowed: process.env.NODE_ENV !== 'production',
+    });
+  } catch (err) {
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Failed to save design decisions.',
+    });
+  }
+});
+
+router.get('/design-governance/export', async (_req: AuthenticatedRequest, res) => {
+  try {
+    const fsMod = await import('node:fs');
+    const pathMod = await import('node:path');
+    const { createSeedDesignGovernanceRegistry } = await import('../../lib/designGovernance');
+    const { readPlatformSettingJson } = await import('../services/platformSettings');
+    const repoPath = pathMod.resolve(process.cwd(), 'docs', 'design-governance.json');
+    let repoRegistry = createSeedDesignGovernanceRegistry();
+    if (fsMod.existsSync(repoPath)) {
+      try {
+        const parsed = JSON.parse(fsMod.readFileSync(repoPath, 'utf8'));
+        if (parsed && Array.isArray(parsed.items)) repoRegistry = parsed;
+      } catch {
+        // ignore
+      }
+    }
+    const dbRaw = await readPlatformSettingJson<typeof repoRegistry>('design_governance_registry');
+    const payload = dbRaw && Array.isArray(dbRaw.items) ? dbRaw : repoRegistry;
+    res.setHeader('Content-Type', 'application/json');
+    res.setHeader('Content-Disposition', 'attachment; filename="design-governance.json"');
+    res.send(JSON.stringify(payload, null, 2) + '\n');
+  } catch (err) {
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Failed to export design governance snapshot.',
+    });
+  }
+});
+
+router.post('/design-governance/sync-to-repo', async (req: AuthenticatedRequest, res) => {
+  if (process.env.NODE_ENV === 'production') {
+    res.status(403).json({ error: 'Repository snapshot write is restricted to development environments.' });
+    return;
+  }
+  try {
+    const fsMod = await import('node:fs');
+    const pathMod = await import('node:path');
+    const { createSeedDesignGovernanceRegistry } = await import('../../lib/designGovernance');
+    const { readPlatformSettingJson } = await import('../services/platformSettings');
+
+    const repoPath = pathMod.resolve(process.cwd(), 'docs', 'design-governance.json');
+    const dbRaw = await readPlatformSettingJson<ReturnType<typeof createSeedDesignGovernanceRegistry>>(
+      'design_governance_registry'
+    );
+    const payload = dbRaw && Array.isArray(dbRaw.items) ? dbRaw : null;
+    if (!payload) {
+      res.status(400).json({ error: 'No database registry found to sync.' });
+      return;
+    }
+    if (fsMod.existsSync(repoPath) && !req.body?.force) {
+      const existing = JSON.parse(fsMod.readFileSync(repoPath, 'utf8'));
+      if (Number(existing?.registryVersion || 0) > payload.registryVersion) {
+        res.status(409).json({
+          error: `Refusing to overwrite newer repo snapshot (v${existing.registryVersion}) with older DB version (v${payload.registryVersion}).`,
+          code: 'REPO_NEWER',
+        });
+        return;
+      }
+    }
+    fsMod.writeFileSync(repoPath, JSON.stringify(payload, null, 2) + '\n', 'utf8');
+    res.json({ ok: true, syncedVersion: payload.registryVersion, checksum: payload.checksum });
+  } catch (err) {
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Failed to sync governance snapshot to repository.',
+    });
+  }
+});
+
 export default router;

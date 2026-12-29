@@ -72,6 +72,8 @@ export interface WhatItMeansBlockProps {
   disabledReason?: string | null;
   initialStatus?: SubjectInterpretationStatusItem | null;
   onStatusChange?: (item: SubjectInterpretationStatusItem) => void;
+  /** Optional header content (title/subtitle) rendered to the left of the action bar on desktop while keeping teasers/notices full width below. */
+  headerSlot?: React.ReactNode;
   /** Optional sibling actions kept permanently visible on the same bar (e.g. Videos). */
   leadingAction?: React.ReactNode;
   /** Optional sibling actions kept permanently visible on the same bar (e.g. Ask Council). */
@@ -529,6 +531,7 @@ export const WhatItMeansBlock: React.FC<WhatItMeansBlockProps> = ({
   disabledReason,
   initialStatus = null,
   onStatusChange,
+  headerSlot,
   leadingAction,
   trailingAction,
   compact = false,
@@ -1426,7 +1429,21 @@ export const WhatItMeansBlock: React.FC<WhatItMeansBlockProps> = ({
 
   return (
     <div className={`min-w-0 max-w-full ${className}`}>
-      {hasSiblingBar ? (
+      {headerSlot ? (
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 min-w-0">
+          <div className="min-w-0">{headerSlot}</div>
+          <div
+            className={
+              actionsClassName ||
+              'flex flex-wrap items-center gap-2 shrink-0 md:justify-end min-w-0'
+            }
+          >
+            {leadingAction}
+            {triggerButton}
+            {trailingAction}
+          </div>
+        </div>
+      ) : hasSiblingBar ? (
         <div className={actionsClassName || 'flex flex-wrap items-center gap-2 min-w-0'}>
           {leadingAction}
           {triggerButton}

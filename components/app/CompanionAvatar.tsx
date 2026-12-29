@@ -115,7 +115,7 @@ const CompanionAvatar: React.FC<CompanionAvatarProps> = ({
         </>
       ) : (
         <span
-          className="font-cc-display font-semibold tracking-wide leading-none"
+          className="font-sans font-semibold tracking-wide leading-none"
           aria-hidden="true"
         >
           {initials}

@@ -1616,7 +1616,8 @@ export type PlatformSettingKey =
   | 'life_portrait_config'
   | 'store_catalog_config'
   | 'instant_clarity_global_settings'
-  | 'subject_interpretation_config';
+  | 'subject_interpretation_config'
+  | 'design_governance_registry';
 
 export async function readPlatformSettingJson<T>(
   key: PlatformSettingKey

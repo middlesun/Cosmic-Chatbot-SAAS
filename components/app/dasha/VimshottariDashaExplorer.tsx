@@ -680,28 +680,28 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
               </h2>
             </div>
 
-            <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2 sm:gap-2.5 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 shrink-0">
               <Link
                 to={insightsUrl}
                 className={
                   mobileCompactLayout
-                    ? 'cc-brass-pill min-h-[40px] sm:min-h-[44px] inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-full px-3 py-2 sm:px-5 sm:py-2.5 text-[11.5px] sm:text-sm font-semibold hover:brightness-[1.03] transition-all motion-reduce:transition-none whitespace-nowrap'
-                    : 'cc-brass-pill min-h-[42px] sm:min-h-[44px] inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-full px-3 py-2 sm:px-5 sm:py-2.5 text-xs sm:text-sm font-semibold hover:brightness-[1.03] transition-all motion-reduce:transition-none whitespace-nowrap'
+                    ? 'cc-brass-pill flex-auto sm:flex-none min-h-[40px] sm:min-h-[44px] inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-full px-3 py-2 sm:px-5 sm:py-2.5 text-[11.5px] sm:text-sm font-semibold hover:brightness-[1.03] transition-all motion-reduce:transition-none whitespace-nowrap'
+                    : 'cc-brass-pill flex-auto sm:flex-none min-h-[42px] sm:min-h-[44px] inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-full px-3 py-2 sm:px-5 sm:py-2.5 text-xs sm:text-sm font-semibold hover:brightness-[1.03] transition-all motion-reduce:transition-none whitespace-nowrap'
                 }
               >
                 <Layers className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
-                <span className="truncate">Explore Life Chapters</span>
+                <span>Explore Life Chapters</span>
               </Link>
               <Link
                 to={askUrl}
                 className={
                   mobileCompactLayout
-                    ? 'min-h-[40px] sm:min-h-[44px] inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-full border border-white/20 bg-white/[0.09] px-3 py-2 sm:px-5 sm:py-2.5 text-[11.5px] sm:text-sm font-medium text-[#FAF7F2] shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] hover:bg-white/[0.15] transition-all motion-reduce:transition-none whitespace-nowrap'
-                    : 'min-h-[42px] sm:min-h-[44px] inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-full border border-white/20 bg-white/[0.09] px-3 py-2 sm:px-5 sm:py-2.5 text-xs sm:text-sm font-medium text-[#FAF7F2] shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] hover:bg-white/[0.15] transition-all motion-reduce:transition-none whitespace-nowrap'
+                    ? 'flex-auto sm:flex-none min-h-[40px] sm:min-h-[44px] inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-full border border-white/20 bg-white/[0.09] px-3 py-2 sm:px-5 sm:py-2.5 text-[11.5px] sm:text-sm font-medium text-[#FAF7F2] shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] hover:bg-white/[0.15] transition-all motion-reduce:transition-none whitespace-nowrap'
+                    : 'flex-auto sm:flex-none min-h-[42px] sm:min-h-[44px] inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-full border border-white/20 bg-white/[0.09] px-3 py-2 sm:px-5 sm:py-2.5 text-xs sm:text-sm font-medium text-[#FAF7F2] shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] hover:bg-white/[0.15] transition-all motion-reduce:transition-none whitespace-nowrap'
                 }
               >
                 <MessageSquare className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-[#D6C6A5] shrink-0" />
-                <span className="truncate">Ask Council</span>
+                <span>Ask Council</span>
               </Link>
             </div>
           </div>

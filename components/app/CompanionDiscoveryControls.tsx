@@ -147,10 +147,10 @@ const CompanionDiscoveryControls: React.FC<CompanionDiscoveryControlsProps> = ({
                   role="tab"
                   aria-selected={isActive}
                   onClick={() => handleSelectCategory(tab.id)}
-                  className={`min-h-[40px] shrink-0 rounded-full px-4 py-2 text-xs sm:text-[13px] transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`min-h-[40px] shrink-0 rounded-full px-4 py-2 text-xs sm:text-[13px] transition-all cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
                     isActive
-                      ? 'bg-[#4A453D] text-[#FAF7F2] font-bold hover:bg-[#38342E]'
-                      : 'border border-[rgba(61,56,48,0.12)] bg-[#FFFFFF] text-[#3D3830] font-semibold hover:bg-[#F3EDE2] hover:border-[rgba(61,56,48,0.24)]'
+                      ? 'cc-obsidian-btn font-semibold'
+                      : 'cc-utility-pill text-[#3D3830] font-semibold'
                   }`}
                 >
                   <span>{tab.label}</span>
@@ -188,7 +188,7 @@ const CompanionDiscoveryControls: React.FC<CompanionDiscoveryControlsProps> = ({
               type="button"
               onClick={() => onChangeSearchQuery('')}
               aria-label={`Clear ${COMPANION_LABEL_SINGULAR.toLowerCase()} search`}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-full text-[#8B8275] hover:text-[#3D3830] hover:bg-[#EAE3D7] cursor-pointer"
+              className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex h-7 w-7 items-center justify-center rounded-full text-[#8B8275] hover:text-[#3D3830] hover:bg-[#EAE3D7] cursor-pointer"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -301,7 +301,7 @@ const CompanionDiscoveryControls: React.FC<CompanionDiscoveryControlsProps> = ({
                 onChangeSpecialization?.(null);
                 onChangeSituationChip?.(null);
               }}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(61,56,48,0.15)] bg-[#FDFBF7] px-3 py-1 text-[11px] font-medium text-[#3D3830] hover:bg-[#EAE3D7] transition-colors cursor-pointer"
+              className="min-h-[32px] inline-flex items-center gap-1.5 rounded-full border border-[rgba(61,56,48,0.15)] bg-[#FDFBF7] px-3 py-1 text-[11px] font-medium text-[#3D3830] hover:bg-[#EAE3D7] transition-colors cursor-pointer"
             >
               <span>{other.label}</span>
               <span className="font-mono tabular-nums text-[10px] text-[#8B8275]">

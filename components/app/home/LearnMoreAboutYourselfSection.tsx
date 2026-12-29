@@ -548,7 +548,7 @@ export const LearnMoreAboutYourselfSection: React.FC<LearnMoreAboutYourselfSecti
               type="button"
               onClick={handleShuffle}
               aria-label="Shuffle chart-matched topics"
-              className="h-6 sm:h-7 px-1.5 sm:px-2.5 inline-flex items-center justify-center gap-1 rounded-full text-[11px] sm:text-[11.5px] font-semibold text-[#6A5736] hover:text-[#2D2923] hover:bg-[#EFEAE0]/80 transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BFA980]"
+              className="h-8 sm:h-7 min-w-[32px] -my-1 sm:my-0 px-2 sm:px-2.5 inline-flex items-center justify-center gap-1 rounded-full text-[11px] sm:text-[11.5px] font-semibold text-[#6A5736] hover:text-[#2D2923] hover:bg-[#EFEAE0]/80 transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BFA980]"
             >
               <Shuffle className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-[#8B7355]" aria-hidden="true" />
               <span className="hidden sm:inline">Shuffle</span>
@@ -689,7 +689,7 @@ export const LearnMoreAboutYourselfSection: React.FC<LearnMoreAboutYourselfSecti
             <div className="flex items-center gap-1.5 shrink-0 pt-0.5">
               <Link
                 to={`/app/videos/library/${encodeURIComponent(selectedTopic.slug)}`}
-                className={`${HOME_BUTTON_STYLES.obsidian} h-7 sm:h-8 px-2.5 sm:px-3 text-[11px] sm:text-[12px]`}
+                className={`${HOME_BUTTON_STYLES.obsidian} h-8 px-3 text-[11.5px] sm:text-[12px]`}
               >
                 <span>Open topic</span>
                 <ArrowRight className="h-3 w-3 text-[#CCBB98]" aria-hidden="true" />
@@ -753,7 +753,7 @@ export const LearnMoreAboutYourselfSection: React.FC<LearnMoreAboutYourselfSecti
                             }
                             aria-pressed={activeFlags.isWatchLater}
                             title={activeFlags.isWatchLater ? 'Saved to Watch Later' : 'Watch Later'}
-                            className={`h-7 w-7 inline-flex items-center justify-center rounded-lg backdrop-blur-xs transition-colors cursor-pointer ${
+                            className={`h-8 w-8 sm:h-7 sm:w-7 inline-flex items-center justify-center rounded-lg backdrop-blur-xs transition-colors cursor-pointer ${
                               activeFlags.isWatchLater
                                 ? 'bg-[#2D6A4F]/90 text-white'
                                 : 'bg-white/10 text-[#FAF7F2] hover:bg-white/20'
@@ -781,7 +781,7 @@ export const LearnMoreAboutYourselfSection: React.FC<LearnMoreAboutYourselfSecti
                             }
                             aria-pressed={activeFlags.isFavourite}
                             title={activeFlags.isFavourite ? 'Favourited' : 'Favourite'}
-                            className={`h-7 w-7 inline-flex items-center justify-center rounded-lg backdrop-blur-xs transition-colors cursor-pointer ${
+                            className={`h-8 w-8 sm:h-7 sm:w-7 inline-flex items-center justify-center rounded-lg backdrop-blur-xs transition-colors cursor-pointer ${
                               activeFlags.isFavourite
                                 ? 'bg-[#7A3E36]/92 text-white'
                                 : 'bg-white/10 text-[#FAF7F2] hover:bg-white/20'
@@ -890,7 +890,7 @@ export const LearnMoreAboutYourselfSection: React.FC<LearnMoreAboutYourselfSecti
                             }
                             aria-pressed={flags.isWatchLater}
                             title={flags.isWatchLater ? 'Saved to Watch Later' : 'Watch Later'}
-                            className={`h-7 w-7 inline-flex items-center justify-center rounded-lg backdrop-blur-xs transition-colors cursor-pointer ${
+                            className={`h-8 w-8 sm:h-7 sm:w-7 inline-flex items-center justify-center rounded-lg backdrop-blur-xs transition-colors cursor-pointer ${
                               flags.isWatchLater
                                 ? 'bg-[#2D6A4F]/90 text-white'
                                 : 'bg-[#1F2229]/70 text-[#FAF7F2] hover:bg-[#1F2229]/90'
@@ -914,7 +914,7 @@ export const LearnMoreAboutYourselfSection: React.FC<LearnMoreAboutYourselfSecti
                             }
                             aria-pressed={flags.isFavourite}
                             title={flags.isFavourite ? 'Favourited' : 'Favourite'}
-                            className={`h-7 w-7 inline-flex items-center justify-center rounded-lg backdrop-blur-xs transition-colors cursor-pointer ${
+                            className={`h-8 w-8 sm:h-7 sm:w-7 inline-flex items-center justify-center rounded-lg backdrop-blur-xs transition-colors cursor-pointer ${
                               flags.isFavourite
                                 ? 'bg-[#7A3E36]/92 text-white'
                                 : 'bg-[#1F2229]/70 text-[#FAF7F2] hover:bg-[#1F2229]/90'

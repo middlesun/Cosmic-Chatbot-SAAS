@@ -341,9 +341,9 @@ const PlanetSnapshotCard: React.FC<PlanetSnapshotCardProps> = ({
       </div>
 
       {/* 14-Row Deterministic Planet Intelligence Grid */}
-      <dl className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 min-w-0">
+      <dl className="grid grid-cols-2 gap-2 sm:gap-3 min-w-0">
         {/* 1. Sign */}
-        <div className="rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2]/60 px-3 py-2.5 min-w-0">
+        <div className="rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2]/60 px-2.5 py-2 sm:px-3 sm:py-2.5 min-w-0">
           <dt className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8B8275]">
             Sign
           </dt>
@@ -353,7 +353,7 @@ const PlanetSnapshotCard: React.FC<PlanetSnapshotCardProps> = ({
         </div>
 
         {/* 2. House */}
-        <div className="rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2]/60 px-3 py-2.5 min-w-0">
+        <div className="rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2]/60 px-2.5 py-2 sm:px-3 sm:py-2.5 min-w-0">
           <dt className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8B8275]">
             House
           </dt>
@@ -363,7 +363,7 @@ const PlanetSnapshotCard: React.FC<PlanetSnapshotCardProps> = ({
         </div>
 
         {/* 3. Nakshatra */}
-        <div className="rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2]/60 px-3 py-2.5 min-w-0">
+        <div className="rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2]/60 px-2.5 py-2 sm:px-3 sm:py-2.5 min-w-0">
           <dt className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8B8275]">
             Nakshatra
           </dt>
@@ -385,7 +385,7 @@ const PlanetSnapshotCard: React.FC<PlanetSnapshotCardProps> = ({
         </div>
 
         {/* 4. Pada */}
-        <div className="rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2]/60 px-3 py-2.5 min-w-0">
+        <div className="rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2]/60 px-2.5 py-2 sm:px-3 sm:py-2.5 min-w-0">
           <dt className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8B8275]">
             Pada
           </dt>
@@ -395,7 +395,7 @@ const PlanetSnapshotCard: React.FC<PlanetSnapshotCardProps> = ({
         </div>
 
         {/* 5. Dignity */}
-        <div className="rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2]/60 px-3 py-2.5 min-w-0">
+        <div className="rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2]/60 px-2.5 py-2 sm:px-3 sm:py-2.5 min-w-0">
           <dt className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8B8275]">
             Dignity
           </dt>
@@ -433,7 +433,7 @@ const PlanetSnapshotCard: React.FC<PlanetSnapshotCardProps> = ({
         </div>
 
         {/* 6. Special Conditions */}
-        <div className="rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2]/60 px-3 py-2.5 min-w-0">
+        <div className="rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2]/60 px-2.5 py-2 sm:px-3 sm:py-2.5 min-w-0">
           <dt className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8B8275]">
             Special Conditions
           </dt>
@@ -478,7 +478,7 @@ const PlanetSnapshotCard: React.FC<PlanetSnapshotCardProps> = ({
         </div>
 
         {/* 7. Functional & Lordship */}
-        <div className="rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2]/60 px-3 py-2.5 min-w-0">
+        <div className="rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2]/60 px-2.5 py-2 sm:px-3 sm:py-2.5 min-w-0">
           <dt className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8B8275]">
             Functional &amp; Lordship
           </dt>
@@ -511,7 +511,7 @@ const PlanetSnapshotCard: React.FC<PlanetSnapshotCardProps> = ({
         </div>
 
         {/* 8. Conjunctions */}
-        <div className="rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2]/60 px-3 py-2.5 min-w-0">
+        <div className="rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2]/60 px-2.5 py-2 sm:px-3 sm:py-2.5 min-w-0">
           <dt className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8B8275]">
             Conjunctions
           </dt>
@@ -552,7 +552,11 @@ const PlanetSnapshotCard: React.FC<PlanetSnapshotCardProps> = ({
         </div>
 
         {/* 9. Aspects (Drishti) */}
-        <div className="rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2]/60 px-3 py-2.5 min-w-0">
+        <div
+          className={`rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2]/60 px-2.5 py-2 sm:px-3 sm:py-2.5 min-w-0 ${
+            hasAnyAspect ? 'col-span-2 sm:col-span-1' : ''
+          }`}
+        >
           <dt className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8B8275]">
             Aspects (Drishti)
           </dt>
@@ -591,7 +595,11 @@ const PlanetSnapshotCard: React.FC<PlanetSnapshotCardProps> = ({
         </div>
 
         {/* 10. Classical Yogas */}
-        <div className="rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2]/60 px-3 py-2.5 min-w-0">
+        <div
+          className={`rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2]/60 px-2.5 py-2 sm:px-3 sm:py-2.5 min-w-0 ${
+            activeProfile.classicalYogas.length > 0 ? 'col-span-2 sm:col-span-1' : ''
+          }`}
+        >
           <dt className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8B8275]">
             Classical Yogas
           </dt>
@@ -626,7 +634,11 @@ const PlanetSnapshotCard: React.FC<PlanetSnapshotCardProps> = ({
         </div>
 
         {/* 11. Doshas */}
-        <div className="rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2]/60 px-3 py-2.5 min-w-0">
+        <div
+          className={`rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2]/60 px-2.5 py-2 sm:px-3 sm:py-2.5 min-w-0 ${
+            activeProfile.doshas.length > 0 ? 'col-span-2 sm:col-span-1' : ''
+          }`}
+        >
           <dt className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8B8275]">
             Doshas
           </dt>
@@ -661,7 +673,7 @@ const PlanetSnapshotCard: React.FC<PlanetSnapshotCardProps> = ({
         </div>
 
         {/* 12. Jaimini Karakas */}
-        <div className="rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2]/60 px-3 py-2.5 min-w-0">
+        <div className="rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2]/60 px-2.5 py-2 sm:px-3 sm:py-2.5 min-w-0">
           <dt className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8B8275]">
             Jaimini Karakas
           </dt>
@@ -698,7 +710,13 @@ const PlanetSnapshotCard: React.FC<PlanetSnapshotCardProps> = ({
         </div>
 
         {/* 13. Divisional (D9 / D10) */}
-        <div className="rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2]/60 px-3 py-2.5 min-w-0">
+        <div
+          className={`rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2]/60 px-2.5 py-2 sm:px-3 sm:py-2.5 min-w-0 ${
+            showWhatItMeans && d9Match.matched && interpretationContext
+              ? 'col-span-2 sm:col-span-1'
+              : ''
+          }`}
+        >
           <dt className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8B8275]">
             Divisional (D9 / D10)
           </dt>
@@ -759,7 +777,7 @@ const PlanetSnapshotCard: React.FC<PlanetSnapshotCardProps> = ({
         </div>
 
         {/* 14. Dasha Timing */}
-        <div className="rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2]/60 px-3 py-2.5 min-w-0">
+        <div className="rounded-xl border border-[#3D3830]/10 bg-[#FAF7F2]/60 px-2.5 py-2 sm:px-3 sm:py-2.5 min-w-0">
           <dt className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8B8275]">
             Dasha Timing
           </dt>

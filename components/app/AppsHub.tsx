@@ -124,7 +124,7 @@ const AppsHub: React.FC = () => {
     const tabs: Array<{ id: string; label: string }> = [
       { id: 'all', label: 'All' },
       { id: 'flagship', label: 'Flagship' },
-      { id: 'timing_trackers', label: 'Timing' },
+      { id: 'timing_trackers', label: 'Trackers' },
     ];
     if (favouriteAppCount > 0) {
       tabs.push({ id: 'favorites', label: `Favourites (${favouriteAppCount})` });
@@ -230,24 +230,14 @@ const AppsHub: React.FC = () => {
 
   return (
     <div className="space-y-6 sm:space-y-9 pb-10 min-w-0">
-      {/* Editorial Observatory Masthead */}
-      <header className="border-b border-[rgba(61,56,48,0.10)] pb-5 sm:pb-7 space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-          <div className="space-y-2 max-w-2xl">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8B7355]">
-              Explore Apps · The Observatory Index
-            </p>
-            <h1 className="font-cc-display text-3xl sm:text-4xl lg:text-5xl font-semibold text-[#3D3830] tracking-[-0.025em] leading-[1.08]">
-              Focused tools built on your chart
-            </h1>
-            <p className="text-sm text-[#5C5449] leading-relaxed">
-              {astrologyMode === 'western'
-                ? 'Guided daily reflections, transit views, and focused analyses calibrated to your Tropical Placidus birth chart.'
-                : 'Guided daily reflections, dasha and transit views, and focused analyses calibrated to your Sidereal birth chart.'}
-            </p>
-          </div>
+      {/* Compact Observatory Masthead */}
+      <header className="border-b border-[rgba(61,56,48,0.10)] pb-4 sm:pb-5">
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="font-sans text-2xl sm:text-3xl lg:text-[34px] font-bold text-[#2D2923] tracking-[-0.028em] leading-[1.1] shrink-0">
+            Apps
+          </h1>
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0 shrink-0">
             <div className="hidden sm:block">
               <AstrologyModeToggle
                 value={astrologyMode}
@@ -261,7 +251,7 @@ const AppsHub: React.FC = () => {
                 <span className="hidden sm:inline text-xs text-[#6E665B] whitespace-nowrap">
                   Reading for
                 </span>
-                <div className="w-[152px] sm:w-48">
+                <div className="w-[156px] sm:w-48">
                   <CustomSelect
                     value={selectedProfileId}
                     onChange={(nextId) => activeProfileCtx?.setActiveProfileId(nextId)}
@@ -269,7 +259,7 @@ const AppsHub: React.FC = () => {
                     ariaLabel="Select birth profile for apps"
                     size="sm"
                     surface="elevated"
-                    align={isMobileViewport ? 'right' : 'left'}
+                    align="right"
                     minMenuWidth={isMobileViewport ? 176 : 0}
                   />
                 </div>
@@ -277,7 +267,7 @@ const AppsHub: React.FC = () => {
             ) : (
               <Link
                 to="/app/profiles"
-                className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full border border-[rgba(61,56,48,0.18)] bg-[#FFFFFF] px-3.5 py-2 text-xs font-semibold text-[#3D3830] hover:bg-[#F3EDE2] transition-colors whitespace-nowrap"
+                className="cc-utility-pill min-h-[38px] inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold text-[#3D3830] transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
               >
                 <UserPlus className="h-3.5 w-3.5 text-[#8B7355]" />
                 <span>Add Profile</span>
@@ -303,10 +293,10 @@ const AppsHub: React.FC = () => {
                 role="tab"
                 aria-selected={selected}
                 onClick={() => handleSelectCategory(tab.id)}
-                className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs transition-colors cursor-pointer ${
+                className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[11.5px] sm:text-xs font-semibold transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
                   selected
-                    ? 'bg-[#4A453D] text-[#FAF7F2] font-bold'
-                    : 'border border-[rgba(61,56,48,0.12)] bg-[#FFFFFF] text-[#3D3830] font-semibold hover:bg-[#F3EDE2]'
+                    ? 'cc-obsidian-btn'
+                    : 'cc-utility-pill text-[#3D3830]'
                 }`}
               >
                 {tab.label}
@@ -315,7 +305,7 @@ const AppsHub: React.FC = () => {
           })}
         </div>
 
-        <div className="relative w-full md:w-72 shrink-0">
+        <div className="relative w-full md:w-60 lg:w-[264px] shrink-0">
           <Search className="pointer-events-none h-3.5 w-3.5 text-[#6E665B] absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="search"
@@ -323,14 +313,14 @@ const AppsHub: React.FC = () => {
             onChange={(e) => setSearchQuery(e.target.value, 'apps')}
             placeholder="Search apps, money, love, today…"
             aria-label="Search apps"
-            className="w-full min-h-[40px] rounded-xl bg-[#FFFFFF] border border-[rgba(61,56,48,0.14)] shadow-[var(--cc-shadow-xs)] pl-9 pr-8 py-2 text-xs text-[#3D3830] placeholder:text-[#6E665B] focus:outline-none focus:border-[#8B7355] focus:shadow-[var(--cc-focus-ring)] transition-all"
+            className="w-full min-h-[38px] rounded-xl bg-[#FFFFFF] border border-[rgba(61,56,48,0.14)] shadow-[var(--cc-shadow-xs)] pl-9 pr-9 py-2 text-xs text-[#3D3830] placeholder:text-[#6E665B] focus:outline-none focus:border-[#8B7355] focus:shadow-[var(--cc-focus-ring)] transition-all"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => setSearchQuery('', 'apps')}
               aria-label="Clear app search"
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-full text-[#8B8275] hover:text-[#3D3830] cursor-pointer"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-7 w-7 items-center justify-center rounded-full text-[#8B8275] hover:text-[#3D3830] hover:bg-[#EAE3D7] cursor-pointer"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -343,28 +333,34 @@ const AppsHub: React.FC = () => {
           {/* 1. Flagship Editorial Shelf: Instant Clarity & Life Portrait */}
           <section className="space-y-3.5">
             <div className="flex items-baseline justify-between gap-2">
-              <h2 className="font-cc-display text-xl sm:text-2xl font-semibold text-[#3D3830] tracking-[-0.02em]">
+              <h2 className="font-sans text-[17px] sm:text-[20px] font-bold text-[#2D2923] tracking-[-0.022em]">
                 Flagship
               </h2>
               <span className="text-xs text-[#6E665B]">Deepest guided experiences</span>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-5">
               {flagshipEntries.map((entry) => {
                 const fav = isFavorite(entry.id);
                 const bgUrl = FLAGSHIP_ARTWORK[entry.slug];
                 return (
                   <article
                     key={entry.id}
-                    className="group relative flex flex-col justify-between overflow-hidden rounded-[26px] border border-[rgba(61,56,48,0.14)] bg-[#25221E] text-[#F4EFE6] min-h-[230px] sm:min-h-[252px] p-6 sm:p-7 shadow-[0_14px_34px_-18px_rgba(37,34,30,0.45)]"
+                    className="group relative flex flex-col justify-between overflow-hidden rounded-[24px] border border-[rgba(61,56,48,0.14)] bg-[#1B2129] text-[#F4EFE6] min-h-[196px] sm:min-h-[224px] p-5 sm:p-6 shadow-[0_14px_34px_-18px_rgba(21,25,30,0.45)] transition-transform duration-200 hover:-translate-y-0.5"
                   >
+                    <button
+                      type="button"
+                      onClick={() => handleOpenEntry(entry)}
+                      aria-label={`Open ${entry.title}`}
+                      className="absolute inset-0 z-10 cursor-pointer rounded-[24px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
+                    />
                     {bgUrl && (
                       <>
                         <img
                           src={bgUrl}
                           alt=""
                           aria-hidden="true"
-                          className="pointer-events-none select-none absolute inset-0 h-full w-full object-cover opacity-[0.55] transition-transform duration-500 group-hover:scale-[1.03]"
+                          className="pointer-events-none select-none absolute inset-0 h-full w-full object-cover opacity-[0.62] transition-transform duration-500 group-hover:scale-[1.03]"
                           loading="lazy"
                         />
                         <div
@@ -372,18 +368,15 @@ const AppsHub: React.FC = () => {
                           className="pointer-events-none absolute inset-0"
                           style={{
                             background:
-                              'linear-gradient(150deg, rgba(28,25,21,0.88) 0%, rgba(28,25,21,0.68) 55%, rgba(28,25,21,0.86) 100%)',
+                              'linear-gradient(155deg, rgba(21,25,30,0.82) 0%, rgba(21,25,30,0.52) 55%, rgba(21,25,30,0.84) 100%)',
                           }}
                         />
                       </>
                     )}
 
-                    <div className="relative z-10 flex items-start justify-between gap-3">
-                      <div className="space-y-1.5">
-                        <p className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#DFC592]">
-                          {entry.slug === 'instant-clarity' ? 'Investigation' : 'Living Chapter Book'}
-                        </p>
-                        <h3 className="font-cc-display text-2xl sm:text-3xl font-semibold text-[#F4EFE6] tracking-[-0.02em]">
+                    <div className="relative z-10 flex items-start justify-between gap-3 pointer-events-none">
+                      <div className="space-y-1">
+                        <h3 className="font-sans text-xl sm:text-2xl font-bold text-[#FAF7F2] tracking-[-0.022em]">
                           {entry.title}
                         </h3>
                       </div>
@@ -400,28 +393,21 @@ const AppsHub: React.FC = () => {
                             ? `Remove ${entry.title} from favourites`
                             : `Pin ${entry.title} to favourites`
                         }
-                        className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-colors cursor-pointer ${
+                        className={`pointer-events-auto relative z-20 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
                           fav
                             ? 'border-[rgba(232,155,140,0.6)] bg-[rgba(194,109,92,0.28)] text-[#F6B9AD]'
-                            : 'border-[rgba(244,239,230,0.22)] bg-[rgba(244,239,230,0.08)] text-[#E8E2D7] hover:bg-[rgba(244,239,230,0.16)]'
+                            : 'border-[rgba(244,239,230,0.22)] bg-[rgba(244,239,230,0.10)] text-[#E8E2D7] hover:bg-[rgba(244,239,230,0.18)]'
                         }`}
                       >
                         <Heart className={`h-4 w-4 ${fav ? 'fill-current' : ''}`} />
                       </button>
                     </div>
 
-                    <div className="relative z-10 space-y-4 pt-6">
-                      <p className="text-sm text-[#DED7CB] leading-relaxed max-w-md">
+                    <div className="relative z-10 pt-8 pointer-events-none flex items-end justify-between gap-3">
+                      <p className="text-[13px] sm:text-sm text-[#E7E0D5] leading-relaxed max-w-md">
                         {entry.subtitle}
                       </p>
-                      <button
-                        type="button"
-                        onClick={() => handleOpenEntry(entry)}
-                        className="inline-flex items-center gap-2 rounded-full bg-[#F4EFE6] hover:bg-[#FFFFFF] text-[#1B1916] px-4 py-2 text-xs font-bold transition-colors cursor-pointer"
-                      >
-                        <span>Open {entry.title}</span>
-                        <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
-                      </button>
+                      <ArrowRight className="h-4 w-4 shrink-0 text-[#E6D3B3] transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
                     </div>
                   </article>
                 );
@@ -432,20 +418,18 @@ const AppsHub: React.FC = () => {
           {/* 2. Timing & Trackers Shelf */}
           <section className="space-y-3.5">
             <div className="flex items-baseline justify-between gap-2">
-              <h2 className="font-cc-display text-xl sm:text-2xl font-semibold text-[#3D3830] tracking-[-0.02em]">
+              <h2 className="font-sans text-[17px] sm:text-[20px] font-bold text-[#2D2923] tracking-[-0.022em]">
                 Timing &amp; Trackers
               </h2>
               <span className="text-xs text-[#6E665B]">Live cycles &amp; windows</span>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5">
               {timingEntries.map((entry) => (
                 <ExperienceCard
                   key={entry.id}
                   variant="app"
                   title={entry.title}
                   subtitle={entry.subtitle}
-                  eyebrow="Timing"
-                  traditionLabel={entry.tradition === 'vedic' ? 'Vedic' : null}
                   iconKey={entry.iconKey}
                   monogramPalette={entry.monogramPalette}
                   actionLabel="Open"
@@ -463,16 +447,16 @@ const AppsHub: React.FC = () => {
 
           {/* 3. Focused Mini-Apps grouped by authoritative categories */}
           {focusedMiniAppGroups.map((group) => (
-            <section key={group.slug} className="space-y-3.5">
+            <section key={group.slug} className="space-y-3">
               <div className="flex items-baseline justify-between gap-2">
-                <h2 className="font-cc-display text-xl sm:text-2xl font-semibold text-[#3D3830] tracking-[-0.02em]">
+                <h2 className="font-sans text-[17px] sm:text-[20px] font-bold text-[#2D2923] tracking-[-0.022em]">
                   {group.label}
                 </h2>
                 <span className="font-mono text-xs tabular-nums text-[#6E665B]">
                   {group.entries.length}
                 </span>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-3.5">
                 {group.entries.map((entry) => {
                   const meta = getMiniAppMeta(entry);
                   return (
@@ -481,11 +465,10 @@ const AppsHub: React.FC = () => {
                       variant="app"
                       title={entry.title}
                       subtitle={entry.subtitle}
-                      eyebrow={group.label}
-                      traditionLabel={meta.traditionLabel}
                       metaLabel={meta.metaLabel}
                       iconKey={entry.iconKey}
                       iconUrl={meta.iconUrl}
+                      monogramPalette={entry.monogramPalette}
                       actionLabel="Open app"
                       isFavorite={isFavorite(entry.id)}
                       onToggleFavorite={(e) => {
@@ -504,35 +487,44 @@ const AppsHub: React.FC = () => {
           {/* 4. Learn & Reflect Shelf: Discover Yourself & Chart Breakdown */}
           <section className="space-y-3.5">
             <div className="flex items-baseline justify-between gap-2">
-              <h2 className="font-cc-display text-xl sm:text-2xl font-semibold text-[#3D3830] tracking-[-0.02em]">
+              <h2 className="font-sans text-[17px] sm:text-[20px] font-bold text-[#2D2923] tracking-[-0.022em]">
                 Learn &amp; Reflect
               </h2>
               <span className="text-xs text-[#6E665B]">Study your placements plainly</span>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-5">
               {learnEntries.map((entry) => {
                 const fav = isFavorite(entry.id);
                 const bgUrl = LEARN_ARTWORK[entry.slug];
                 return (
                   <article
                     key={entry.id}
-                    className="group relative overflow-hidden rounded-[24px] border border-[rgba(61,56,48,0.12)] bg-[#FFFFFF] p-5 sm:p-6 flex flex-col justify-between gap-4 shadow-[0_1px_2px_rgba(61,56,48,0.05),0_6px_18px_-12px_rgba(61,56,48,0.12)]"
+                    className="group relative overflow-hidden rounded-[22px] border border-[rgba(61,56,48,0.12)] bg-[#FFFFFF] p-5 sm:p-5.5 flex flex-col justify-between gap-3 shadow-[0_1px_2px_rgba(61,56,48,0.05),0_6px_18px_-12px_rgba(61,56,48,0.12)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[rgba(139,115,85,0.42)]"
                   >
+                    <button
+                      type="button"
+                      onClick={() => handleOpenEntry(entry)}
+                      aria-label={`Open ${entry.title}`}
+                      className="absolute inset-0 z-10 cursor-pointer rounded-[22px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
+                    />
                     {bgUrl && (
-                      <img
-                        src={bgUrl}
-                        alt=""
-                        aria-hidden="true"
-                        className="pointer-events-none select-none absolute inset-y-0 right-0 w-2/5 h-full object-cover opacity-[0.18]"
-                        loading="lazy"
-                      />
+                      <>
+                        <img
+                          src={bgUrl}
+                          alt=""
+                          aria-hidden="true"
+                          className="pointer-events-none select-none absolute inset-y-0 right-0 w-1/2 h-full object-cover opacity-[0.22] transition-transform duration-500 group-hover:scale-[1.03]"
+                          loading="lazy"
+                        />
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-y-0 right-0 w-1/2 bg-gradient-to-r from-[#FFFFFF] via-[#FFFFFF]/70 to-transparent"
+                        />
+                      </>
                     )}
-                    <div className="relative z-10 flex items-start justify-between gap-3">
+                    <div className="relative z-10 flex items-start justify-between gap-3 pointer-events-none">
                       <div className="space-y-1 max-w-md">
-                        <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#8B7355]">
-                          {entry.categoryLabel}
-                        </p>
-                        <h3 className="font-cc-display text-2xl font-semibold text-[#3D3830] tracking-[-0.02em]">
+                        <h3 className="font-sans text-[18px] sm:text-xl font-bold text-[#2D2923] tracking-[-0.02em]">
                           {entry.title}
                         </h3>
                         <p className="text-[13px] text-[#5C5449] leading-relaxed">
@@ -552,24 +544,13 @@ const AppsHub: React.FC = () => {
                             ? `Remove ${entry.title} from favourites`
                             : `Pin ${entry.title} to favourites`
                         }
-                        className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-colors cursor-pointer ${
+                        className={`pointer-events-auto relative z-20 inline-flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-full border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
                           fav
                             ? 'border-[rgba(194,109,92,0.38)] bg-[rgba(194,109,92,0.10)] text-[#B85A47]'
                             : 'border-[rgba(61,56,48,0.10)] bg-[#FAF7F2] text-[#8B8275] hover:text-[#B85A47]'
                         }`}
                       >
-                        <Heart className={`h-4 w-4 ${fav ? 'fill-current' : ''}`} />
-                      </button>
-                    </div>
-
-                    <div className="relative z-10">
-                      <button
-                        type="button"
-                        onClick={() => handleOpenEntry(entry)}
-                        className="inline-flex items-center gap-1.5 rounded-full bg-[#4A453D] hover:bg-[#38342E] text-[#FAF7F2] px-4 py-2 text-xs font-bold transition-colors cursor-pointer"
-                      >
-                        <span>Explore</span>
-                        <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+                        <Heart className={`h-3.5 w-3.5 sm:h-4 sm:w-4 ${fav ? 'fill-current' : ''}`} />
                       </button>
                     </div>
                   </article>
@@ -582,7 +563,7 @@ const AppsHub: React.FC = () => {
         /* Filtered / Search Results View */
         <section className="space-y-4">
           <div className="flex items-baseline justify-between gap-2">
-            <h2 className="font-cc-display text-xl sm:text-2xl font-semibold text-[#3D3830] tracking-[-0.02em]">
+            <h2 className="font-sans text-[17px] sm:text-[20px] font-bold text-[#2D2923] tracking-[-0.022em]">
               {searchQuery.trim()
                 ? `Results for "${searchQuery.trim()}"`
                 : categoryTabs.find((t) => t.id === activeCategory)?.label || 'Apps'}
@@ -594,7 +575,7 @@ const AppsHub: React.FC = () => {
 
           {filteredEntries.length === 0 ? (
             <div className="rounded-[24px] border border-[rgba(61,56,48,0.12)] bg-[#FFFFFF] px-6 py-12 text-center space-y-3">
-              <h3 className="font-cc-display text-xl font-semibold text-[#3D3830]">
+              <h3 className="font-sans text-lg font-bold text-[#2D2923] tracking-[-0.02em]">
                 {activeCategory === 'favorites'
                   ? 'No pinned app favourites yet'
                   : 'No matching apps found'}
@@ -626,7 +607,7 @@ const AppsHub: React.FC = () => {
                     setSearchQuery('', 'apps');
                     handleSelectCategory('all');
                   }}
-                  className="rounded-full bg-[#4A453D] hover:bg-[#38342E] text-[#FAF7F2] px-5 py-2 text-xs font-bold cursor-pointer"
+                  className="cc-obsidian-btn min-h-[36px] rounded-full px-5 py-2 text-xs font-semibold transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
                 >
                   View all apps
                 </button>
@@ -642,8 +623,6 @@ const AppsHub: React.FC = () => {
                     variant="app"
                     title={entry.title}
                     subtitle={entry.subtitle}
-                    eyebrow={entry.categoryLabel}
-                    traditionLabel={meta.traditionLabel}
                     metaLabel={meta.metaLabel}
                     iconKey={entry.iconKey}
                     iconUrl={meta.iconUrl}
@@ -676,7 +655,7 @@ const AppsHub: React.FC = () => {
         </p>
         <Link
           to="/app/intelligence"
-          className="inline-flex items-center gap-1.5 font-semibold text-[#3D3830] hover:text-[#8B7355] transition-colors whitespace-nowrap shrink-0"
+          className="min-h-[32px] sm:min-h-0 inline-flex items-center gap-1.5 font-semibold text-[#3D3830] hover:text-[#8B7355] transition-colors whitespace-nowrap shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
         >
           <Compass className="h-3.5 w-3.5 text-[#8B7355]" />
           <span>Open Chart Intelligence</span>

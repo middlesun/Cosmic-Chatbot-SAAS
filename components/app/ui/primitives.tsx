@@ -119,10 +119,10 @@ export interface AppButtonProps extends React.ButtonHTMLAttributes<HTMLButtonEle
 }
 
 const BUTTON_SIZE_CLASSES: Record<AppButtonSize, string> = {
-  xs: 'min-h-[32px] px-2.5 py-1.5 text-[11.5px] gap-1.5 rounded-[10px]',
-  sm: 'min-h-[36px] px-3.5 py-1.5 text-xs gap-1.5 rounded-[10px]',
-  md: 'min-h-[44px] sm:min-h-[40px] px-4 py-2 text-[13.5px] gap-2 rounded-[12px]',
-  lg: 'min-h-[48px] sm:min-h-[44px] px-5 py-2.5 text-sm gap-2 rounded-[12px]',
+  xs: 'min-h-[32px] px-3 py-1.5 text-[11.5px] gap-1.5 rounded-full',
+  sm: 'min-h-[36px] px-3.5 py-1.5 text-xs gap-1.5 rounded-full',
+  md: 'min-h-[44px] sm:min-h-[40px] px-4 py-2 text-[13.5px] gap-2 rounded-full',
+  lg: 'min-h-[48px] sm:min-h-[44px] px-5 py-2.5 text-sm gap-2 rounded-full',
 };
 
 function getButtonVariantClasses(
@@ -134,17 +134,15 @@ function getButtonVariantClasses(
     switch (variant) {
       case 'primary':
         return cx(
-          'font-bold text-[#25221E] bg-[#F4EFE6] border border-[#F4EFE6]/90',
-          'shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_2px_8px_rgba(37,34,30,0.35)]',
-          'hover:bg-[#FFFFFF] active:bg-[#EAE3D7] active:translate-y-[0.5px]',
-          selected && 'ring-1 ring-[#B8965A]'
+          'cc-brass-pill font-semibold border border-[#8E7648]/40',
+          'hover:brightness-[1.03] active:translate-y-[0.5px]',
+          selected && 'ring-1 ring-[#E6D3B3]'
         );
       case 'secondary':
         return cx(
-          'font-semibold text-[#F4EFE6] bg-[#332E28] border border-[#F4EFE6]/16',
-          'shadow-[inset_0_1px_0_rgba(244,239,230,0.08)]',
-          'hover:bg-[#3D3730] hover:border-[#F4EFE6]/26 active:bg-[#2A2621] active:translate-y-[0.5px]',
-          selected && 'border-[#B8965A]/70 text-[#F4EFE6] bg-[#3D3730]'
+          'cc-smoked-glass-btn font-medium backdrop-blur-sm',
+          'active:translate-y-[0.5px]',
+          selected && 'border-[#B8965A]/70 text-[#FAF7F2] bg-white/16'
         );
       case 'tertiary':
         return cx(
@@ -154,9 +152,8 @@ function getButtonVariantClasses(
         );
       case 'premium':
         return cx(
-          'font-bold text-[#25221E] bg-gradient-to-b from-[#DFC592] to-[#B8965A] border border-[#DFC592]/70',
-          'shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_2px_10px_rgba(37,34,30,0.35)]',
-          'hover:from-[#E7CFA0] hover:to-[#C29F62] active:translate-y-[0.5px]'
+          'cc-brass-pill font-bold border border-[#DFC592]/70',
+          'hover:brightness-[1.04] active:translate-y-[0.5px]'
         );
       case 'destructive':
         return cx(
@@ -169,32 +166,27 @@ function getButtonVariantClasses(
   switch (variant) {
     case 'primary':
       return cx(
-        'font-bold text-[#FAF7F2] bg-[#4A453D] border border-[#38342E]/85',
-        'shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_2px_6px_-1px_rgba(61,56,48,0.22),0_1px_2px_rgba(61,56,48,0.12)]',
-        'hover:bg-[#38342E] hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_4px_10px_-2px_rgba(61,56,48,0.26)]',
-        'active:bg-[#2E2B26] active:translate-y-[0.5px]',
-        selected && 'bg-[#38342E] ring-1 ring-[#B8965A]/75'
+        'cc-obsidian-btn font-semibold',
+        'active:translate-y-[0.5px]',
+        selected && 'ring-1 ring-[#BFA980]'
       );
     case 'secondary':
       return cx(
-        'font-semibold text-[#3D3830] bg-[#FFFFFF] border border-[rgba(61,56,48,0.14)]',
-        'shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(61,56,48,0.05)]',
-        'hover:border-[rgba(61,56,48,0.24)] hover:bg-[#FDFBF7] hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_2px_6px_-1px_rgba(61,56,48,0.08)]',
-        'active:bg-[#F5F1E9] active:translate-y-[0.5px]',
-        selected && 'font-bold border-[#8B7355]/50 bg-[#F7F1E5] text-[#3D3830]'
+        'cc-utility-pill font-semibold',
+        'active:translate-y-[0.5px]',
+        selected && 'font-bold border-[#8B7355]/55 bg-[#F7F1E5] text-[#2D2923]'
       );
     case 'tertiary':
       return cx(
         'font-semibold text-[#5C5449] bg-transparent border border-transparent',
-        'hover:text-[#3D3830] hover:bg-[#EFEAE0]/75 active:bg-[#E7E0D4]',
-        selected && 'font-bold text-[#3D3830] bg-[#EFEAE0] border-[rgba(61,56,48,0.10)]'
+        'hover:text-[#2D2923] hover:bg-[#EFEAE0]/75 active:bg-[#E7E0D4]',
+        selected && 'font-bold text-[#2D2923] bg-[#EFEAE0] border-[rgba(61,56,48,0.10)]'
       );
     case 'premium':
       return cx(
-        'font-bold text-[#3D3830] bg-[linear-gradient(155deg,#F7F1E5_0%,#EFE4CF_100%)] border border-[rgba(184,150,90,0.40)]',
-        'shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_2px_6px_-1px_rgba(61,56,48,0.08)]',
-        'hover:border-[rgba(184,150,90,0.62)] hover:brightness-[0.985] active:translate-y-[0.5px]',
-        selected && 'border-[#B8965A] ring-1 ring-[#B8965A]/45'
+        'cc-brass-pill font-semibold border border-[#8E7648]/35',
+        'hover:brightness-[1.03] active:translate-y-[0.5px]',
+        selected && 'ring-1 ring-[#B8965A]/60'
       );
     case 'destructive':
       return cx(

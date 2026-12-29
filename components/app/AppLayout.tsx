@@ -960,29 +960,29 @@ const AppLayout: React.FC = () => {
         >
           {/* Mobile Compact Top Header (hidden on full-bleed Chat & Chart Intelligence workspaces) */}
           {!isFullBleedWorkspace && (
-            <header className="md:hidden sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-[rgba(61,56,48,0.10)] bg-[rgba(239,234,224,0.88)] backdrop-blur-md px-4 py-2.5 shadow-[0_1px_4px_rgba(61,56,48,0.04)]">
-              <div className="flex items-center gap-2.5 min-w-0">
+            <header className="md:hidden sticky top-0 z-30 flex items-center justify-between gap-1.5 min-[410px]:gap-2.5 border-b border-[rgba(61,56,48,0.10)] bg-[rgba(239,234,224,0.90)] backdrop-blur-md px-3 min-[410px]:px-4 py-2.5 shadow-[0_1px_4px_rgba(61,56,48,0.04)]">
+              <div className="flex items-center gap-1.5 min-[410px]:gap-2.5 min-w-0 shrink-0">
                 <button
                   type="button"
                   onClick={() => setShowMobileNavDrawer(true)}
                   aria-label="Open menu"
-                  className="p-2 rounded-[10px] border border-[rgba(61,56,48,0.12)] bg-[#FFFFFF] text-[#3D3830] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(61,56,48,0.05)] cc-control-transition cc-focus-ring motion-reduce:transition-none shrink-0"
+                  className="inline-flex h-[34px] w-[34px] min-[410px]:h-9 min-[410px]:w-9 items-center justify-center rounded-[10px] border border-[rgba(61,56,48,0.12)] bg-[#FFFFFF] text-[#3D3830] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(61,56,48,0.05)] cc-control-transition cc-focus-ring motion-reduce:transition-none shrink-0"
                 >
                   <Menu className="h-4 w-4" />
                 </button>
                 <Link
                   to="/app/home"
-                  className="font-cc-display text-lg font-bold tracking-[-0.02em] text-[#3D3830] truncate"
+                  className="font-cc-display text-[15px] min-[390px]:text-[16px] sm:text-lg font-bold tracking-[-0.025em] text-[#3D3830] whitespace-nowrap shrink-0"
                 >
                   Cosmic Council
                 </Link>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-1.5 min-[410px]:gap-2 shrink-0">
                 <Link
                   to="/app/billing"
                   aria-label={isLowCredits ? 'Wallet balance low' : 'Wallet balance'}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-mono tabular-nums whitespace-nowrap cc-control-transition cc-focus-ring motion-reduce:transition-none ${
+                  className={`inline-flex items-center gap-1 min-[410px]:gap-1.5 rounded-full border px-2 min-[410px]:px-2.5 py-1.5 text-[11px] min-[410px]:text-xs font-mono tabular-nums whitespace-nowrap cc-control-transition cc-focus-ring motion-reduce:transition-none ${
                     isLowCredits
                       ? 'bg-[#F9EFEA] border-[#7A3E36]/30 text-[#7A3E36] font-bold'
                       : 'bg-[#FFFFFF] border-[rgba(61,56,48,0.12)] text-[#3D3830] font-semibold shadow-[0_1px_2px_rgba(61,56,48,0.04)]'

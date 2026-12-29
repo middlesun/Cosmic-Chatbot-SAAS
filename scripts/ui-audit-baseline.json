@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "generatedAt": "2026-12-29",
+  "note": "Location-aware ratchet baseline for scripts/auditDesignSystem.mjs. Only shrink intentionally; never blindly accept new regressions.",
+  "totalBaselineViolations": 12,
+  "entries": {
+    "components/admin/AdminAppsAnalytics.tsx::no-decorative-left-border::className={`flex items-center gap-2 px-3 py-3 transition-colors border-l-2 ${": 1,
+    "components/admin/AdminAppsAnalytics.tsx::no-decorative-left-border::className={`px-5 py-4 flex flex-wrap items-center justify-between gap-4 transition-colors border": 1,
+    "components/admin/AdminCompanionsManager.tsx::no-decorative-left-border::<div className=\"rounded-2xl border border-[#B8965A]/25 border-l-[3px] border-l-[#B8965A] bg-[#FD": 1,
+    "components/admin/AdminCompanionsManager.tsx::no-decorative-left-border::className={`flex items-center gap-2 px-3 py-2.5 transition-colors border-l-2 ${": 1,
+    "components/app/NotesPage.tsx::no-decorative-left-border::? 'bg-[#F1ECE3] border-l-2 border-l-[#4A453D]'": 1,
+    "components/app/ReportOrderDetail.tsx::no-decorative-left-border::className={`w-full text-left pl-3 pr-2 py-1.5 -ml-px border-l-2 transition-colors cursor-pointer": 1,
+    "components/app/intelligence/AnalyticalKundliPanel.tsx::compact-dl-mobile-grid::<dl className=\"grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5 text-[12px] border-t border-[#3": 2,
+    "components/app/intelligence/MultiaxisRadarChart.tsx::no-decorative-left-border::: 'bg-[#F1ECE3]/85 border-l-2 border-l-[#B8965A]'": 1,
+    "components/app/intelligence/MultiaxisRadarChart.tsx::no-decorative-left-border::? 'bg-[rgba(158,68,56,0.08)] border-l-2 border-l-[#9E4438]'": 1,
+    "components/app/lifePortrait/LifePortraitGalleryHome.tsx::no-pure-black-surface::<div className=\"relative aspect-[4/3] w-full overflow-hidden rounded-[20px] bg-black ring-1 ring": 1,
+    "components/landing/LifePortraitShowcaseSection.tsx::no-pure-black-surface::item.explorationKey ? 'bg-black' : 'bg-[#221F1A]'": 1
+  }
+}

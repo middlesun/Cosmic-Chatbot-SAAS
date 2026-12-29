@@ -596,15 +596,25 @@ export const LifePortraitPage: React.FC = () => {
   };
 
   const sourceOptions = useMemo<CustomSelectOption[]>(() => {
-    const profileItems: CustomSelectOption[] = (profileCtx?.profiles || []).map((p) => ({
-      value: p.id,
-      label: p.short_name ? `${p.short_name} (${p.name})` : p.name,
-      hint: p.is_activated
-        ? p.is_default
-          ? 'Primary Profile · Activated'
-          : 'Activated Chart'
-        : 'Needs Activation',
-    }));
+    const profileItems: CustomSelectOption[] = (profileCtx?.profiles || []).map((p) => {
+      const rawName = (p.name || '').trim();
+      const rawShort = (p.short_name || '').trim();
+      const label =
+        rawShort && rawName.toLowerCase().startsWith(rawShort.toLowerCase())
+          ? rawName
+          : rawShort && rawShort.toLowerCase() !== rawName.toLowerCase()
+          ? `${rawShort} (${rawName})`
+          : rawName;
+      return {
+        value: p.id,
+        label,
+        hint: p.is_activated
+          ? p.is_default
+            ? 'Primary Profile · Activated'
+            : 'Activated Chart'
+          : 'Needs Activation',
+      };
+    });
     if (isAdmin) {
       profileItems.push({
         value: PROTOTYPE_SELECTION_ID,
@@ -653,13 +663,13 @@ export const LifePortraitPage: React.FC = () => {
         {/* Level 1 — Always-Mounted Masthead & Profile Switcher */}
         <header className="border-b border-[#3D3830]/12 pb-5 space-y-4">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4">
-            <div className="min-w-0 shrink-0">
-              <h1 className="font-cc-recoleta text-[22px] sm:text-[28px] lg:text-[30px] xl:text-[32px] font-semibold text-[#3D3830] tracking-[-0.015em] leading-tight whitespace-nowrap truncate">
+            <div className="min-w-0">
+              <h1 className="font-sans text-[22px] sm:text-[26px] lg:text-[28px] font-bold text-[#2D2923] tracking-[-0.025em] leading-tight break-words">
                 {portraitHeading}
               </h1>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 w-full lg:w-auto lg:justify-end min-w-0">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap lg:flex-nowrap items-stretch sm:items-center gap-2.5 w-full lg:w-auto lg:justify-end min-w-0">
               {sourceOptions.length > 0 && (
                 <div ref={profileSelectWrapRef} className="w-full sm:w-56">
                   <CustomSelect
@@ -677,7 +687,7 @@ export const LifePortraitPage: React.FC = () => {
               {isPreviewMode && (
                 <Link
                   to="/app/login"
-                  className="inline-flex items-center justify-center min-h-[44px] px-4 py-2 rounded-xl bg-[#4A453D] hover:bg-[#38342E] text-[#FAF7F2] text-xs sm:text-[13px] font-semibold whitespace-nowrap transition-colors shrink-0"
+                  className="cc-obsidian-btn inline-flex items-center justify-center w-full sm:w-auto min-h-[42px] px-4 py-2 rounded-full text-xs sm:text-[13px] font-semibold whitespace-nowrap transition-all shrink-0"
                 >
                   Sign in for your own chart
                 </Link>
@@ -688,20 +698,20 @@ export const LifePortraitPage: React.FC = () => {
                 <div
                   role="tablist"
                   aria-label="Reading experience mode"
-                  className="inline-flex items-center p-1 rounded-xl border border-[#3D3830]/15 bg-[#F1ECE3] shrink-0"
+                  className="grid grid-cols-2 w-full sm:inline-flex sm:w-auto items-center p-1 rounded-full border border-[#3D3830]/14 bg-[#F1ECE3] shrink-0"
                 >
                   <button
                     type="button"
                     role="tab"
                     aria-selected={readingMode === 'explore'}
                     onClick={() => handleChangeMode('explore')}
-                    className={`inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-1.5 rounded-lg text-xs sm:text-[13px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                    className={`inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3.5 py-1.5 rounded-full text-xs sm:text-[13px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                       readingMode === 'explore'
-                        ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
-                        : 'text-[#5C5449] hover:text-[#3D3830]'
+                        ? 'bg-[#FFFFFF] text-[#2D2923] shadow-[0_1px_2px_rgba(61,56,48,0.08)]'
+                        : 'text-[#5C5449] hover:text-[#2D2923]'
                     }`}
                   >
-                    <Compass className="h-3.5 w-3.5 text-[#8B6A37]" />
+                    <Compass className="h-3.5 w-3.5 text-[#8B6A37] shrink-0" />
                     <span>Explore Mode</span>
                   </button>
 
@@ -710,13 +720,13 @@ export const LifePortraitPage: React.FC = () => {
                     role="tab"
                     aria-selected={readingMode === 'report'}
                     onClick={() => handleChangeMode('report')}
-                    className={`inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-1.5 rounded-lg text-xs sm:text-[13px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                    className={`inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3.5 py-1.5 rounded-full text-xs sm:text-[13px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                       readingMode === 'report'
-                        ? 'bg-[#FDFBF7] text-[#3D3830] shadow-xs'
-                        : 'text-[#5C5449] hover:text-[#3D3830]'
+                        ? 'bg-[#FFFFFF] text-[#2D2923] shadow-[0_1px_2px_rgba(61,56,48,0.08)]'
+                        : 'text-[#5C5449] hover:text-[#2D2923]'
                     }`}
                   >
-                    <BookOpen className="h-3.5 w-3.5 text-[#8B6A37]" />
+                    <BookOpen className="h-3.5 w-3.5 text-[#8B6A37] shrink-0" />
                     <span>Report Mode</span>
                   </button>
                 </div>
@@ -741,7 +751,7 @@ export const LifePortraitPage: React.FC = () => {
                 type="button"
                 disabled={isRefreshingBlueprint}
                 onClick={() => void handleRefreshBlueprint()}
-                className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-[#4A453D] hover:bg-[#38342E] text-[#FAF7F2] text-xs font-semibold whitespace-nowrap cursor-pointer disabled:opacity-60"
+                className="cc-obsidian-btn inline-flex items-center justify-center w-full sm:w-auto gap-2 min-h-[42px] px-4 py-2 rounded-full text-xs font-semibold whitespace-nowrap cursor-pointer disabled:opacity-60"
               >
                 <RefreshCw
                   className={`h-3.5 w-3.5 ${isRefreshingBlueprint ? 'animate-spin' : ''}`}
