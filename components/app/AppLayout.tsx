@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, matchPath, useLocation, useNavigate } from 'react-router-dom';
 import {
+  ChevronLeft,
   ChevronUp,
   Coins,
   Database,
@@ -155,6 +156,10 @@ const AppLayout: React.FC = () => {
   const [mobileChatsHostEl, setMobileChatsHostEl] = useState<HTMLDivElement | null>(null);
   const mainScrollRef = useRef<HTMLDivElement | null>(null);
   const suppressNextDrawerCloseRef = useRef(false);
+  const prevPathnameRef = useRef<string>(location.pathname);
+  const homeScrollKey = `cc_home_scroll_v1:${chatScopeKey}`;
+  const fromHomeKey = `cc_from_home_v1:${chatScopeKey}`;
+  const [showBackToHome, setShowBackToHome] = useState<boolean>(false);
   const activeProfileCtx = useOptionalActiveProfile();
   const activeProfileId = activeProfileCtx?.activeProfileId || '';
   const prevProfileIdRef = useRef<string>(activeProfileId);
@@ -228,15 +233,98 @@ const AppLayout: React.FC = () => {
     (el as HTMLDivElement & { inert: boolean }).inert = !isChatRoute;
   }, [isChatRoute, hasMountedChat]);
 
-  // Reset right-pane scroll cleanly when switching standard pages (and clear any stale desktop window scroll)
+  // Track & restore /app/home scroll position cleanly when returning from visited pages
   useEffect(() => {
+    const isHomeNow = location.pathname === '/app/home' || location.pathname === '/app' || location.pathname === '/app/dashboard';
+    const prevPath = prevPathnameRef.current;
+    const wasHome = prevPath === '/app/home' || prevPath === '/app' || prevPath === '/app/dashboard';
+    prevPathnameRef.current = location.pathname;
+
+    if (wasHome && !isHomeNow) {
+      try {
+        window.sessionStorage.setItem(fromHomeKey, '1');
+      } catch {
+        // Ignore storage errors
+      }
+      setShowBackToHome(true);
+    } else if (isHomeNow) {
+      try {
+        window.sessionStorage.removeItem(fromHomeKey);
+      } catch {
+        // Ignore storage errors
+      }
+      setShowBackToHome(false);
+    } else {
+      try {
+        setShowBackToHome(window.sessionStorage.getItem(fromHomeKey) === '1');
+      } catch {
+        setShowBackToHome(false);
+      }
+    }
+
+    if (isHomeNow && !isFullBleedWorkspace) {
+      let savedOffset = 0;
+      try {
+        savedOffset = Number(window.sessionStorage.getItem(homeScrollKey) || '0') || 0;
+      } catch {
+        savedOffset = 0;
+      }
+      if (savedOffset > 0) {
+        const restore = () => {
+          if (window.innerWidth >= 768 && mainScrollRef.current) {
+            mainScrollRef.current.scrollTop = savedOffset;
+          } else {
+            window.scrollTo({ top: savedOffset, left: 0, behavior: 'auto' });
+          }
+        };
+        const r1 = window.requestAnimationFrame(restore);
+        const t1 = window.setTimeout(restore, 140);
+        const t2 = window.setTimeout(restore, 380);
+        return () => {
+          window.cancelAnimationFrame(r1);
+          window.clearTimeout(t1);
+          window.clearTimeout(t2);
+        };
+      }
+    }
+
     if (!isFullBleedWorkspace && mainScrollRef.current) {
       mainScrollRef.current.scrollTop = 0;
     }
     if (window.innerWidth >= 768 && window.scrollY > 0) {
       window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
     }
-  }, [location.pathname, isFullBleedWorkspace]);
+    return undefined;
+  }, [location.pathname, isFullBleedWorkspace, homeScrollKey, fromHomeKey]);
+
+  // Continuously capture /app/home scroll position so clicking any link restores exact vertical spot
+  useEffect(() => {
+    const isHomeNow = location.pathname === '/app/home' || location.pathname === '/app' || location.pathname === '/app/dashboard';
+    if (!isHomeNow) return;
+    let timer: number | null = null;
+    const persistScroll = () => {
+      if (timer !== null) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        const y =
+          window.innerWidth >= 768 && mainScrollRef.current
+            ? mainScrollRef.current.scrollTop
+            : window.scrollY || document.documentElement.scrollTop || 0;
+        try {
+          window.sessionStorage.setItem(homeScrollKey, String(Math.round(Math.max(0, y))));
+        } catch {
+          // Ignore storage errors
+        }
+      }, 80);
+    };
+    const scroller = mainScrollRef.current;
+    window.addEventListener('scroll', persistScroll, { passive: true });
+    scroller?.addEventListener('scroll', persistScroll, { passive: true });
+    return () => {
+      if (timer !== null) window.clearTimeout(timer);
+      window.removeEventListener('scroll', persistScroll);
+      scroller?.removeEventListener('scroll', persistScroll);
+    };
+  }, [location.pathname, homeScrollKey]);
 
   const handleToggleDesktopSidebar = () => {
     setIsDesktopSidebarOpen((prev) => {
@@ -1367,6 +1455,21 @@ const AppLayout: React.FC = () => {
                   chartSwitchPulse > 0 ? 'animate-cc-chart-switch' : ''
                 }`}
               >
+                {showBackToHome &&
+                  location.pathname !== '/app/home' &&
+                  location.pathname !== '/app' &&
+                  location.pathname !== '/app/dashboard' && (
+                    <div className="mb-3 sm:mb-4">
+                      <button
+                        type="button"
+                        onClick={() => navigate('/app/home')}
+                        className="inline-flex h-7 items-center gap-1.5 rounded-lg px-1 text-[12px] font-semibold text-[#6A5736] hover:text-[#2D2923] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BFA980]"
+                      >
+                        <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Back to Home</span>
+                      </button>
+                    </div>
+                  )}
                 <Outlet />
               </main>
             </div>

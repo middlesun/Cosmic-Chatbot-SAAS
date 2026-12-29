@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Compass, FileText, LayoutGrid, MessageSquare, X } from 'lucide-react';
 import type { PublicCompanionCard } from '../chatTypes';
@@ -9,7 +9,7 @@ import {
   type HomeEmotionalEntryConfig,
 } from './homeConfig';
 import { resolveTraditionGuides } from './HomeCouncilQuickAsk';
-import { HomeOverlayTile, HomeSectionHeading } from './HomeVisualPrimitives';
+import { HOME_BUTTON_STYLES, HomeOverlayTile, HomeSectionHeading } from './HomeVisualPrimitives';
 
 export interface HomeEmotionalDiscoverySectionProps {
   companions: readonly PublicCompanionCard[];
@@ -29,6 +29,21 @@ export const HomeEmotionalDiscoverySection: React.FC<HomeEmotionalDiscoverySecti
   onSelectClarityPackage,
 }) => {
   const [activeId, setActiveId] = useState<HomeEmotionalEntryConfig['id'] | null>(null);
+
+  useEffect(() => {
+    setActiveId(null);
+  }, [profileId]);
+
+  useEffect(() => {
+    if (!activeId) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (document.querySelector('[role="menu"], [role="listbox"], [role="dialog"]')) return;
+      setActiveId(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeId]);
 
   const traditionGuides = useMemo(
     () => resolveTraditionGuides(companions, chatEntries),
@@ -86,14 +101,10 @@ export const HomeEmotionalDiscoverySection: React.FC<HomeEmotionalDiscoverySecti
   };
 
   return (
-    <section aria-label="What's on your mind?" className="space-y-4">
-      <HomeSectionHeading
-        eyebrow="Emotional Discovery"
-        title="What's on your mind?"
-        subtitle="Select what feels closest to right now — we will surface calm, grounded starting points already in your workspace."
-      />
+    <section aria-label="What's on your mind?" className="space-y-2.5">
+      <HomeSectionHeading title="What's on your mind?" />
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
         {HOME_EMOTIONAL_ENTRIES.map((entry) => {
           const isActive = activeId === entry.id;
           return (
@@ -101,10 +112,10 @@ export const HomeEmotionalDiscoverySection: React.FC<HomeEmotionalDiscoverySecti
               key={entry.id}
               imageUrl={entry.imageUrl}
               title={entry.title}
-              subtitle={entry.subtitle}
               ariaExpanded={isActive}
+              ariaControls={isActive ? 'home-emotional-panel' : undefined}
               onClick={() => setActiveId((prev) => (prev === entry.id ? null : entry.id))}
-              aspectClassName="aspect-[4/3] sm:aspect-[16/11]"
+              aspectClassName="aspect-[4/3] sm:aspect-[16/10]"
               className={isActive ? 'ring-2 ring-[#B8965A] border-[#B8965A]' : ''}
             />
           );
@@ -113,26 +124,22 @@ export const HomeEmotionalDiscoverySection: React.FC<HomeEmotionalDiscoverySecti
 
       {activeEntry && curated && (
         <div
+          id="home-emotional-panel"
           role="region"
           aria-label={`Suggestions for ${activeEntry.title}`}
-          className="rounded-2xl sm:rounded-3xl border border-[#3D3830]/14 bg-[#FDFBF7] p-4 sm:p-6 space-y-5 shadow-[0_18px_40px_-24px_rgba(21,25,30,0.28)]"
+          className="rounded-2xl sm:rounded-3xl border border-[#3D3830]/14 bg-[#FDFBF7] p-3.5 sm:p-5 space-y-3.5 shadow-[0_14px_32px_-22px_rgba(21,25,30,0.24)]"
         >
-          <div className="flex items-start justify-between gap-3 border-b border-[#3D3830]/10 pb-3.5">
-            <div className="space-y-0.5 min-w-0">
-              <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-[#8B7355]">
-                Curated Starting Points
-              </p>
-              <h3 className="font-cc-display text-xl sm:text-2xl font-medium text-[#2D2923]">
-                {activeEntry.title}
-              </h3>
-            </div>
+          <div className="flex flex-nowrap items-center justify-between gap-2 border-b border-[#3D3830]/10 pb-2.5">
+            <h3 className="font-sans text-[15px] sm:text-[18px] font-bold tracking-[-0.02em] text-[#2D2923] min-w-0 truncate">
+              {activeEntry.title}
+            </h3>
             <button
               type="button"
               onClick={() => setActiveId(null)}
               aria-label={`Close ${activeEntry.title} suggestions`}
-              className="h-9 w-9 inline-flex items-center justify-center rounded-full border border-[#3D3830]/16 bg-[#FAF7F2] text-[#5C5449] hover:text-[#2D2923] hover:bg-[#EAE3D7] transition-colors cursor-pointer shrink-0"
+              className={HOME_BUTTON_STYLES.iconCircle}
             >
-              <X className="h-4 w-4" aria-hidden="true" />
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           </div>
 
@@ -182,6 +189,9 @@ export const HomeEmotionalDiscoverySection: React.FC<HomeEmotionalDiscoverySecti
                       src={guide.avatarUrl}
                       alt=""
                       aria-hidden="true"
+                      loading="lazy"
+                      decoding="async"
+                      referrerPolicy="no-referrer"
                       className="h-9 w-9 rounded-full object-cover object-top shrink-0"
                     />
                     <div className="min-w-0 flex-1">

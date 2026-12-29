@@ -11,7 +11,7 @@ interface FloatingScrollControlsProps {
 }
 
 const FloatingScrollControls: React.FC<FloatingScrollControlsProps> = ({
-  className = 'bottom-5 right-5 md:bottom-7 md:right-7',
+  className = 'hidden sm:flex bottom-5 right-5 md:bottom-7 md:right-7',
   scrollContainerRef,
   hideUntilAfterHero = false,
 }) => {

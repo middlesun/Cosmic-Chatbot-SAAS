@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 
 export interface HomeSectionHeadingProps {
-  eyebrow: string;
+  eyebrow?: string;
   title: string;
   subtitle?: string;
   actionLabel?: string;
@@ -12,6 +12,51 @@ export interface HomeSectionHeadingProps {
   rightSlot?: React.ReactNode;
   tone?: 'light' | 'dark';
 }
+
+/**
+ * Unified CosmicCouncil button & material tokens for /app/home.
+ * Derived directly from the sidebar (Home satin gold + Soft Glass orbs)
+ * and Dasha Explorer (Explore Life Chapters + Ask Council smoked glass).
+ *
+ * Hierarchy:
+ *   primary (brass / gold) : Signature Satin Champagne Gold — max 1 focal CTA per chamber
+ *   secondary (obsidian)   : Quiet Obsidian — unified for Open Chat, Open topic, etc.
+ *   darkSecondary (glass)  : Smoked Glass — secondary controls over dark surfaces/artwork
+ *   utility (ivory)        : Soft Ivory — restrained controls (trackers, Shuffle, Retry)
+ *   textNav                : Plain text + arrow — Explore all, Browse all, Manage charts
+ */
+export const HOME_BUTTON_STYLES = {
+  /** Signature Primary Action: Satin Champagne Gold (exact sidebar Home & Explore Life Chapters). */
+  brass:
+    'cc-brass-pill inline-flex items-center justify-center gap-1.5 rounded-full border border-[#8E7648]/35 font-semibold hover:brightness-[1.03] active:translate-y-[0.5px] transition-all cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BFA980]',
+  /** Unified Secondary Action (light surfaces): Quiet Obsidian — Open Chat, Open topic, Edit Context. */
+  obsidian:
+    'cc-obsidian-btn inline-flex items-center justify-center gap-1.5 rounded-full font-semibold active:translate-y-[0.5px] transition-all cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BFA980]',
+  /** Back-compat alias kept pointing to Quiet Obsidian so no separate brown family remains. */
+  brown:
+    'cc-obsidian-btn inline-flex items-center justify-center gap-1.5 rounded-full font-semibold active:translate-y-[0.5px] transition-all cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BFA980]',
+  /** Utility Control (light surfaces): Soft Ivory subtle pill — trackers, Shuffle, filters. */
+  ivory:
+    'cc-utility-pill inline-flex items-center justify-center gap-1.5 rounded-full font-semibold active:translate-y-[0.5px] transition-all cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BFA980]',
+  /** Secondary Action (dark surfaces / artwork): Smoked Glass (exact Dasha Ask Council). */
+  obsidianGlass:
+    'cc-smoked-glass-btn inline-flex items-center justify-center gap-1.5 rounded-full backdrop-blur-sm font-medium active:translate-y-[0.5px] transition-all cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6D3B3]',
+  /** Compact circular icon button (close ×, utility). */
+  iconCircle:
+    'cc-utility-pill h-7 w-7 inline-flex items-center justify-center rounded-full text-[#5C5449] hover:text-[#2D2923] active:translate-y-[0.5px] transition-all cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BFA980]',
+  /** Quiet borderless star toggle for cards — never overpowers Soft Glass icons or avatars. */
+  cardStar:
+    'h-6 w-6 inline-flex items-center justify-center rounded-full transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BFA980]',
+  /** Light-surface Soft Glass icon badge (Apps, shortcuts, light utility icons). */
+  appGlyphBadge:
+    'cc-glass-orb-light flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px]',
+  /** Dark-surface Soft Glass icon orb (sidebar-matched dark contexts). */
+  appGlyphBadgeDark:
+    'cc-glass-orb flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] text-[#CBB894]',
+  /** Functional information/App/Guide card surface token. */
+  functionalCard:
+    'rounded-2xl border border-[#3D3830]/11 bg-gradient-to-b from-[#FFFFFF] to-[#FAF7F2] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_2px_8px_-6px_rgba(61,56,48,0.16)] transition-all hover:border-[#BFA980]/55',
+} as const;
 
 export const HomeSectionHeading: React.FC<HomeSectionHeadingProps> = ({
   eyebrow,
@@ -24,66 +69,72 @@ export const HomeSectionHeading: React.FC<HomeSectionHeadingProps> = ({
   tone = 'light',
 }) => {
   const isDark = tone === 'dark';
+  const hasActions = Boolean(rightSlot || (actionLabel && (actionTo || onActionClick)));
 
   return (
-    <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2.5 sm:gap-4">
-      <div className="space-y-1 min-w-0">
-        <p
-          className={`text-[11px] font-semibold uppercase tracking-[0.14em] ${
-            isDark ? 'text-[#C9B48C]' : 'text-[#8B7355]'
-          }`}
-        >
-          {eyebrow}
-        </p>
-        <h2
-          className={`font-cc-display text-[22px] sm:text-[26px] font-medium tracking-[-0.02em] leading-snug ${
-            isDark ? 'text-[#FAF7F2]' : 'text-[#2D2923]'
-          }`}
-        >
-          {title}
-        </h2>
-        {subtitle && (
-          <p
-            className={`text-[13.5px] sm:text-[14.5px] leading-relaxed max-w-2xl ${
-              isDark ? 'text-[#D8D1C5]' : 'text-[#5C5449]'
+    <div className="space-y-0.5">
+      <div className="flex min-h-[26px] sm:min-h-[28px] items-center justify-between gap-2 sm:gap-3 min-w-0">
+        <div className="space-y-0.5 min-w-0">
+          {eyebrow && (
+            <p
+              className={`text-[10px] sm:text-[10.5px] font-semibold uppercase tracking-[0.14em] ${
+                isDark ? 'text-[#CBB894]' : 'text-[#8B7355]'
+              }`}
+            >
+              {eyebrow}
+            </p>
+          )}
+          <h2
+            className={`font-sans text-[16px] sm:text-[20px] font-bold tracking-[-0.022em] leading-tight ${
+              isDark ? 'text-[#FAF7F2]' : 'text-[#2D2923]'
             }`}
           >
-            {subtitle}
-          </p>
+            {title}
+          </h2>
+        </div>
+
+        {hasActions && (
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {rightSlot}
+            {actionLabel && actionTo && (
+              <Link
+                to={actionTo}
+                className={`h-6 sm:h-7 inline-flex items-center gap-1 text-[11.5px] sm:text-[12.5px] font-semibold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BFA980] rounded-lg px-0.5 ${
+                  isDark
+                    ? 'text-[#CCBB98] hover:text-[#FAF7F2]'
+                    : 'text-[#6A5736] hover:text-[#2D2923]'
+                }`}
+              >
+                <span>{actionLabel}</span>
+                <ArrowRight className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+              </Link>
+            )}
+            {actionLabel && !actionTo && onActionClick && (
+              <button
+                type="button"
+                onClick={onActionClick}
+                className={`h-6 sm:h-7 inline-flex items-center gap-1 text-[11.5px] sm:text-[12.5px] font-semibold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BFA980] rounded-lg px-0.5 ${
+                  isDark
+                    ? 'text-[#CCBB98] hover:text-[#FAF7F2]'
+                    : 'text-[#6A5736] hover:text-[#2D2923]'
+                }`}
+              >
+                <span>{actionLabel}</span>
+                <ArrowRight className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
         )}
       </div>
 
-      {(rightSlot || (actionLabel && (actionTo || onActionClick))) && (
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          {rightSlot}
-          {actionLabel && actionTo && (
-            <Link
-              to={actionTo}
-              className={`min-h-[38px] inline-flex items-center gap-1.5 text-[12.5px] sm:text-[13px] font-semibold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] rounded-lg px-1 ${
-                isDark
-                  ? 'text-[#FBE4B4] hover:text-[#FAF7F2]'
-                  : 'text-[#6A5736] hover:text-[#2D2923]'
-              }`}
-            >
-              <span>{actionLabel}</span>
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </Link>
-          )}
-          {actionLabel && !actionTo && onActionClick && (
-            <button
-              type="button"
-              onClick={onActionClick}
-              className={`min-h-[38px] inline-flex items-center gap-1.5 text-[12.5px] sm:text-[13px] font-semibold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] rounded-lg px-1 ${
-                isDark
-                  ? 'text-[#FBE4B4] hover:text-[#FAF7F2]'
-                  : 'text-[#6A5736] hover:text-[#2D2923]'
-              }`}
-            >
-              <span>{actionLabel}</span>
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          )}
-        </div>
+      {subtitle && (
+        <p
+          className={`text-[12px] sm:text-[13.5px] leading-snug max-w-2xl ${
+            isDark ? 'text-[#D8D1C5]' : 'text-[#5C5449]'
+          }`}
+        >
+          {subtitle}
+        </p>
       )}
     </div>
   );
@@ -97,6 +148,7 @@ export interface HomeOverlayTileProps {
   to?: string;
   onClick?: () => void;
   ariaExpanded?: boolean;
+  ariaControls?: string;
   aspectClassName?: string;
   className?: string;
   imageClassName?: string;
@@ -106,8 +158,9 @@ export interface HomeOverlayTileProps {
 
 /**
  * Editorial painted tile following Modern Observatory Journal rules:
- * artwork fills cleanly, soft bottom-left smoked obsidian scrim keeps text crisp
- * without obscuring the focal center, avoiding pure black.
+ * artwork fills brightly and vividly, with a compact soft bottom-left radial
+ * smoked-obsidian scrim (~15% footprint) keeping titles legible right at the
+ * corner with equidistant left & bottom padding. Never uses pure #000000.
  */
 export const HomeOverlayTile: React.FC<HomeOverlayTileProps> = ({
   imageUrl,
@@ -117,6 +170,7 @@ export const HomeOverlayTile: React.FC<HomeOverlayTileProps> = ({
   to,
   onClick,
   ariaExpanded,
+  ariaControls,
   aspectClassName = 'aspect-[4/3]',
   className = '',
   imageClassName = 'object-center',
@@ -130,33 +184,30 @@ export const HomeOverlayTile: React.FC<HomeOverlayTileProps> = ({
         alt=""
         aria-hidden="true"
         loading="lazy"
+        decoding="async"
         referrerPolicy="no-referrer"
-        className={`absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04] motion-reduce:transition-none ${imageClassName}`}
+        className={`absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100 ${imageClassName}`}
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#15191E]/90 via-[#15191E]/38 to-transparent"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#15191E]/60 via-transparent to-transparent"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_62%_42%_at_0%_100%,rgba(21,25,30,0.72)_0%,rgba(21,25,30,0.34)_52%,rgba(21,25,30,0)_100%)]"
       />
       {badgeSlot && (
-        <div className="absolute top-3 left-3 right-3 z-10 flex items-center justify-between gap-2 pointer-events-none">
+        <div className="absolute top-2.5 left-2.5 right-2.5 z-10 flex items-center justify-between gap-2 pointer-events-none">
           {badgeSlot}
         </div>
       )}
-      <div className="relative z-10 mt-auto p-3.5 sm:p-4 text-left min-w-0">
+      <div className="relative z-10 mt-auto p-2.5 sm:p-3 text-left min-w-0">
         {eyebrow && (
-          <p className="text-[10px] sm:text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#E6D3B3] truncate mb-0.5">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.11em] text-[#E6D3B3] truncate mb-0.5 drop-shadow-[0_1px_2px_rgba(21,25,30,0.7)]">
             {eyebrow}
           </p>
         )}
-        <p className="text-[15px] sm:text-[16px] font-semibold tracking-[-0.015em] text-[#FAF7F2] leading-snug line-clamp-2">
+        <p className="text-[13.5px] sm:text-[14.5px] font-semibold tracking-[-0.015em] text-[#FAF7F2] leading-[1.18] line-clamp-2 drop-shadow-[0_1px_3px_rgba(21,25,30,0.82)]">
           {title}
         </p>
         {subtitle && (
-          <p className="mt-0.5 text-[12px] sm:text-[12.5px] text-[#E7E0D5]/88 leading-snug line-clamp-1">
+          <p className="mt-0.5 text-[11px] sm:text-[11.5px] text-[#E7E0D5]/92 leading-tight line-clamp-1 drop-shadow-[0_1px_2px_rgba(21,25,30,0.8)]">
             {subtitle}
           </p>
         )}
@@ -164,7 +215,7 @@ export const HomeOverlayTile: React.FC<HomeOverlayTileProps> = ({
     </>
   );
 
-  const sharedClasses = `group relative flex flex-col overflow-hidden rounded-2xl border border-[#3D3830]/14 bg-[#1B2129] ${aspectClassName} transition-all duration-200 hover:-translate-y-0.5 hover:border-[#B8965A]/55 hover:shadow-[0_16px_32px_-16px_rgba(21,25,30,0.48)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] min-w-0 ${className}`;
+  const sharedClasses = `group relative flex flex-col overflow-hidden rounded-2xl border border-[#3D3830]/14 bg-[#1B2129] ${aspectClassName} transition-all duration-200 hover:-translate-y-0.5 hover:border-[#B8965A]/55 hover:shadow-[0_14px_28px_-16px_rgba(21,25,30,0.44)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] min-w-0 ${className}`;
 
   if (to) {
     return (
@@ -179,6 +230,7 @@ export const HomeOverlayTile: React.FC<HomeOverlayTileProps> = ({
       type="button"
       onClick={onClick}
       aria-expanded={ariaExpanded}
+      aria-controls={ariaControls}
       aria-label={ariaLabel || title}
       className={`${sharedClasses} cursor-pointer w-full`}
     >

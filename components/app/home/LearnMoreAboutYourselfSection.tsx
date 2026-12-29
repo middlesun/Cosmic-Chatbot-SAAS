@@ -1,37 +1,53 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, Loader2, Play, Shuffle, X } from 'lucide-react';
+import {
+  ArrowRight,
+  Bookmark,
+  Check,
+  ExternalLink,
+  Heart,
+  Loader2,
+  MessageSquare,
+  Play,
+  Shuffle,
+  X,
+} from 'lucide-react';
 import type {
-  KnowledgeDiscoverPlanetName,
-  KnowledgeSeekerContextResponse,
+  KnowledgeDiscoverPlanetProfile,
   KnowledgeSeekerFeedResponse,
   KnowledgeSeekerLibraryDetailResponse,
+  KnowledgeSeekerProfileSummary,
   KnowledgeSeekerTopicChip,
 } from '../discover/discoverTypes';
-import PlanetSnapshotCard from '../discover/PlanetSnapshotCard';
 import {
   WhatItMeansBlock,
+  getEditorialActionButtonClass,
+  getEditorialActionIconClass,
   useSubjectInterpretationsBatch,
-  type WhatItMeansContextValue,
 } from '../WhatItMeansBlock';
+import {
+  formatWhatItMeansCostLabel,
+  makeSubjectLookupKey,
+} from '../../../lib/subjectInterpretationKey';
 import { resolveDiscoverSubjectMatch } from '../../../lib/discoverSubjectMatch';
 import {
-  buildPreviewDiscoverContext,
   buildPreviewDiscoverFeed,
   buildPreviewDiscoverLibraryDetail,
 } from '../previewFixtures';
-import { HomeOverlayTile, HomeSectionHeading } from './HomeVisualPrimitives';
+import { ObsidianBrassTextPlate } from '../lifePortrait/ExplorationPainterlyCard';
+import { HOME_BUTTON_STYLES, HomeSectionHeading } from './HomeVisualPrimitives';
 import {
-  detectTopicPlanet,
+  buildStratifiedTopicDeck,
   formatTopicPersonalTitle,
   getTopicCategorySubtitle,
   resolveTopicArtworkUrl,
-  selectCuratedTopics,
 } from './homeTopicArtwork';
 
 export interface LearnMoreAboutYourselfSectionProps {
   profileId?: string | null;
   profileLabel?: string | null;
+  savedProfilesCount?: number;
+  profilesLoading?: boolean;
   isPreviewMode: boolean;
   getAccessToken?: () => Promise<string | null>;
 }
@@ -52,17 +68,73 @@ function formatDuration(sec?: number | null): string | null {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
+function extractTopicsFromFeed(feed: KnowledgeSeekerFeedResponse | null): KnowledgeSeekerTopicChip[] {
+  if (!feed) return [];
+  const merged: KnowledgeSeekerTopicChip[] = [];
+  const seen = new Set<string>();
+  const push = (t: KnowledgeSeekerTopicChip) => {
+    if (!t?.slug || seen.has(t.slug)) return;
+    seen.add(t.slug);
+    merged.push(t);
+  };
+
+  if (Array.isArray(feed.topics)) {
+    for (const t of feed.topics) push(t);
+  }
+  if (Array.isArray(feed.topicCards)) {
+    for (const card of feed.topicCards) {
+      push({
+        slug: card.slug,
+        title: card.title,
+        shortTitle: card.shortTitle,
+        beginnerCue: card.beginnerCue,
+        subtitle: card.subtitle,
+        category: card.category,
+        browseCategories: card.browseCategories,
+        lifeAreas: card.lifeAreas,
+        tier: card.tier,
+        chartFactLabel: card.chartFactLabel,
+        videoCount: card.videoCount,
+        themeGroup: card.themeGroup,
+        coverAccent: card.coverAccent,
+      });
+    }
+  }
+  if (Array.isArray(feed.librarySections)) {
+    for (const sec of feed.librarySections) {
+      push({
+        slug: sec.slug,
+        title: sec.title,
+        subtitle: sec.subtitle,
+        category: sec.category,
+        browseCategories: sec.browseCategories,
+        lifeAreas: sec.lifeAreas,
+        tier: sec.tier,
+        chartFactLabel: sec.chartFactLabel,
+        videoCount: sec.totalVideos,
+        themeGroup: sec.themeGroup,
+        coverAccent: sec.coverAccent,
+      });
+    }
+  }
+
+  return merged;
+}
+
 export const LearnMoreAboutYourselfSection: React.FC<LearnMoreAboutYourselfSectionProps> = ({
   profileId,
-  profileLabel,
+  savedProfilesCount = 0,
+  profilesLoading = false,
   isPreviewMode,
   getAccessToken,
 }) => {
   const navigate = useNavigate();
-  const [shuffleSeed, setShuffleSeed] = useState<string>(() => SESSION_SEED_FALLBACK);
-  const [contextData, setContextData] = useState<KnowledgeSeekerContextResponse | null>(() =>
-    isPreviewMode ? buildPreviewDiscoverContext() : null
-  );
+  const [shuffleSeed, setShuffleSeed] = useState<string>(() => makeSeed('home_load'));
+  const [deckOffset, setDeckOffset] = useState(0);
+  const [reloadNonce, setReloadNonce] = useState(0);
+
+  const [feedProfile, setFeedProfile] = useState<KnowledgeSeekerProfileSummary | null>(null);
+  const [planetProfiles, setPlanetProfiles] = useState<KnowledgeDiscoverPlanetProfile[]>([]);
   const [feedTopics, setFeedTopics] = useState<KnowledgeSeekerTopicChip[]>([]);
   const [loading, setLoading] = useState<boolean>(!isPreviewMode);
   const [error, setError] = useState<string | null>(null);
@@ -71,25 +143,53 @@ export const LearnMoreAboutYourselfSection: React.FC<LearnMoreAboutYourselfSecti
   const [topicDetail, setTopicDetail] = useState<KnowledgeSeekerLibraryDetailResponse | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
+  const [playingVideoId, setPlayingVideoId] = useState<string | null>(null);
+  const [collectionOverrides, setCollectionOverrides] = useState<
+    Record<string, { isWatchLater?: boolean; isFavourite?: boolean }>
+  >({});
 
   const detailReqSeqRef = useRef(0);
+  const detailAbortRef = useRef<AbortController | null>(null);
   const detailCacheRef = useRef<Map<string, KnowledgeSeekerLibraryDetailResponse>>(new Map());
 
   useEffect(() => {
+    detailAbortRef.current?.abort();
+    detailAbortRef.current = null;
+    setFeedProfile(null);
+    setPlanetProfiles([]);
+    setFeedTopics([]);
     setSelectedTopic(null);
     setTopicDetail(null);
     setDetailError(null);
     setLoadingDetail(false);
+    setPlayingVideoId(null);
     detailCacheRef.current.clear();
     detailReqSeqRef.current += 1;
-  }, [profileId]);
+    setDeckOffset(0);
+  }, [isPreviewMode, profileId]);
 
   useEffect(() => {
+    if (!selectedTopic) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (document.querySelector('[role="menu"], [role="listbox"], [role="dialog"]')) return;
+      detailAbortRef.current?.abort();
+      detailAbortRef.current = null;
+      setSelectedTopic(null);
+      setTopicDetail(null);
+      setDetailError(null);
+      setPlayingVideoId(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedTopic]);
+
+  useEffect(() => {
+    const controller = new AbortController();
     let cancelled = false;
 
     const loadTopics = async () => {
       if (isPreviewMode) {
-        const ctx = buildPreviewDiscoverContext();
         const feed = buildPreviewDiscoverFeed({
           lens: 'my_chart',
           activeCategory: 'all',
@@ -99,26 +199,23 @@ export const LearnMoreAboutYourselfSection: React.FC<LearnMoreAboutYourselfSecti
           seed: shuffleSeed,
         });
         if (cancelled) return;
-        setContextData(ctx);
-        const collected: KnowledgeSeekerTopicChip[] = [];
-        for (const lib of feed.libraryItems || []) {
-          collected.push({
-            slug: lib.slug,
-            title: lib.title,
-            shortLabel: lib.title,
-            category: lib.category,
-            videoCount: lib.matchedVideoCount,
-            matchedFactLabel: lib.matchedChartFactLabel || lib.subtitle || undefined,
-          });
-        }
-        setFeedTopics(collected);
+        setFeedProfile(feed.profile || null);
+        setPlanetProfiles(Array.isArray(feed.planetProfiles) ? feed.planetProfiles : []);
+        setFeedTopics(extractTopicsFromFeed(feed));
         setLoading(false);
         setError(null);
         return;
       }
 
+      if (profilesLoading) {
+        setLoading(true);
+        setError(null);
+        return;
+      }
+
       if (!profileId || !getAccessToken) {
-        setContextData(null);
+        setFeedProfile(null);
+        setPlanetProfiles([]);
         setFeedTopics([]);
         setLoading(false);
         setError(null);
@@ -130,55 +227,45 @@ export const LearnMoreAboutYourselfSection: React.FC<LearnMoreAboutYourselfSecti
       try {
         const token = await getAccessToken();
         if (!token || cancelled) return;
-        const headers = { Authorization: `Bearer ${token}` };
 
-        const [ctxRes, feedRes] = await Promise.all([
-          fetch(`/api/knowledge/context?profileId=${encodeURIComponent(profileId)}`, { headers }),
-          fetch(
-            `/api/knowledge/feed?profileId=${encodeURIComponent(
-              profileId
-            )}&lens=my_chart&category=all&includeAllMatched=true&includeContext=0&viewMode=library&seed=${encodeURIComponent(
-              shuffleSeed
-            )}&page=1&limit=24`,
-            { headers }
-          ),
-        ]);
+        const params = new URLSearchParams({
+          profileId,
+          lens: 'my_chart',
+          category: 'all',
+          includeAllMatched: 'true',
+          includeContext: '0',
+          viewMode: 'library',
+          seed: shuffleSeed,
+          page: '1',
+          limit: '48',
+        });
+
+        const res = await fetch(`/api/knowledge/feed?${params.toString()}`, {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: controller.signal,
+        });
 
         if (cancelled) return;
 
-        if (!ctxRes.ok && !feedRes.ok) {
+        if (!res.ok) {
           setError('Unable to load chart-matched topics right now.');
           return;
         }
 
-        const ctxJson = ctxRes.ok
-          ? ((await ctxRes.json().catch(() => null)) as KnowledgeSeekerContextResponse | null)
-          : null;
-        const feedJson = feedRes.ok
-          ? ((await feedRes.json().catch(() => null)) as KnowledgeSeekerFeedResponse | null)
-          : null;
-
-        if (cancelled) return;
-        setContextData(ctxJson);
-
-        const nextTopics: KnowledgeSeekerTopicChip[] = [];
-        if (feedJson?.libraryItems && Array.isArray(feedJson.libraryItems)) {
-          for (const lib of feedJson.libraryItems) {
-            nextTopics.push({
-              slug: lib.slug,
-              title: lib.title,
-              shortLabel: lib.title,
-              category: lib.category,
-              videoCount: lib.matchedVideoCount,
-              matchedFactLabel: lib.matchedChartFactLabel || lib.subtitle || undefined,
-            });
-          }
+        const feedJson = (await res.json().catch(() => null)) as KnowledgeSeekerFeedResponse | null;
+        if (cancelled || !feedJson) {
+          if (!cancelled) setError('Unable to load chart-matched topics right now.');
+          return;
         }
-        setFeedTopics(nextTopics);
-      } catch {
-        if (!cancelled) {
-          setError('Unable to load chart-matched topics right now.');
+
+        setFeedProfile(feedJson.profile || null);
+        if (Array.isArray(feedJson.planetProfiles)) {
+          setPlanetProfiles(feedJson.planetProfiles);
         }
+        setFeedTopics(extractTopicsFromFeed(feedJson));
+      } catch (err) {
+        if ((err as { name?: string })?.name === 'AbortError' || cancelled) return;
+        setError('Unable to load chart-matched topics right now.');
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -187,47 +274,59 @@ export const LearnMoreAboutYourselfSection: React.FC<LearnMoreAboutYourselfSecti
     void loadTopics();
     return () => {
       cancelled = true;
+      controller.abort();
     };
-  }, [getAccessToken, isPreviewMode, profileId, shuffleSeed]);
+  }, [getAccessToken, isPreviewMode, profileId, profilesLoading, reloadNonce, shuffleSeed]);
 
-  const allChartTopics = useMemo<KnowledgeSeekerTopicChip[]>(() => {
-    const merged: KnowledgeSeekerTopicChip[] = [];
-    const seen = new Set<string>();
-    const push = (t?: KnowledgeSeekerTopicChip | null) => {
-      if (!t?.slug || seen.has(t.slug)) return;
-      seen.add(t.slug);
-      merged.push(t);
-    };
-
-    for (const t of contextData?.chartTopics || []) push(t);
-    for (const t of contextData?.topMatchedTopics || []) push(t);
-    for (const t of feedTopics) push(t);
-    return merged;
-  }, [contextData?.chartTopics, contextData?.topMatchedTopics, feedTopics]);
-
-  const curatedTopics = useMemo(
-    () => selectCuratedTopics(allChartTopics, shuffleSeed, 20),
-    [allChartTopics, shuffleSeed]
+  const fullTopicDeck = useMemo(
+    () => buildStratifiedTopicDeck(feedTopics, shuffleSeed),
+    [feedTopics, shuffleSeed]
   );
 
-  const planetProfiles = useMemo(
-    () => contextData?.activeProfilePlanetProfiles || [],
-    [contextData?.activeProfilePlanetProfiles]
-  );
+  const WINDOW_SIZE = 20;
+  const curatedTopics = useMemo(() => {
+    if (fullTopicDeck.length <= WINDOW_SIZE) return fullTopicDeck;
+    const out: KnowledgeSeekerTopicChip[] = [];
+    for (let i = 0; i < WINDOW_SIZE; i++) {
+      out.push(fullTopicDeck[(deckOffset + i) % fullTopicDeck.length]);
+    }
+    return out;
+  }, [deckOffset, fullTopicDeck]);
 
-  const activeDiscoverProfile = contextData?.activeProfile || null;
+  const handleShuffle = useCallback(() => {
+    if (fullTopicDeck.length <= WINDOW_SIZE) {
+      setDeckOffset(0);
+      setShuffleSeed(makeSeed('home_shuffle'));
+      return;
+    }
+    const nextOffset = deckOffset + WINDOW_SIZE;
+    if (nextOffset >= fullTopicDeck.length) {
+      setDeckOffset(0);
+      setShuffleSeed(makeSeed('home_shuffle'));
+    } else {
+      setDeckOffset(nextOffset);
+    }
+  }, [deckOffset, fullTopicDeck.length]);
 
   const openTopicDetail = useCallback(
     async (topic: KnowledgeSeekerTopicChip) => {
       if (selectedTopic?.slug === topic.slug) {
+        detailAbortRef.current?.abort();
+        detailAbortRef.current = null;
         setSelectedTopic(null);
         setTopicDetail(null);
         setDetailError(null);
+        setPlayingVideoId(null);
         return;
       }
 
+      detailAbortRef.current?.abort();
+      const controller = new AbortController();
+      detailAbortRef.current = controller;
+
       setSelectedTopic(topic);
       setDetailError(null);
+      setPlayingVideoId(null);
 
       const cacheKey = `${profileId || 'preview'}|${topic.slug}`;
       const cached = detailCacheRef.current.get(cacheKey);
@@ -266,6 +365,7 @@ export const LearnMoreAboutYourselfSection: React.FC<LearnMoreAboutYourselfSecti
           )}`,
           {
             headers: { Authorization: `Bearer ${token}` },
+            signal: controller.signal,
           }
         );
         if (seq !== detailReqSeqRef.current) return;
@@ -276,10 +376,11 @@ export const LearnMoreAboutYourselfSection: React.FC<LearnMoreAboutYourselfSecti
         const json = (await res.json()) as KnowledgeSeekerLibraryDetailResponse;
         detailCacheRef.current.set(cacheKey, json);
         setTopicDetail(json);
-      } catch {
-        if (seq === detailReqSeqRef.current) {
-          setDetailError('Unable to load topic details right now.');
+      } catch (err) {
+        if ((err as { name?: string })?.name === 'AbortError' || seq !== detailReqSeqRef.current) {
+          return;
         }
+        setDetailError('Unable to load topic details right now.');
       } finally {
         if (seq === detailReqSeqRef.current) {
           setLoadingDetail(false);
@@ -289,60 +390,62 @@ export const LearnMoreAboutYourselfSection: React.FC<LearnMoreAboutYourselfSecti
     [getAccessToken, isPreviewMode, profileId, selectedTopic?.slug]
   );
 
+  const effectivePlanetProfiles = useMemo(
+    () =>
+      Array.isArray(topicDetail?.planetProfiles) && topicDetail.planetProfiles.length > 0
+        ? topicDetail.planetProfiles
+        : planetProfiles,
+    [planetProfiles, topicDetail?.planetProfiles]
+  );
+
   const selectedTopicMatch = useMemo(() => {
-    if (!selectedTopic || !activeDiscoverProfile) return null;
+    if (!selectedTopic || !feedProfile) return null;
     return resolveDiscoverSubjectMatch({
-      topic: selectedTopic,
-      activeProfile: activeDiscoverProfile,
-      planetProfiles,
+      topic: {
+        slug: selectedTopic.slug,
+        title: selectedTopic.title,
+        subtitle: selectedTopic.subtitle,
+        category: selectedTopic.category,
+        chartFactLabel: selectedTopic.chartFactLabel,
+      },
+      activeProfile: {
+        id: feedProfile.id,
+        ascendantSign: feedProfile.ascendantSign,
+        d9AscendantSign: feedProfile.d9AscendantSign,
+        moonSign: feedProfile.moonSign,
+      },
+      planetProfiles: effectivePlanetProfiles,
     });
-  }, [activeDiscoverProfile, planetProfiles, selectedTopic]);
+  }, [effectivePlanetProfiles, feedProfile, selectedTopic]);
 
   const batchKeys = useMemo(() => {
     if (!selectedTopicMatch || !selectedTopicMatch.matched) return [];
-    return [selectedTopicMatch.canonicalSubjectKey];
+    return [
+      {
+        canonicalSubjectKey: selectedTopicMatch.canonicalSubjectKey,
+        scope: 'natal' as const,
+        temporalIntervalKey: 'natal',
+      },
+    ];
   }, [selectedTopicMatch]);
 
-  const { statusByKey, setRecord: updateBatchRecord } = useSubjectInterpretationsBatch({
-    profileId: profileId || null,
+  const batchState = useSubjectInterpretationsBatch({
+    profileId: profileId || undefined,
     keys: batchKeys,
     enabled: Boolean(!isPreviewMode && profileId && batchKeys.length > 0),
-    getAccessToken,
   });
 
-  const interpretationContext = useMemo<WhatItMeansContextValue>(
-    () => ({
-      profileId: profileId || null,
-      profileName: profileLabel || activeDiscoverProfile?.name || null,
-      isPreviewMode,
-      getAccessToken,
-      statusByKey,
-      onRecordUpdated: updateBatchRecord,
-    }),
-    [
-      activeDiscoverProfile?.name,
-      getAccessToken,
-      isPreviewMode,
-      profileId,
-      profileLabel,
-      statusByKey,
-      updateBatchRecord,
-    ]
-  );
-
-  const selectedPlanetName = useMemo<KnowledgeDiscoverPlanetName | null>(() => {
-    if (!selectedTopic) return null;
-    return detectTopicPlanet(selectedTopic);
-  }, [selectedTopic]);
-
-  const hasPlanetMatch = useMemo(
-    () =>
-      Boolean(
-        selectedPlanetName &&
-          planetProfiles.some((p) => p.planet === selectedPlanetName)
-      ),
-    [planetProfiles, selectedPlanetName]
-  );
+  const topicCostLabel = formatWhatItMeansCostLabel({
+    policy: batchState.policy,
+    isPreviewMode,
+  });
+  const selectedTopicLookupKey = selectedTopicMatch?.matched
+    ? makeSubjectLookupKey({
+        canonicalSubjectKey: selectedTopicMatch.canonicalSubjectKey,
+        scope: 'natal',
+        temporalIntervalKey: 'natal',
+      })
+    : null;
 
   const handleAskCouncil = useCallback(
     (prompt: string) => {
@@ -356,92 +459,211 @@ export const LearnMoreAboutYourselfSection: React.FC<LearnMoreAboutYourselfSecti
     [navigate, profileId]
   );
 
-  const matchedVideos = topicDetail?.videos || [];
+  const handleToggleCollection = useCallback(
+    async (
+      videoId: string,
+      collectionType: 'watch_later' | 'favourite',
+      currentlyActive: boolean
+    ) => {
+      // Optimistically reflect toggle across player & video cards
+      setCollectionOverrides((prev) => ({
+        ...prev,
+        [videoId]: {
+          ...prev[videoId],
+          ...(collectionType === 'watch_later'
+            ? { isWatchLater: !currentlyActive }
+            : { isFavourite: !currentlyActive }),
+        },
+      }));
+
+      if (isPreviewMode || !getAccessToken) return;
+      try {
+        const token = await getAccessToken();
+        if (!token) return;
+        const res = currentlyActive
+          ? await fetch(
+              `/api/knowledge/collections/${encodeURIComponent(videoId)}/${collectionType}`,
+              {
+                method: 'DELETE',
+                headers: { Authorization: `Bearer ${token}` },
+              }
+            )
+          : await fetch('/api/knowledge/collections', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${token}`,
+              },
+              body: JSON.stringify({ videoId, collectionType }),
+            });
+        if (!res.ok) {
+          throw new Error('Collection update failed');
+        }
+      } catch {
+        // Revert optimistic update on failure
+        setCollectionOverrides((prev) => ({
+          ...prev,
+          [videoId]: {
+            ...prev[videoId],
+            ...(collectionType === 'watch_later'
+              ? { isWatchLater: currentlyActive }
+              : { isFavourite: currentlyActive }),
+          },
+        }));
+      }
+    },
+    [getAccessToken, isPreviewMode]
+  );
+
+  const matchedVideos = topicDetail?.library?.videos || [];
+  const resolveVideoFlags = useCallback(
+    (video: (typeof matchedVideos)[number]) => {
+      const ov = collectionOverrides[video.id];
+      return {
+        isWatchLater:
+          ov?.isWatchLater !== undefined ? ov.isWatchLater : Boolean(video.isWatchLater),
+        isFavourite:
+          ov?.isFavourite !== undefined ? ov.isFavourite : Boolean(video.isFavourite),
+      };
+    },
+    [collectionOverrides]
+  );
+  const isBusy = !isPreviewMode && (profilesLoading || loading);
+  const missingCompiledChart =
+    Boolean(profileId) &&
+    Boolean(feedProfile) &&
+    !feedProfile?.ascendantSign &&
+    !feedProfile?.moonSign &&
+    curatedTopics.length === 0;
 
   return (
-    <section aria-label="Learn more about yourself" className="space-y-4">
+    <section aria-label="Learn more about yourself" className="space-y-2.5">
       <HomeSectionHeading
-        eyebrow="Discover Yourself · Chart-Matched"
         title="Learn more about yourself"
-        subtitle={
-          profileLabel
-            ? `Placements, patterns, and guided study threads tied directly to ${profileLabel}'s birth chart.`
-            : 'Chart-matched placements and study threads drawn from your Discover Yourself library.'
-        }
-        actionLabel="Explore all topics"
+        actionLabel="Explore all"
         actionTo="/app/videos?lens=my_chart&category=all"
         rightSlot={
-          curatedTopics.length > 1 ? (
+          fullTopicDeck.length > 1 ? (
             <button
               type="button"
-              onClick={() => setShuffleSeed(makeSeed('home_shuffle'))}
-              className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/16 bg-[#FDFBF7] px-3.5 py-1.5 text-[12.5px] font-semibold text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
+              onClick={handleShuffle}
+              aria-label="Shuffle chart-matched topics"
+              className="h-6 sm:h-7 px-1.5 sm:px-2.5 inline-flex items-center justify-center gap-1 rounded-full text-[11px] sm:text-[11.5px] font-semibold text-[#6A5736] hover:text-[#2D2923] hover:bg-[#EFEAE0]/80 transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BFA980]"
             >
-              <Shuffle className="h-3.5 w-3.5 text-[#8B7355]" aria-hidden="true" />
-              <span>Shuffle</span>
+              <Shuffle className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-[#8B7355]" aria-hidden="true" />
+              <span className="hidden sm:inline">Shuffle</span>
             </button>
           ) : null
         }
       />
 
-      {loading ? (
-        <div className="flex gap-3 sm:gap-4 overflow-x-auto pb-2 no-scrollbar">
-          {[0, 1, 2, 3, 4].map((idx) => (
+      {isBusy ? (
+        <div className="grid grid-flow-col grid-rows-3 auto-cols-[136px] sm:auto-cols-[158px] gap-2 sm:gap-2.5 overflow-x-auto pb-1 no-scrollbar md:grid-rows-2 md:auto-cols-[184px] lg:auto-cols-[calc((100%-40px)/5)]">
+          {Array.from({ length: 10 }).map((_, idx) => (
             <div
               key={idx}
-              className="shrink-0 w-[210px] sm:w-[228px] aspect-[4/3] rounded-2xl bg-[#EAE3D7] animate-pulse"
+              className="aspect-[4/3] rounded-2xl bg-[#EAE3D7] animate-pulse"
             />
           ))}
         </div>
       ) : error ? (
-        <div className="rounded-2xl border border-[#3D3830]/14 bg-[#FDFBF7] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <p className="text-sm text-[#5C5449]">{error}</p>
-          <Link
-            to="/app/videos?lens=my_chart&category=all"
-            className="min-h-[38px] inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#6A5736] hover:text-[#2D2923] whitespace-nowrap"
-          >
-            <span>Open Discover Yourself</span>
-            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </Link>
+        <div className="rounded-2xl border border-[#3D3830]/14 bg-[#FDFBF7] p-3.5 flex flex-wrap items-center justify-between gap-2.5">
+          <p className="text-[12.5px] text-[#5C5449]">{error}</p>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setReloadNonce((n) => n + 1)}
+              className={`${HOME_BUTTON_STYLES.ivory} h-8 px-3 text-[11.5px]`}
+            >
+              Retry
+            </button>
+            <Link
+              to="/app/videos?lens=my_chart&category=all"
+              className="h-8 inline-flex items-center gap-1 text-[11.5px] sm:text-[12px] font-semibold text-[#6A5736] hover:text-[#2D2923] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] rounded-lg px-1"
+            >
+              <span>Open Discover</span>
+              <ArrowRight className="h-3 w-3" aria-hidden="true" />
+            </Link>
+          </div>
         </div>
-      ) : curatedTopics.length === 0 ? (
-        <div className="rounded-2xl border border-[#3D3830]/14 bg-[#FDFBF7] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <p className="text-sm text-[#5C5449]">
+      ) : !isPreviewMode && savedProfilesCount === 0 && !profileId ? (
+        <div className="rounded-2xl border border-[#3D3830]/14 bg-[#FDFBF7] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <p className="text-[12.5px] text-[#5C5449]">
             Add a birth chart profile to see placements and study topics matched directly to your sky.
           </p>
           <Link
             to="/app/profiles?new=1"
-            className="min-h-[40px] inline-flex items-center gap-1.5 rounded-full bg-[#1B2129] px-4 py-2 text-[12.5px] font-semibold text-[#FAF7F2] hover:bg-[#15191E] whitespace-nowrap"
+            className={`${HOME_BUTTON_STYLES.obsidian} h-8 px-3.5 text-[11.5px] sm:text-[12px] shrink-0 self-start sm:self-center`}
           >
             <span>Add Birth Profile</span>
-            <ArrowRight className="h-3.5 w-3.5 text-[#C9B48C]" aria-hidden="true" />
+            <ArrowRight className="h-3 w-3 text-[#D2B478]" aria-hidden="true" />
+          </Link>
+        </div>
+      ) : !isPreviewMode && savedProfilesCount > 0 && !profileId ? (
+        <div className="rounded-2xl border border-[#3D3830]/14 bg-[#FDFBF7] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <p className="text-[12.5px] text-[#5C5449]">
+            Choose one of your saved birth charts to load matching discovery topics.
+          </p>
+          <Link
+            to="/app/profiles"
+            className={`${HOME_BUTTON_STYLES.obsidian} h-8 px-3.5 text-[11.5px] sm:text-[12px] shrink-0 self-start sm:self-center`}
+          >
+            <span>Select Birth Chart</span>
+            <ArrowRight className="h-3 w-3 text-[#D2B478]" aria-hidden="true" />
+          </Link>
+        </div>
+      ) : missingCompiledChart ? (
+        <div className="rounded-2xl border border-[#3D3830]/14 bg-[#FDFBF7] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <p className="text-[12.5px] text-[#5C5449]">
+            Your birth chart details are still preparing for topic matching. Check back shortly or browse Discover Yourself.
+          </p>
+          <Link
+            to="/app/videos?lens=my_chart&category=all"
+            className="h-8 inline-flex items-center gap-1 text-[11.5px] sm:text-[12px] font-semibold text-[#6A5736] hover:text-[#2D2923] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] rounded-lg px-1"
+          >
+            <span>Open Discover</span>
+            <ArrowRight className="h-3 w-3" aria-hidden="true" />
+          </Link>
+        </div>
+      ) : curatedTopics.length === 0 ? (
+        <div className="rounded-2xl border border-[#3D3830]/14 bg-[#FDFBF7] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <p className="text-[12.5px] text-[#5C5449]">
+            No chart-matched topics are ready right now. Browse the full Discover library anytime.
+          </p>
+          <Link
+            to="/app/videos?lens=my_chart&category=all"
+            className="h-8 inline-flex items-center gap-1 text-[11.5px] sm:text-[12px] font-semibold text-[#6A5736] hover:text-[#2D2923] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] rounded-lg px-1"
+          >
+            <span>Open Discover</span>
+            <ArrowRight className="h-3 w-3" aria-hidden="true" />
           </Link>
         </div>
       ) : (
-        <div className="flex gap-3 sm:gap-4 overflow-x-auto pb-2 snap-x no-scrollbar">
+        <div className="grid grid-flow-col grid-rows-3 auto-cols-[136px] sm:auto-cols-[158px] gap-2 sm:gap-2.5 overflow-x-auto overscroll-x-contain pb-1 snap-x no-scrollbar md:grid-rows-2 md:auto-cols-[184px] lg:auto-cols-[calc((100%-40px)/5)]">
           {curatedTopics.map((topic) => {
             const isSelected = selectedTopic?.slug === topic.slug;
-            const artUrl = resolveTopicArtworkUrl(topic);
+            const titleText = formatTopicPersonalTitle(topic);
             return (
-              <div
+              <button
                 key={topic.slug}
-                className="snap-start shrink-0 w-[212px] sm:w-[232px] lg:w-[244px]"
+                type="button"
+                onClick={() => void openTopicDetail(topic)}
+                aria-expanded={isSelected}
+                aria-controls={isSelected ? 'home-topic-preview-panel' : undefined}
+                aria-label={titleText}
+                className={`group snap-start relative block aspect-[4/3] w-full overflow-hidden rounded-2xl border bg-[#0E1114] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_14px_28px_-16px_rgba(21,25,30,0.44)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BFA980] min-w-0 ${
+                  isSelected
+                    ? 'ring-2 ring-[#B8A680] border-[#B8A680]'
+                    : 'border-[#3D3830]/14 hover:border-[#BFA980]/55'
+                }`}
               >
-                <HomeOverlayTile
-                  imageUrl={artUrl}
-                  title={formatTopicPersonalTitle(topic)}
-                  subtitle={getTopicCategorySubtitle(topic)}
-                  eyebrow={
-                    typeof topic.videoCount === 'number' && topic.videoCount > 0
-                      ? `${topic.videoCount} ${topic.videoCount === 1 ? 'video' : 'videos'}`
-                      : 'Chart match'
-                  }
-                  onClick={() => void openTopicDetail(topic)}
-                  ariaExpanded={isSelected}
-                  className={isSelected ? 'ring-2 ring-[#B8965A] border-[#B8965A]' : ''}
-                  ariaLabel={`Preview topic ${formatTopicPersonalTitle(topic)}`}
+                <ObsidianBrassTextPlate
+                  label={titleText}
+                  fontClassName="font-sans"
+                  allowWrap
+                  showPlayHint
                 />
-              </div>
+              </button>
             );
           })}
         </div>
@@ -449,127 +671,368 @@ export const LearnMoreAboutYourselfSection: React.FC<LearnMoreAboutYourselfSecti
 
       {selectedTopic && (
         <div
+          id="home-topic-preview-panel"
           role="region"
           aria-label={`Topic preview: ${formatTopicPersonalTitle(selectedTopic)}`}
-          className="rounded-2xl sm:rounded-3xl border border-[#3D3830]/14 bg-[#FDFBF7] shadow-[0_18px_40px_-24px_rgba(21,25,30,0.28)] overflow-hidden"
+          className="rounded-2xl sm:rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] shadow-[0_12px_28px_-20px_rgba(21,25,30,0.24)] overflow-hidden"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#3D3830]/10 bg-[#F4EFE6]/70 px-4 py-3 sm:px-5">
-            <div className="min-w-0">
-              <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-[#8B7355]">
+          {/* Compact header: Open topic matches Open Chat button identically */}
+          <div className="flex flex-nowrap items-start justify-between gap-2 border-b border-[#3D3830]/10 bg-gradient-to-b from-[#F8F4EC] to-[#F1ECE2] px-3 py-2.5 sm:px-4 sm:py-3">
+            <div className="min-w-0 flex-1 pr-1">
+              <p className="text-[10.5px] sm:text-[11px] font-medium text-[#6B6256] truncate">
                 {getTopicCategorySubtitle(selectedTopic)}
               </p>
-              <h3 className="font-cc-display text-xl sm:text-2xl font-medium text-[#2D2923] truncate">
+              <h3 className="font-sans text-[14.5px] sm:text-[17px] font-bold tracking-[-0.02em] text-[#2D2923] leading-snug line-clamp-2">
                 {formatTopicPersonalTitle(selectedTopic)}
               </h3>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0 pt-0.5">
               <Link
                 to={`/app/videos/library/${encodeURIComponent(selectedTopic.slug)}`}
-                className="min-h-[36px] inline-flex items-center gap-1.5 rounded-full bg-[#1B2129] px-3.5 py-1.5 text-[12px] font-semibold text-[#FAF7F2] hover:bg-[#15191E] transition-colors whitespace-nowrap"
+                className={`${HOME_BUTTON_STYLES.obsidian} h-7 sm:h-8 px-2.5 sm:px-3 text-[11px] sm:text-[12px]`}
               >
-                <span>Open full topic</span>
-                <ArrowRight className="h-3.5 w-3.5 text-[#C9B48C]" aria-hidden="true" />
+                <span>Open topic</span>
+                <ArrowRight className="h-3 w-3 text-[#CCBB98]" aria-hidden="true" />
               </Link>
               <button
                 type="button"
                 onClick={() => {
+                  detailAbortRef.current?.abort();
+                  detailAbortRef.current = null;
                   setSelectedTopic(null);
                   setTopicDetail(null);
                   setDetailError(null);
+                  setPlayingVideoId(null);
                 }}
                 aria-label="Close topic preview"
-                className="h-9 w-9 inline-flex items-center justify-center rounded-full border border-[#3D3830]/16 bg-[#FAF7F2] text-[#5C5449] hover:text-[#2D2923] hover:bg-[#EAE3D7] transition-colors cursor-pointer"
+                className={HOME_BUTTON_STYLES.iconCircle}
               >
-                <X className="h-4 w-4" aria-hidden="true" />
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             </div>
           </div>
 
-          <div className="p-4 sm:p-5 space-y-5">
-            {selectedTopicMatch?.matched && (
-              <WhatItMeansBlock
-                subjectKey={selectedTopicMatch.canonicalSubjectKey}
-                subjectLabel={selectedTopicMatch.subjectLabel}
-                context={interpretationContext}
-                scope="natal"
-                temporalIntervalKey="natal"
-              />
-            )}
-
-            {hasPlanetMatch && selectedPlanetName && (
-              <PlanetSnapshotCard
-                planetProfiles={planetProfiles}
-                selectedPlanet={selectedPlanetName}
-                isPlanetFilterActive
-                filteredTopicCount={curatedTopics.length}
-                onSelectPlanet={() => undefined}
-                onClearPlanetFilter={() => undefined}
-                onAskCouncil={handleAskCouncil}
-                onSelectTopic={(slug) => {
-                  const found = allChartTopics.find((t) => t.slug === slug);
-                  if (found) void openTopicDetail(found);
-                }}
-                planetsTopics={allChartTopics.filter((t) =>
-                  (t.category || '').toLowerCase().includes('planet')
-                )}
-                allChartTopics={allChartTopics}
-                interpretationContext={interpretationContext}
-              />
-            )}
-
+          <div className="p-3 sm:p-4 space-y-3">
+            {/* Inline playable video + compact topic video list */}
             {loadingDetail ? (
-              <div className="flex items-center gap-2 text-sm text-[#5C5449] py-4">
+              <div className="flex items-center gap-2 text-[12.5px] text-[#5C5449] py-2.5">
                 <Loader2 className="h-4 w-4 animate-spin text-[#B8965A]" aria-hidden="true" />
-                <span>Loading curated videos for this topic…</span>
+                <span>Loading guided videos…</span>
               </div>
             ) : detailError ? (
-              <p className="text-sm text-[#7A3E36]">{detailError}</p>
+              <p className="text-[12.5px] text-[#7A3E36]">{detailError}</p>
             ) : matchedVideos.length > 0 ? (
-              <div className="space-y-2.5">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8B7355]">
-                  Guided videos ({matchedVideos.length})
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {matchedVideos.slice(0, 6).map((item) => {
-                    const durationLabel = formatDuration(item.video.duration_sec);
+              <div className="space-y-3.5">
+                {(() => {
+                  const activeVideo = matchedVideos.find((v) => v.id === playingVideoId) || null;
+                  if (!activeVideo?.youtubeVideoId) return null;
+                  const activeFlags = resolveVideoFlags(activeVideo);
+                  const embedSrc = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(
+                    activeVideo.youtubeVideoId
+                  )}?rel=0&modestbranding=1&autoplay=1&enablejsapi=1`;
+                  return (
+                    <div className="rounded-2xl border border-[#3D3830]/16 bg-[#0E1114] overflow-hidden shadow-[0_12px_28px_-16px_rgba(14,17,20,0.55)]">
+                      <div className="flex flex-nowrap items-center justify-between gap-2 px-3 py-2 border-b border-white/10 bg-[#15191E]">
+                        <p className="min-w-0 flex-1 text-[12px] sm:text-[12.5px] font-semibold text-[#FAF7F2] truncate">
+                          {activeVideo.title}
+                        </p>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handleToggleCollection(
+                                activeVideo.id,
+                                'watch_later',
+                                activeFlags.isWatchLater
+                              )
+                            }
+                            aria-label={
+                              activeFlags.isWatchLater
+                                ? 'Remove from Watch Later'
+                                : 'Save to Watch Later'
+                            }
+                            aria-pressed={activeFlags.isWatchLater}
+                            title={activeFlags.isWatchLater ? 'Saved to Watch Later' : 'Watch Later'}
+                            className={`h-7 w-7 inline-flex items-center justify-center rounded-lg backdrop-blur-xs transition-colors cursor-pointer ${
+                              activeFlags.isWatchLater
+                                ? 'bg-[#2D6A4F]/90 text-white'
+                                : 'bg-white/10 text-[#FAF7F2] hover:bg-white/20'
+                            }`}
+                          >
+                            {activeFlags.isWatchLater ? (
+                              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                            ) : (
+                              <Bookmark className="h-3.5 w-3.5" aria-hidden="true" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handleToggleCollection(
+                                activeVideo.id,
+                                'favourite',
+                                activeFlags.isFavourite
+                              )
+                            }
+                            aria-label={
+                              activeFlags.isFavourite
+                                ? 'Remove from Favourites'
+                                : 'Add to Favourites'
+                            }
+                            aria-pressed={activeFlags.isFavourite}
+                            title={activeFlags.isFavourite ? 'Favourited' : 'Favourite'}
+                            className={`h-7 w-7 inline-flex items-center justify-center rounded-lg backdrop-blur-xs transition-colors cursor-pointer ${
+                              activeFlags.isFavourite
+                                ? 'bg-[#7A3E36]/92 text-white'
+                                : 'bg-white/10 text-[#FAF7F2] hover:bg-white/20'
+                            }`}
+                          >
+                            <Heart
+                              className={`h-3.5 w-3.5 ${activeFlags.isFavourite ? 'fill-current' : ''}`}
+                              aria-hidden="true"
+                            />
+                          </button>
+                          <Link
+                            to={`/app/videos/watch/${encodeURIComponent(activeVideo.id)}`}
+                            className="cc-smoked-glass-btn inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[10.5px] font-semibold whitespace-nowrap"
+                          >
+                            <span className="hidden sm:inline">Full view</span>
+                            <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                          </Link>
+                          <button
+                            type="button"
+                            onClick={() => setPlayingVideoId(null)}
+                            aria-label="Close video player"
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-white/15 bg-white/5 text-[#D8D1C5] hover:text-[#FAF7F2] hover:bg-white/15 transition-colors cursor-pointer"
+                          >
+                            <X className="h-3 w-3" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </div>
+                      <div className="relative aspect-video w-full bg-[#0E1114]">
+                        <iframe
+                          key={activeVideo.id}
+                          src={embedSrc}
+                          title={activeVideo.title}
+                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                          allowFullScreen
+                          referrerPolicy="strict-origin-when-cross-origin"
+                          className="h-full w-full border-0"
+                        />
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {/* Large real 16:9 YouTube thumbnail video cards matching DiscoverVideosPage */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-3.5">
+                  {matchedVideos.slice(0, 6).map((video) => {
+                    const durationLabel = formatDuration(video.durationSec);
+                    const isPlaying = playingVideoId === video.id;
+                    const canPlayInline = Boolean(video.youtubeVideoId);
+                    const flags = resolveVideoFlags(video);
+                    const thumbSrc =
+                      video.thumbnailUrl ||
+                      (video.youtubeVideoId
+                        ? `https://i.ytimg.com/vi/${encodeURIComponent(video.youtubeVideoId)}/hqdefault.jpg`
+                        : resolveTopicArtworkUrl(selectedTopic));
+
+                    const thumbBlock = (
+                      <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-[#15191E] ring-1 ring-[#3D3830]/12">
+                        {canPlayInline ? (
+                          <button
+                            type="button"
+                            onClick={() => setPlayingVideoId(isPlaying ? null : video.id)}
+                            aria-pressed={isPlaying}
+                            aria-label={isPlaying ? `Pause ${video.title}` : `Play ${video.title}`}
+                            className="group relative block h-full w-full cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BFA980]"
+                          >
+                            <img
+                              src={thumbSrc}
+                              alt={video.title}
+                              loading="lazy"
+                              decoding="async"
+                              referrerPolicy="no-referrer"
+                              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03] motion-reduce:transition-none"
+                            />
+                            <div className="absolute inset-0 bg-[#15191E]/22 group-hover:bg-[#15191E]/32 transition-colors flex items-center justify-center">
+                              <span className="h-10 w-10 rounded-full bg-[#15191E]/75 backdrop-blur-xs border border-white/25 flex items-center justify-center text-[#FAF7F2] shadow-md group-hover:scale-105 transition-transform">
+                                <Play className="h-4 w-4 fill-current ml-0.5" aria-hidden="true" />
+                              </span>
+                            </div>
+                          </button>
+                        ) : (
+                          <Link
+                            to={`/app/videos/watch/${encodeURIComponent(video.id)}`}
+                            className="group relative block h-full w-full"
+                          >
+                            <img
+                              src={thumbSrc}
+                              alt={video.title}
+                              loading="lazy"
+                              decoding="async"
+                              referrerPolicy="no-referrer"
+                              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                            />
+                          </Link>
+                        )}
+
+                        {/* Exact Watch Later & Favourite corner quick-toggles from DiscoverVideosPage */}
+                        <div className="absolute top-2 right-2 z-10 flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void handleToggleCollection(video.id, 'watch_later', flags.isWatchLater);
+                            }}
+                            aria-label={
+                              flags.isWatchLater ? 'Remove from Watch Later' : 'Save to Watch Later'
+                            }
+                            aria-pressed={flags.isWatchLater}
+                            title={flags.isWatchLater ? 'Saved to Watch Later' : 'Watch Later'}
+                            className={`h-7 w-7 inline-flex items-center justify-center rounded-lg backdrop-blur-xs transition-colors cursor-pointer ${
+                              flags.isWatchLater
+                                ? 'bg-[#2D6A4F]/90 text-white'
+                                : 'bg-[#1F2229]/70 text-[#FAF7F2] hover:bg-[#1F2229]/90'
+                            }`}
+                          >
+                            {flags.isWatchLater ? (
+                              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                            ) : (
+                              <Bookmark className="h-3.5 w-3.5" aria-hidden="true" />
+                            )}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void handleToggleCollection(video.id, 'favourite', flags.isFavourite);
+                            }}
+                            aria-label={
+                              flags.isFavourite ? 'Remove from Favourites' : 'Add to Favourites'
+                            }
+                            aria-pressed={flags.isFavourite}
+                            title={flags.isFavourite ? 'Favourited' : 'Favourite'}
+                            className={`h-7 w-7 inline-flex items-center justify-center rounded-lg backdrop-blur-xs transition-colors cursor-pointer ${
+                              flags.isFavourite
+                                ? 'bg-[#7A3E36]/92 text-white'
+                                : 'bg-[#1F2229]/70 text-[#FAF7F2] hover:bg-[#1F2229]/90'
+                            }`}
+                          >
+                            <Heart
+                              className={`h-3.5 w-3.5 ${flags.isFavourite ? 'fill-current' : ''}`}
+                              aria-hidden="true"
+                            />
+                          </button>
+                        </div>
+
+                        {durationLabel && (
+                          <span className="pointer-events-none absolute bottom-2 right-2 rounded-md bg-[#1F2229]/85 px-1.5 py-0.5 text-[10.5px] font-mono tabular-nums text-[#FAF7F2]">
+                            {durationLabel}
+                          </span>
+                        )}
+                      </div>
+                    );
+
                     return (
-                      <Link
-                        key={item.video.id}
-                        to={`/app/videos/watch/${encodeURIComponent(item.video.id)}`}
-                        className="group flex items-start gap-3 rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2] p-3 hover:border-[#B8965A]/50 hover:bg-[#F4EFE6]/75 transition-all min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
+                      <article
+                        key={video.id}
+                        className={`flex flex-col gap-2 rounded-2xl p-2 transition-all border min-w-0 ${
+                          isPlaying
+                            ? 'border-[#B8A680] bg-[#F4EFE6]'
+                            : 'border-[#3D3830]/10 bg-[#FAF7F2]/60 hover:border-[#BFA980]/50'
+                        }`}
                       >
-                        <div className="relative h-14 w-16 rounded-xl overflow-hidden shrink-0 bg-[#1B2129]">
-                          <img
-                            src={resolveTopicArtworkUrl(selectedTopic)}
-                            alt=""
-                            aria-hidden="true"
-                            loading="lazy"
-                            referrerPolicy="no-referrer"
-                            className="h-full w-full object-cover opacity-85 group-hover:scale-105 transition-transform duration-300"
-                          />
-                          <div className="absolute inset-0 bg-[#15191E]/40 flex items-center justify-center">
-                            <Play className="h-4 w-4 text-[#FAF7F2] fill-[#FAF7F2]" aria-hidden="true" />
-                          </div>
-                        </div>
-                        <div className="min-w-0 flex-1 space-y-1">
-                          <p className="text-[13px] font-semibold text-[#2D2923] leading-snug line-clamp-2">
-                            {item.video.title}
+                        {thumbBlock}
+                        <div className="px-0.5 space-y-0.5 min-w-0">
+                          {canPlayInline ? (
+                            <button
+                              type="button"
+                              onClick={() => setPlayingVideoId(isPlaying ? null : video.id)}
+                              className="text-left text-[12.5px] sm:text-[13px] font-semibold text-[#2D2923] leading-snug line-clamp-2 hover:text-[#111418] cursor-pointer"
+                            >
+                              {video.title}
+                            </button>
+                          ) : (
+                            <Link
+                              to={`/app/videos/watch/${encodeURIComponent(video.id)}`}
+                              className="block text-[12.5px] sm:text-[13px] font-semibold text-[#2D2923] leading-snug line-clamp-2 hover:text-[#111418]"
+                            >
+                              {video.title}
+                            </Link>
+                          )}
+                          <p className="text-[11px] text-[#6E665B] truncate">
+                            {isPlaying ? 'Playing above' : video.primaryLibraryTitle || 'Curated teaching'}
                           </p>
-                          <p className="text-[11.5px] text-[#6B6256] truncate">
-                            {item.video.channel_title || 'Curated teaching'}
-                            {durationLabel ? ` · ${durationLabel}` : ''}
-                          </p>
                         </div>
-                      </Link>
+                      </article>
                     );
                   })}
                 </div>
               </div>
             ) : (
-              <p className="text-sm text-[#5C5449]">
-                No linked videos are ready for this topic yet. Open the full topic page to browse related placements.
+              <p className="text-[12.5px] text-[#5C5449]">
+                No linked videos are ready for this topic yet.
               </p>
             )}
+
+            {/* Slim editorial action bar at the bottom of the drawer */}
+            <div className="pt-3 border-t border-[#3D3830]/10 flex flex-wrap items-center justify-end gap-1.5">
+              {(() => {
+                const topicTitle = formatTopicPersonalTitle(selectedTopic);
+                const askPrompt = selectedTopic.chartFactLabel
+                  ? `Explain what "${topicTitle}" (${selectedTopic.chartFactLabel}) means in my Vedic birth chart, how it interacts with the rest of my chart, and key practical takeaways.`
+                  : `Explain what "${topicTitle}" means in my Vedic birth chart and how it interacts with the rest of my chart.`;
+                const askBtn = (
+                  <button
+                    type="button"
+                    onClick={() => handleAskCouncil(askPrompt)}
+                    className={getEditorialActionButtonClass({ role: 'council', compact: true })}
+                  >
+                    <MessageSquare
+                      className={getEditorialActionIconClass({ role: 'council' })}
+                      aria-hidden="true"
+                    />
+                    <span>Ask Council</span>
+                  </button>
+                );
+
+                if (selectedTopicMatch?.matched && batchState.isVisible) {
+                  return (
+                    <WhatItMeansBlock
+                      profileId={profileId || undefined}
+                      chartVersion={batchState.chartVersion}
+                      conventionsHash={batchState.conventionsHash}
+                      canonicalSubjectKey={selectedTopicMatch.canonicalSubjectKey}
+                      subjectLabel={selectedTopicMatch.subjectLabel}
+                      subjectSummary={selectedTopicMatch.subjectSummary}
+                      scope="natal"
+                      temporalIntervalKey="natal"
+                      themeVariant="learning"
+                      compact
+                      presentation="sheet"
+                      showTeaser={false}
+                      onAskCouncil={() => handleAskCouncil(askPrompt)}
+                      askCouncilLabel="Ask Council"
+                      creditCostLabel={topicCostLabel}
+                      creditCost={batchState.policy?.creditCost ?? null}
+                      isAdminTestRun={Boolean(batchState.policy?.isAdminTestRun)}
+                      isPreviewMode={isPreviewMode}
+                      initialStatus={
+                        selectedTopicLookupKey
+                          ? batchState.itemsByKey[selectedTopicLookupKey] || null
+                          : null
+                      }
+                      onStatusChange={batchState.onStatusChange}
+                      actionsClassName="flex flex-wrap items-center justify-end gap-1.5 min-w-0"
+                      trailingAction={askBtn}
+                    />
+                  );
+                }
+                return askBtn;
+              })()}
+            </div>
           </div>
         </div>
       )}

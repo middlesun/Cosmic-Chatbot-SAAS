@@ -356,3 +356,37 @@ All checks below ran on the final state of `components/app/DiscoverVideosPage.ts
 | `npx tsx scripts/verifyDev18AndFinalConsistency.ts` | **FAIL (Pre-existing line `41`)** | **FAIL (Identical pre-existing line `41`)** | Stops identically at line `41` (`Unexpected spec/fixture files in public/`) solely because AI Studio placed uploaded `.md` attachments inside `public/assets/aistudio/`. |
 | TypeScript (`npm run lint`) & Vite Build (`npm run build`) | — | **Verified (`compile_applet` + `lint_applet`)** | See final turn verification status. |
 | Live Browser / Playwright Responsive QA | **NOT RUN (`NO_PLAYWRIGHT`)** | **NOT RUN (`NO_PLAYWRIGHT`)** | No Chromium/Playwright binary exists in this sandbox; visual inspection at `320px–430px` and `640px+` remains recommended in live preview/DevTools. |
+
+---
+
+## Permanent Design Governance: Unified Visual Language ("Contemporary Royal")
+
+> **Living Showcase:** `/app/admin/design-system` (`components/admin/AdminDesignSystemReference.tsx`)  
+> **Primary Visual Benchmark:** `WorkspaceSidebar.tsx` (selected `Home` pill + Soft Glass navigation icon orbs) & `VimshottariDashaExplorer.tsx` (`Explore Life Chapters` + `Ask Council`).  
+> **Single Source of Tokens:** `/index.html` CSS custom properties & material utility classes + `components/app/home/HomeVisualPrimitives.tsx` + `components/app/ui/primitives.tsx`.
+
+### Mandatory Rules for Future Agents
+
+1. **No Parallel Button Families:** Do not introduce brown, copper, orange, or custom per-section inline gradient buttons. Use ONLY the canonical roles:
+   - **Primary Action (light & dark):** `.cc-brass-pill` (`HOME_BUTTON_STYLES.brass`) — Signature Satin Champagne Gold (`#CCBB98` → `#B8A680`, `#111418` ink). Max 1 focal CTA per chamber/section.
+   - **Secondary Action (light surfaces):** `.cc-obsidian-btn` (`HOME_BUTTON_STYLES.obsidian`) — Quiet Obsidian (`#1E242D` → `#141920`, `#FAF7F2` ink). Unified across `Open Chat`, `Open topic`, `Edit Life Context`, `Add funds`.
+   - **Secondary Action (dark surfaces / artwork):** `.cc-smoked-glass-btn` (`HOME_BUTTON_STYLES.obsidianGlass`) — exact Dasha `Ask Council` smoked glass (`bg-white/[0.09]`, `border-white/20`).
+   - **Utility Control:** `.cc-utility-pill` (`HOME_BUTTON_STYLES.ivory`) — restrained Soft Ivory (`#FDFBF7`).
+   - **Section Navigation:** Plain text + arrow (`Explore all →`, `Browse all →`, `All Apps →`). No enclosing button chrome.
+   - **Video Overlay Toggles:** Match `DiscoverVideosPage.tsx` exactly (`Bookmark`/`Check` active `#2D6A4F/90`, `Heart` filled active `#7A3E36/92`, idle `bg-[#1F2229]/70`).
+2. **Signature Soft Glass Material (`.cc-glass-orb` / `.cc-glass-orb-light` / `.cc-glass-orb-accent`):**
+   - Dark surfaces: `.cc-glass-orb` (`#151A20`, subtle dual radial sheen, hairline inset).
+   - Light surfaces: `.cc-glass-orb-light` (`#F2ECE1`, identical lighting physics adapted to Warm Ivory) for Apps & shortcuts.
+   - Theme-adaptive future wallpaper experiences: `.cc-glass-orb-accent` reads `--cc-exp-accent`, `--cc-exp-accent-soft`, `--cc-exp-border`.
+3. **Only Three Card Families:**
+   - **Functional Card:** `HOME_BUTTON_STYLES.functionalCard` (warm ivory, quiet hairline border, stacked vertical layout for Apps with Soft Glass icon top-left + quiet star top-right).
+   - **Immersive Card:** `HomeOverlayTile` (full-bleed painterly artwork, restrained bottom-left radial scrim).
+   - **Signature Knowledge Plate:** `ObsidianBrassTextPlate` (obsidian & brushed satin-gold wordmark, no duplicated titles underneath, optional `showPlayHint` subtle corner Play glyph when video-backed).
+4. **Shape & Typography Grammar:**
+   - `Plus Jakarta Sans` primary UI typeface (`16px` mobile / `20px` desktop bold section headings, uniform `10px` heading-to-content gap, `20–28px` section cadence). Recoleta preserved strictly on `/app/life-portrait`.
+   - Circles = Chat Guides. Rounded squares (`rounded-[11px]`) = Apps & Soft Glass orbs. Full pills = compact action buttons. Never pure `#000000`.
+5. **Mobile-First Restraint & Navigation Continuity:**
+   - Full-width paired action controls on mobile where appropriate (e.g., `Dasha Tracker | Transit Tracker`).
+   - Hide floating scroll widgets on narrow mobile viewports (`hidden sm:flex`) to prevent card overlap.
+   - Preserve `/app/home` scroll position across visited routes via `AppLayout.tsx` session storage + subtle contextual `← Back to Home` link.
+

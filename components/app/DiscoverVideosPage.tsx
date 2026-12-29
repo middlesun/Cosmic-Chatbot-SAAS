@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
+  ArrowDown,
   ArrowLeft,
   ArrowRight,
   Bookmark,
@@ -32,7 +33,7 @@ import CustomSelect, { type CustomSelectOption } from './CustomSelect';
 import { AppButton, FilterChip, SegmentedControl, SurfaceCard } from './ui/primitives';
 import AdminVideoInspectDrawer from './discover/AdminVideoInspectDrawer';
 import DiscoverVideoOptionsMenu from './discover/DiscoverVideoOptionsMenu';
-import PlanetSnapshotCard from './discover/PlanetSnapshotCard';
+import PlanetSnapshotCard, { SNAPSHOT_PLANET_GLYPHS } from './discover/PlanetSnapshotCard';
 import {
   buildPreviewDiscoverContext,
   buildPreviewDiscoverFeed,
@@ -53,6 +54,7 @@ import {
 import {
   DISCOVER_ACTIVE_PROFILE_KEY,
   DISCOVER_NAV_STYLE_PREF_KEY,
+  DISCOVER_PLANET_ORDER,
   DISCOVER_PRESENTATION_PREF_KEY,
   DISCOVER_SAVED_STATE_KEY,
   DISCOVER_VIEW_MODE_PREF_KEY,
@@ -299,6 +301,7 @@ const DiscoverVideosPage: React.FC = () => {
   const rootContainerRef = useRef<HTMLDivElement | null>(null);
   const lensTablistRef = useRef<HTMLDivElement | null>(null);
   const planetGalleryAnchorRef = useRef<HTMLDivElement | null>(null);
+  const planetSnapshotAnchorRef = useRef<HTMLDivElement | null>(null);
   const lastScrollYRef = useRef<number>(0);
   const restoredScrollRef = useRef<boolean>(false);
   const profileIdRef = useRef<string | null>(profileId);
@@ -2042,6 +2045,74 @@ const DiscoverVideosPage: React.FC = () => {
                   </ScrollableTabRow>
                 )}
 
+                {!routeLibrarySlug &&
+                  lens === 'my_chart' &&
+                  activeCategory === 'planets' &&
+                  Boolean(derivedFeed?.planetProfiles && derivedFeed.planetProfiles.length > 0) && (
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div className="flex-1 min-w-0">
+                        <ScrollableTabRow
+                          rowName="planet tabs"
+                          ariaLabel="Scroll planet tabs"
+                          measureKey={`planets:${(derivedFeed!.planetProfiles || []).map((p) => p.planet).join('|')}:${filterBySelectedPlanet ? snapshotPlanet : '__all__'}`}
+                          activeKey={filterBySelectedPlanet ? snapshotPlanet : '__all_planets__'}
+                          innerClassName="gap-1.5 pr-6"
+                        >
+                          <FilterChip
+                            data-active={!filterBySelectedPlanet ? 'true' : undefined}
+                            selected={!filterBySelectedPlanet}
+                            onClick={handleClearPlanetFilter}
+                            className={`min-h-[32px] shrink-0 whitespace-nowrap ${
+                              !filterBySelectedPlanet
+                                ? '!bg-[#7E6549] !border-[#71593F] !text-[#FAF7F2] hover:!bg-[#71593F] !shadow-[inset_0_1px_0_rgba(255,250,242,0.20),0_1px_3px_rgba(113,89,63,0.22)]'
+                                : ''
+                            }`}
+                          >
+                            All
+                          </FilterChip>
+                          {DISCOVER_PLANET_ORDER.filter((planet) =>
+                            (derivedFeed!.planetProfiles || []).some((p) => p.planet === planet)
+                          ).map((planet) => {
+                            const isActive = filterBySelectedPlanet && snapshotPlanet === planet;
+                            return (
+                              <FilterChip
+                                key={planet}
+                                data-active={isActive ? 'true' : undefined}
+                                selected={isActive}
+                                onClick={() => handleSelectSnapshotPlanet(planet)}
+                                className={`min-h-[32px] shrink-0 whitespace-nowrap inline-flex items-center gap-1 ${
+                                  isActive
+                                    ? '!bg-[#7E6549] !border-[#71593F] !text-[#FAF7F2] hover:!bg-[#71593F] !shadow-[inset_0_1px_0_rgba(255,250,242,0.20),0_1px_3px_rgba(113,89,63,0.22)]'
+                                    : ''
+                                }`}
+                              >
+                                <span aria-hidden="true" className="text-[12px] leading-none">
+                                  {SNAPSHOT_PLANET_GLYPHS[planet]}
+                                </span>
+                                <span>{planet}</span>
+                              </FilterChip>
+                            );
+                          })}
+                        </ScrollableTabRow>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          planetSnapshotAnchorRef.current?.scrollIntoView({
+                            behavior: 'smooth',
+                            block: 'start',
+                          })
+                        }
+                        aria-label="Jump to Planet Intelligence Snapshot below"
+                        title="Jump to Planet Intelligence Snapshot below"
+                        className="min-h-[32px] min-w-[32px] shrink-0 inline-flex items-center justify-center gap-1 rounded-full border border-[#3D3830]/14 bg-[#FDFBF7] hover:bg-[#F1ECE3] px-2 sm:px-2.5 text-[11px] font-semibold text-[#5C5449] hover:text-[#3D3830] transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7E6549]"
+                      >
+                        <span className="hidden sm:inline">Snapshot</span>
+                        <ArrowDown className="h-3 w-3 text-[#8B7355]" aria-hidden="true" />
+                      </button>
+                    </div>
+                  )}
+
                 {showRow2TopicTabs && (
                   <ScrollableTabRow
                     rowName="topic tabs"
@@ -2162,28 +2233,7 @@ const DiscoverVideosPage: React.FC = () => {
       {/* MAIN CONTENT BODY */}
       {(!loadingFeed || Boolean(derivedFeed) || Boolean(focusedLibraryDetail)) && (
         <div className="mt-2 md:mt-4 space-y-5 md:space-y-6">
-          {/* 14-Row Planet Intelligence Snapshot Card (My Chart -> Planets only) */}
-          {!routeLibrarySlug &&
-            lens === 'my_chart' &&
-            activeCategory === 'planets' &&
-            Boolean(derivedFeed?.planetProfiles && derivedFeed.planetProfiles.length > 0) && (
-              <>
-                <PlanetSnapshotCard
-                  planetProfiles={derivedFeed!.planetProfiles!}
-                  selectedPlanet={snapshotPlanet}
-                  isPlanetFilterActive={filterBySelectedPlanet}
-                  filteredTopicCount={topics.length}
-                  onSelectPlanet={handleSelectSnapshotPlanet}
-                  onClearPlanetFilter={handleClearPlanetFilter}
-                  onAskCouncil={handleAskCouncil}
-                  onSelectTopic={handleSelectSnapshotCrossLinkTopic}
-                  planetsTopics={unfilteredPlanetsFeed?.topics || []}
-                  allChartTopics={baseFeedData?.topics || []}
-                  interpretationContext={interpretationContext}
-                />
-                <div ref={planetGalleryAnchorRef} className="sr-only" aria-hidden="true" />
-              </>
-            )}
+          <div ref={planetGalleryAnchorRef} className="sr-only" aria-hidden="true" />
 
           {/* Focused Single Library Route (/app/videos/library/:slug) */}
           {routeLibrarySlug && focusedLibraryDetail ? (
@@ -2261,7 +2311,7 @@ const DiscoverVideosPage: React.FC = () => {
                   {debouncedSearch
                     ? 'Search only shows topics present in this birth chart. Try another placement or clear your search.'
                     : lens === 'my_chart' && activeCategory === 'planets' && filterBySelectedPlanet
-                    ? 'You can still ask the Council about this planet above or show all 9 planets again.'
+                    ? 'You can still inspect the planet snapshot or ask the Council below, or show all 9 planets again.'
                     : 'Try clearing your search filter or switching sections.'}
                 </p>
                 <div className="flex flex-wrap items-center justify-center gap-2">
@@ -2328,7 +2378,7 @@ const DiscoverVideosPage: React.FC = () => {
                   {debouncedSearch
                     ? 'Search only filters within videos that match this birth chart. Try another placement or clear your search.'
                     : lens === 'my_chart' && activeCategory === 'planets' && filterBySelectedPlanet
-                    ? 'Ask the Council about this planet above or reset to view all planet topics.'
+                    ? 'Inspect the planet snapshot or ask the Council below, or reset to view all planet topics.'
                     : 'Try clearing your search filter or switching to All.'}
                 </p>
                 <div className="flex flex-wrap items-center justify-center gap-2">
@@ -2438,7 +2488,7 @@ const DiscoverVideosPage: React.FC = () => {
                 {debouncedSearch
                   ? 'Search only shows libraries and videos applicable to this birth chart. Try another term or clear your search.'
                   : lens === 'my_chart' && activeCategory === 'planets' && filterBySelectedPlanet
-                  ? 'Ask the Council about this planet above or reset to view all planet topics.'
+                  ? 'Inspect the planet snapshot or ask the Council below, or reset to view all planet topics.'
                   : 'Empty collections are hidden automatically until curated videos arrive.'}
               </p>
               <div className="flex flex-wrap items-center justify-center gap-2">
@@ -2730,6 +2780,29 @@ const DiscoverVideosPage: React.FC = () => {
               )}
             </div>
           )}
+
+          {/* 14-Row Planet Intelligence Snapshot Card placed below videos (My Chart -> Planets only) */}
+          {!routeLibrarySlug &&
+            lens === 'my_chart' &&
+            activeCategory === 'planets' &&
+            Boolean(derivedFeed?.planetProfiles && derivedFeed.planetProfiles.length > 0) && (
+              <div ref={planetSnapshotAnchorRef} className="pt-2 scroll-mt-24">
+                <PlanetSnapshotCard
+                  planetProfiles={derivedFeed!.planetProfiles!}
+                  selectedPlanet={snapshotPlanet}
+                  isPlanetFilterActive={filterBySelectedPlanet}
+                  filteredTopicCount={topics.length}
+                  onSelectPlanet={handleSelectSnapshotPlanet}
+                  onClearPlanetFilter={handleClearPlanetFilter}
+                  onAskCouncil={handleAskCouncil}
+                  onSelectTopic={handleSelectSnapshotCrossLinkTopic}
+                  planetsTopics={unfilteredPlanetsFeed?.topics || []}
+                  allChartTopics={baseFeedData?.topics || []}
+                  interpretationContext={interpretationContext}
+                  hidePlanetSelector
+                />
+              </div>
+            )}
         </div>
       )}
 

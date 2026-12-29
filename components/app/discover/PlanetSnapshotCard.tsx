@@ -12,8 +12,8 @@ import {
 } from './discoverTypes';
 import {
   WhatItMeansBlock,
-  getObservatoryActionButtonClass,
-  getObservatoryActionIconClass,
+  getEditorialActionButtonClass,
+  getEditorialActionIconClass,
   type WhatItMeansContextValue,
 } from '../WhatItMeansBlock';
 import {
@@ -75,6 +75,7 @@ interface PlanetSnapshotCardProps {
   planetsTopics: KnowledgeSeekerTopicChip[];
   allChartTopics: KnowledgeSeekerTopicChip[];
   interpretationContext?: WhatItMeansContextValue;
+  hidePlanetSelector?: boolean;
 }
 
 const PlanetSnapshotCard: React.FC<PlanetSnapshotCardProps> = ({
@@ -89,6 +90,7 @@ const PlanetSnapshotCard: React.FC<PlanetSnapshotCardProps> = ({
   planetsTopics,
   allChartTopics,
   interpretationContext,
+  hidePlanetSelector = false,
 }) => {
   const planetStripRef = useRef<HTMLDivElement | null>(null);
 
@@ -183,14 +185,15 @@ const PlanetSnapshotCard: React.FC<PlanetSnapshotCardProps> = ({
       })
     : null;
 
+  const askCouncilPrompt = buildAskCouncilPlanetPrompt(activeProfile);
   const askCouncilBtn = (
     <button
       type="button"
-      onClick={() => onAskCouncil(buildAskCouncilPlanetPrompt(activeProfile))}
-      className={getObservatoryActionButtonClass({ role: 'council', theme: 'learning' })}
+      onClick={() => onAskCouncil(askCouncilPrompt)}
+      className={getEditorialActionButtonClass({ role: 'council', compact: true })}
     >
       <MessageSquare
-        className={getObservatoryActionIconClass({ role: 'council', theme: 'learning' })}
+        className={getEditorialActionIconClass({ role: 'council' })}
         aria-hidden="true"
       />
       <span>Ask Council about {activeProfile.planet}</span>
@@ -202,7 +205,8 @@ const PlanetSnapshotCard: React.FC<PlanetSnapshotCardProps> = ({
       aria-label={`${activeProfile.planet} Intelligence Snapshot`}
       className="rounded-2xl bg-[#FDFBF7] border border-[#3D3830]/12 shadow-xs p-4 sm:p-5 space-y-4 min-w-0 overflow-hidden"
     >
-      {/* 9-Planet Quick Selector Strip */}
+      {/* 9-Planet Quick Selector Strip (hidden when hoisted above topic chips on Discover page) */}
+      {!hidePlanetSelector && (
       <div className="space-y-2 min-w-0">
         <div
           ref={planetStripRef}
@@ -272,10 +276,15 @@ const PlanetSnapshotCard: React.FC<PlanetSnapshotCardProps> = ({
           )}
         </div>
       </div>
+      )}
 
-      {/* Snapshot Top Header + What it means / Ask Council CTAs */}
-      <div className="pt-2 border-t border-[#3D3830]/10 space-y-3 min-w-0">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 min-w-0">
+      {/* Snapshot Top Header + compact right-aligned What it means / Ask Council CTAs */}
+      <div
+        className={`${
+          hidePlanetSelector ? '' : 'pt-2 border-t border-[#3D3830]/10 '
+        }min-w-0`}
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-4 min-w-0">
           <div className="flex items-center gap-3 min-w-0">
             <span
               aria-hidden="true"
@@ -293,33 +302,42 @@ const PlanetSnapshotCard: React.FC<PlanetSnapshotCardProps> = ({
             </div>
           </div>
 
-          {!(showWhatItMeans && d1Match.matched && interpretationContext) && (
-            <div className="shrink-0">{askCouncilBtn}</div>
-          )}
+          <div className="shrink-0 min-w-0 sm:flex sm:justify-end">
+            {showWhatItMeans && d1Match.matched && interpretationContext ? (
+              <WhatItMeansBlock
+                profileId={interpretationContext.profileId}
+                chartVersion={interpretationContext.chartVersion}
+                conventionsHash={interpretationContext.conventionsHash}
+                canonicalSubjectKey={d1Match.canonicalSubjectKey}
+                scope="natal"
+                temporalIntervalKey="natal"
+                subjectLabel={d1Match.subjectLabel}
+                subjectSummary={d1Match.subjectSummary}
+                themeVariant="learning"
+                compact
+                presentation="sheet"
+                showTeaser={false}
+                sheetEyebrow="Planet Intelligence"
+                onAskCouncil={() => onAskCouncil(askCouncilPrompt)}
+                askCouncilLabel={`Ask Council about ${activeProfile.planet}`}
+                creditCostLabel={costLabel}
+                creditCost={interpretationContext.policy?.creditCost ?? null}
+                isAdminTestRun={Boolean(interpretationContext.policy?.isAdminTestRun)}
+                isPreviewMode={interpretationContext.isPreviewMode}
+                initialStatus={
+                  d1LookupKey ? interpretationContext.itemsByKey[d1LookupKey] || null : null
+                }
+                onStatusChange={interpretationContext.onStatusChange}
+                actionsClassName="flex flex-wrap items-center gap-1.5 sm:justify-end min-w-0"
+                trailingAction={askCouncilBtn}
+              />
+            ) : (
+              <div className="flex flex-wrap items-center gap-1.5 sm:justify-end">
+                {askCouncilBtn}
+              </div>
+            )}
+          </div>
         </div>
-
-        {showWhatItMeans && d1Match.matched && interpretationContext && (
-          <WhatItMeansBlock
-            profileId={interpretationContext.profileId}
-            chartVersion={interpretationContext.chartVersion}
-            conventionsHash={interpretationContext.conventionsHash}
-            canonicalSubjectKey={d1Match.canonicalSubjectKey}
-            scope="natal"
-            temporalIntervalKey="natal"
-            subjectLabel={d1Match.subjectLabel}
-            subjectSummary={d1Match.subjectSummary}
-            themeVariant="learning"
-            creditCostLabel={costLabel}
-            creditCost={interpretationContext.policy?.creditCost ?? null}
-            isAdminTestRun={Boolean(interpretationContext.policy?.isAdminTestRun)}
-            isPreviewMode={interpretationContext.isPreviewMode}
-            initialStatus={
-              d1LookupKey ? interpretationContext.itemsByKey[d1LookupKey] || null : null
-            }
-            onStatusChange={interpretationContext.onStatusChange}
-            trailingAction={askCouncilBtn}
-          />
-        )}
       </div>
 
       {/* 14-Row Deterministic Planet Intelligence Grid */}

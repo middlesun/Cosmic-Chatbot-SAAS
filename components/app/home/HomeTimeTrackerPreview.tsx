@@ -65,6 +65,16 @@ const HomeTimeTrackerPreview: React.FC<HomeTimeTrackerPreviewProps> = ({
   }, [profileId]);
 
   useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (document.querySelector('[role="menu"], [role="listbox"], [role="dialog"]')) return;
+      onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
+  useEffect(() => {
     if (!isLiveMode || !profileId || !getAccessToken) {
       setLoading(false);
       return;
@@ -192,6 +202,7 @@ const HomeTimeTrackerPreview: React.FC<HomeTimeTrackerPreviewProps> = ({
 
   return (
     <div
+      id="home-tracker-panel-time"
       role="region"
       aria-label="Time Tracker inline preview"
       className="rounded-2xl sm:rounded-3xl border border-[#3D3830]/14 bg-[#FDFBF7] shadow-[0_18px_40px_-24px_rgba(21,25,30,0.3)] overflow-hidden"
@@ -210,7 +221,7 @@ const HomeTimeTrackerPreview: React.FC<HomeTimeTrackerPreviewProps> = ({
         <div className="flex items-center gap-2 shrink-0">
           <Link
             to="/app/timing/time-tracker"
-            className="min-h-[36px] inline-flex items-center gap-1.5 rounded-full bg-[#1B2129] px-3.5 py-1.5 text-[12px] font-semibold text-[#FAF7F2] hover:bg-[#15191E] transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
+            className="min-h-[40px] inline-flex items-center gap-1.5 rounded-full bg-[#1B2129] px-3.5 py-1.5 text-[12px] font-semibold text-[#FAF7F2] hover:bg-[#15191E] transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
           >
             <span>Open full Time Tracker</span>
             <ArrowRight className="h-3.5 w-3.5 text-[#C9B48C]" aria-hidden="true" />
@@ -219,7 +230,7 @@ const HomeTimeTrackerPreview: React.FC<HomeTimeTrackerPreviewProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close Time Tracker preview"
-            className="h-9 w-9 inline-flex items-center justify-center rounded-full border border-[#3D3830]/16 bg-[#FAF7F2] text-[#5C5449] hover:text-[#2D2923] hover:bg-[#EAE3D7] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
+            className="h-10 w-10 inline-flex items-center justify-center rounded-full border border-[#3D3830]/16 bg-[#FAF7F2] text-[#5C5449] hover:text-[#2D2923] hover:bg-[#EAE3D7] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>

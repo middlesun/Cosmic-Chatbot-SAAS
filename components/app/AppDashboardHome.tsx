@@ -21,13 +21,13 @@ import {
   Wallet,
 } from 'lucide-react';
 import { countLivingContextSignals } from '../../lib/lifeContextSchema';
+import { normalizeStorageScope } from '../../lib/scopedStorage';
 import { useAuth } from './AuthContext';
 import { formatBalanceUsd } from '../../lib/currency';
 import { useOptionalActiveProfile } from './ActiveProfileContext';
 import { useWorkspaceDirectory } from './WorkspaceDirectoryContext';
 import { useWorkspaceActivity } from './WorkspaceActivityContext';
 import type { ExperienceEntry } from '../../lib/experienceDirectory';
-import AstrologyModeToggle from './AstrologyModeToggle';
 import type { CompiledChartJson } from './ChartViewer';
 import CompanionAvatar from './CompanionAvatar';
 import LifeContextModal from './LifeContextModal';
@@ -45,36 +45,37 @@ import {
   HOME_APPS_ART,
   HOME_BIRTH_CHART_FLAGSHIPS,
   HOME_CHART_PLATES,
-  PREVIEW_DAILY_PERSPECTIVE,
+  resolveDailyPerspective,
   rotateWithSeed,
 } from './home/homeConfig';
-import { HomeOverlayTile, HomeSectionHeading } from './home/HomeVisualPrimitives';
+import type { LifePortraitExplorationKey } from '../../lib/lifePortraitTypes';
+import { ExplorationPainterlyCard } from './lifePortrait/ExplorationPainterlyCard';
+import {
+  HOME_BUTTON_STYLES,
+  HomeOverlayTile,
+  HomeSectionHeading,
+} from './home/HomeVisualPrimitives';
 import { LearnMoreAboutYourselfSection } from './home/LearnMoreAboutYourselfSection';
 import { HomeCouncilQuickAsk } from './home/HomeCouncilQuickAsk';
 import { HomeEmotionalDiscoverySection } from './home/HomeEmotionalDiscoverySection';
 import { HomeInstantClaritySection } from './home/HomeInstantClaritySection';
 
 // Lazy-loaded inline drawers — zero heavy tracking/billing chunks on initial /app/home load
-const LazyTimeTrackerPreview = lazy(() => import('./home/HomeTimeTrackerPreview'));
-const LazyTransitTrackerPreview = lazy(() => import('./home/HomeTransitTrackerPreview'));
+const LazyTransitTrackerPage = lazy(() => import('./transits/TransitTrackerPage'));
 const LazyAddFundsInlinePanel = lazy(() => import('./home/HomeAddFundsBar'));
 
-type QuickTrackerTab = 'time' | 'dasha' | 'transits' | null;
+type QuickTrackerTab = 'dasha' | 'transits' | null;
 
-function getTimeOfDayGreeting(): string {
-  const hour = new Date().getHours();
-  if (hour < 12) return 'Good morning';
-  if (hour < 17) return 'Good afternoon';
-  return 'Good evening';
-}
-
-function formatEditorialDate(): string {
-  return new Date().toLocaleDateString(undefined, {
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric',
-  });
-}
+const HOME_PLATE_EXPLORATION_KEYS: Record<string, LifePortraitExplorationKey> = {
+  ascendant: 'ascendant',
+  d1: 'd1-analysis',
+  d9: 'd9-analysis',
+  planets: 'planets',
+  houses: 'houses',
+  yogas: 'yogas-strengths',
+  doshas: 'doshas-weaknesses',
+  unique: 'unique-patterns',
+};
 
 function formatRelativeDate(iso: string): string {
   const ts = new Date(iso).getTime();
@@ -115,13 +116,14 @@ function renderHomeAppGlyph(iconKey: string | undefined, className = 'h-4 w-4') 
 const AppDashboardHome: React.FC = () => {
   const {
     appUser,
+    session,
     stats,
     isPreviewMode,
     isForcedDemoMode,
     getAccessToken,
     astrologyMode,
-    setAstrologyMode,
   } = useAuth();
+  const scopeKey = normalizeStorageScope(appUser?.id || session?.user?.id, isPreviewMode);
   const activeProfileCtx = useOptionalActiveProfile();
   const activeCtxProfile = activeProfileCtx?.activeProfile || null;
   const {
@@ -155,6 +157,7 @@ const AppDashboardHome: React.FC = () => {
       }
     >
   >(new Map());
+  const [profileCacheVersion, setProfileCacheVersion] = useState(0);
   const [activeProfileDetail, setActiveProfileDetail] = useState<{
     profileId: string;
     chart_json: CompiledChartJson | null;
@@ -172,37 +175,71 @@ const AppDashboardHome: React.FC = () => {
   } | null>(null);
 
   const [addFundsOpen, setAddFundsOpen] = useState(false);
+  const [dailyReadingOpen, setDailyReadingOpen] = useState(false);
 
-  const loadHomeSummary = useCallback(async () => {
-    if (isPreviewMode) {
-      setSummary(PREVIEW_HOME_SUMMARY);
-      setSummaryLoading(false);
-      return;
-    }
-    setSummaryLoading(true);
-    try {
-      const token = await getAccessToken();
-      if (!token) {
+  const dailyPerspective = useMemo(
+    () => resolveDailyPerspective({ isPreviewMode }),
+    [isPreviewMode]
+  );
+
+  // Reset all account-scoped state cleanly when switching accounts or signing out
+  const prevScopeKeyRef = useRef<string>(scopeKey);
+  useEffect(() => {
+    if (prevScopeKeyRef.current === scopeKey) return;
+    prevScopeKeyRef.current = scopeKey;
+    profileDetailCacheRef.current.clear();
+    setProfileCacheVersion((v) => v + 1);
+    setSummary(isPreviewMode ? PREVIEW_HOME_SUMMARY : null);
+    setActiveProfileDetail(null);
+    setLoadingActiveProfileDetail(false);
+    setClarityCatalog(null);
+    setClarityExternalSelection(null);
+    setAddFundsOpen(false);
+    setDailyReadingOpen(false);
+    setCalibrationOpen(false);
+    setActiveTrackerTab(null);
+  }, [isPreviewMode, scopeKey]);
+
+  const loadHomeSummary = useCallback(
+    async (signal?: AbortSignal) => {
+      if (isPreviewMode) {
+        setSummary(PREVIEW_HOME_SUMMARY);
         setSummaryLoading(false);
         return;
       }
-      const res = await fetch('/api/apps/home-summary', {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (res.ok) {
-        const data = (await res.json()) as HomeSummaryResponse;
-        setSummary(data);
+      setSummaryLoading(true);
+      try {
+        const token = await getAccessToken();
+        if (!token || signal?.aborted) {
+          if (!signal?.aborted) setSummaryLoading(false);
+          return;
+        }
+        const res = await fetch('/api/apps/home-summary', {
+          headers: { Authorization: `Bearer ${token}` },
+          signal,
+        });
+        if (signal?.aborted) return;
+        if (res.ok) {
+          const data = (await res.json()) as HomeSummaryResponse;
+          if (!signal?.aborted) setSummary(data);
+        }
+      } catch (err) {
+        if ((err as { name?: string })?.name === 'AbortError' || signal?.aborted) return;
+        // Non-fatal — home renders cleanly with available directory & preview controls
+      } finally {
+        if (!signal?.aborted) setSummaryLoading(false);
       }
-    } catch {
-      // Non-fatal — home renders cleanly with available directory & preview controls
-    } finally {
-      setSummaryLoading(false);
-    }
-  }, [getAccessToken, isPreviewMode]);
+    },
+    [getAccessToken, isPreviewMode]
+  );
 
   useEffect(() => {
-    void loadHomeSummary();
-  }, [loadHomeSummary]);
+    const controller = new AbortController();
+    void loadHomeSummary(controller.signal);
+    return () => {
+      controller.abort();
+    };
+  }, [loadHomeSummary, scopeKey]);
 
   // Load chart_json when active profile differs from summary.primaryProfile (in-memory cache)
   useEffect(() => {
@@ -221,7 +258,11 @@ const AppDashboardHome: React.FC = () => {
       return;
     }
     if (summaryLoading) return;
-    if (summary?.primaryProfile?.id && targetId === summary.primaryProfile.id && activeTrackerTab !== 'transits') {
+    if (
+      summary?.primaryProfile?.id &&
+      targetId === summary.primaryProfile.id &&
+      activeTrackerTab !== 'transits'
+    ) {
       setActiveProfileDetail(null);
       setLoadingActiveProfileDetail(false);
       return;
@@ -233,6 +274,7 @@ const AppDashboardHome: React.FC = () => {
       return;
     }
 
+    const controller = new AbortController();
     let cancelled = false;
     setLoadingActiveProfileDetail(true);
     (async () => {
@@ -241,6 +283,7 @@ const AppDashboardHome: React.FC = () => {
         if (!token || cancelled) return;
         const res = await fetch(`/api/profiles/${encodeURIComponent(targetId)}`, {
           headers: { Authorization: `Bearer ${token}` },
+          signal: controller.signal,
         });
         if (!res.ok || cancelled) return;
         const data = (await res.json().catch(() => ({}))) as {
@@ -256,12 +299,14 @@ const AppDashboardHome: React.FC = () => {
             life_context_json: data.profile.life_context_json ?? null,
             life_context_completeness: data.profile.life_context_completeness,
           });
+          setProfileCacheVersion((v) => v + 1);
           setActiveProfileDetail({
             profileId: targetId,
             chart_json: data.profile.chart_json ?? null,
           });
         }
-      } catch {
+      } catch (err) {
+        if ((err as { name?: string })?.name === 'AbortError' || cancelled) return;
         // Non-fatal fallback
       } finally {
         if (!cancelled) setLoadingActiveProfileDetail(false);
@@ -270,12 +315,14 @@ const AppDashboardHome: React.FC = () => {
 
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [
     activeCtxProfile?.id,
     activeTrackerTab,
     getAccessToken,
     isPreviewMode,
+    scopeKey,
     summary?.primaryProfile?.id,
     summaryLoading,
   ]);
@@ -307,17 +354,30 @@ const AppDashboardHome: React.FC = () => {
       life_context_completeness:
         cached?.life_context_completeness ?? activeCtxProfile.life_context_completeness ?? 0,
     };
-  }, [activeCtxProfile, isPreviewMode, summary?.primaryProfile]);
+  }, [activeCtxProfile, isPreviewMode, profileCacheVersion, summary?.primaryProfile]);
 
-  // Collapse inline timing drawer when switching active birth profiles
+  // Reset profile-scoped UI drawers when switching active birth profiles
   const prevProfileIdRef = useRef<string | null>(effectivePrimaryProfile?.id || null);
   useEffect(() => {
     const nextId = effectivePrimaryProfile?.id || null;
     if (prevProfileIdRef.current !== nextId) {
       prevProfileIdRef.current = nextId;
       setActiveTrackerTab(null);
+      setClarityExternalSelection(null);
     }
   }, [effectivePrimaryProfile?.id]);
+
+  // Close inline Dasha preview on Escape (deferring to open overlays)
+  useEffect(() => {
+    if (activeTrackerTab !== 'dasha') return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (document.querySelector('[role="menu"], [role="listbox"], [role="dialog"]')) return;
+      setActiveTrackerTab(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeTrackerTab]);
 
   const usePrimarySummary =
     !effectivePrimaryProfile?.id ||
@@ -335,19 +395,14 @@ const AppDashboardHome: React.FC = () => {
     effectivePrimaryProfile?.name?.trim() ||
     '';
 
-  const greetingHeading = activeProfileLabel
-    ? `${getTimeOfDayGreeting()}, ${activeProfileLabel}`
-    : getTimeOfDayGreeting();
+  const savedProfilesCount = Math.max(
+    activeProfileCtx?.profiles.length ?? 0,
+    stats.savedProfiles > 0 ? stats.savedProfiles : 0,
+    effectivePrimaryProfile ? 1 : 0
+  );
 
   const tierProfileLimit =
     appUser?.tier === 'guru' ? 200 : appUser?.tier === 'pro' ? 100 : 10;
-
-  const tierLabel =
-    appUser?.tier === 'guru'
-      ? 'Guru Plan'
-      : appUser?.tier === 'pro'
-      ? 'Professional Plan'
-      : 'Personal Plan';
 
   const lowCreditsThreshold =
     appUser?.tier === 'guru' ? 8000 : appUser?.tier === 'pro' ? 2500 : 500;
@@ -425,23 +480,23 @@ const AppDashboardHome: React.FC = () => {
   const renderDashaBlock = (compactHeaderOnClose?: () => void) => {
     if (!effectivePrimaryProfile && !summaryLoading) {
       return (
-        <div className="rounded-2xl sm:rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/14 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="rounded-2xl sm:rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/14 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-1 min-w-0">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8B7355]">
+            <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-[#8B7355]">
               Your Time · Getting Started
             </p>
-            <h3 className="font-cc-display text-xl sm:text-2xl font-medium text-[#2D2923]">
+            <h3 className="font-sans text-[15px] sm:text-[18px] font-bold tracking-[-0.02em] text-[#2D2923]">
               Add a birth chart to unlock live timing
             </h3>
-            <p className="text-xs sm:text-sm text-[#5C5449] leading-relaxed max-w-xl">
+            <p className="text-[12px] sm:text-[13px] text-[#5C5449] leading-relaxed max-w-xl">
               See your active life chapter and planetary movements tailored to your birth details.
             </p>
           </div>
           <Link
             to="/app/profiles?new=1"
-            className="min-h-[42px] inline-flex items-center justify-center gap-2 rounded-full bg-[#1B2129] px-5 py-2.5 text-xs font-semibold text-[#FAF7F2] hover:bg-[#15191E] transition-colors whitespace-nowrap shrink-0"
+            className={`${HOME_BUTTON_STYLES.obsidian} h-8 px-3.5 text-[11.5px] sm:text-[12px] shrink-0 self-start sm:self-center`}
           >
-            <Plus className="h-3.5 w-3.5 text-[#C9B48C]" aria-hidden="true" />
+            <Plus className="h-3 w-3 text-[#C9B48C]" aria-hidden="true" />
             <span>Add Birth Chart</span>
           </Link>
         </div>
@@ -453,42 +508,47 @@ const AppDashboardHome: React.FC = () => {
         ? `/app/timing/transit-tracker/${encodeURIComponent(effectivePrimaryProfile.id)}`
         : '/app/timing/transit-tracker';
       return (
-        <div className="rounded-2xl sm:rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/14 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="rounded-2xl sm:rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/14 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-1 min-w-0">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8B7355]">
+            <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-[#8B7355]">
               Western Tropical · Current Sky
               {activeProfileLabel ? ` · ${activeProfileLabel}` : ''}
             </p>
-            <h3 className="font-cc-display text-xl sm:text-2xl font-medium text-[#2D2923]">
+            <h3 className="font-sans text-[15px] sm:text-[18px] font-bold tracking-[-0.02em] text-[#2D2923]">
               Live planetary transits for your chart
             </h3>
-            <p className="text-xs sm:text-sm text-[#5C5449] leading-relaxed max-w-xl">
+            <p className="text-[12px] sm:text-[13px] text-[#5C5449] leading-relaxed max-w-xl">
               Vimshottari Dasha is a Vedic Sidereal system. Explore current Tropical planetary transits and active aspects instead.
             </p>
           </div>
           <Link
             to={westernHref}
-            className="min-h-[42px] inline-flex items-center justify-center gap-2 rounded-full border border-[#3D3830]/18 bg-[#FAF7F2] px-5 py-2.5 text-xs font-semibold text-[#2D2923] hover:bg-[#F1ECE3] transition-colors whitespace-nowrap shrink-0"
+            className={`${HOME_BUTTON_STYLES.ivory} h-8 px-3.5 text-[11.5px] sm:text-[12px] shrink-0 self-start sm:self-center`}
           >
-            <Orbit className="h-3.5 w-3.5 text-[#8B7355]" aria-hidden="true" />
+            <Orbit className="h-3 w-3 text-[#8B7355]" aria-hidden="true" />
             <span>Explore Transits</span>
-            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            <ArrowRight className="h-3 w-3" aria-hidden="true" />
           </Link>
         </div>
       );
     }
 
     return (
-      <div className="space-y-2">
+      <div
+        id={compactHeaderOnClose ? 'home-tracker-panel-dasha' : undefined}
+        role={compactHeaderOnClose ? 'region' : undefined}
+        aria-label={compactHeaderOnClose ? 'Dasha Tracker' : undefined}
+        className="space-y-2"
+      >
         {compactHeaderOnClose && (
           <div className="flex items-center justify-between px-1">
-            <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8B7355]">
-              Dasha Tracker · Inline Preview
+            <span className="text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8B7355]">
+              Dasha Tracker
             </span>
             <button
               type="button"
               onClick={compactHeaderOnClose}
-              className="text-[12px] font-semibold text-[#6A5736] hover:text-[#2D2923] cursor-pointer"
+              className="h-6 inline-flex items-center px-2 text-[11px] font-semibold text-[#6A5736] hover:text-[#2D2923] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] rounded-lg"
             >
               Collapse
             </button>
@@ -524,101 +584,30 @@ const AppDashboardHome: React.FC = () => {
     label: string;
     icon: React.ReactNode;
   }> = [
-    { id: 'time', label: 'Time Tracker', icon: <Clock className="h-3.5 w-3.5" aria-hidden="true" /> },
     { id: 'dasha', label: 'Dasha Tracker', icon: <Hourglass className="h-3.5 w-3.5" aria-hidden="true" /> },
     { id: 'transits', label: 'Transit Tracker', icon: <Orbit className="h-3.5 w-3.5" aria-hidden="true" /> },
   ];
 
+  const openChatHref = effectivePrimaryProfile?.id
+    ? `/app/chat?profileId=${encodeURIComponent(effectivePrimaryProfile.id)}`
+    : '/app/chat';
+
+  const openChatButton = (
+    <Link
+      to={openChatHref}
+      className={`${HOME_BUTTON_STYLES.obsidian} h-7 sm:h-8 px-2.5 sm:px-3 text-[11px] sm:text-[12px]`}
+    >
+      <span>Open Chat</span>
+      <ArrowRight className="h-3 w-3 text-[#CCBB98]" aria-hidden="true" />
+    </Link>
+  );
+
   return (
-    <div className="space-y-9 sm:space-y-12 pb-8 sm:pb-12">
-      {/* ─── SECTION 1: PERSONAL OPENING + QUICK TIMING TRACKERS ─── */}
-      <section aria-label="Personal sanctuary opening" className="space-y-5">
-        <div className="border-b border-[#3D3830]/10 pb-5 sm:pb-6 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
-            <p className="text-[11.5px] font-medium uppercase tracking-[0.12em] text-[#8B7355]">
-              {formatEditorialDate()} · {tierLabel}
-            </p>
-            <AstrologyModeToggle value={astrologyMode} onChange={setAstrologyMode} />
-          </div>
-
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-            <div className="space-y-2 max-w-2xl min-w-0">
-              <h1 className="font-cc-display text-[32px] sm:text-[42px] md:text-[46px] font-medium leading-[1.08] text-[#2D2923] tracking-[-0.02em]">
-                {greetingHeading}
-              </h1>
-              <p className="text-[14px] sm:text-[15.5px] leading-relaxed text-[#5C5449]">
-                <span className="font-semibold text-[#8B7355] mr-1.5">
-                  {PREVIEW_DAILY_PERSPECTIVE.eyebrow}:
-                </span>
-                {PREVIEW_DAILY_PERSPECTIVE.statement}
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <Link
-                to="/app/profiles?new=1"
-                className="min-h-[40px] inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/18 bg-[#FDFBF7] px-4 py-2 text-[12.5px] font-semibold text-[#2D2923] hover:bg-[#F1ECE3] transition-colors whitespace-nowrap"
-              >
-                <Plus className="h-3.5 w-3.5 text-[#8B7355]" aria-hidden="true" />
-                <span>New Chart</span>
-              </Link>
-              <Link
-                to={
-                  effectivePrimaryProfile?.id
-                    ? `/app/chat?profileId=${encodeURIComponent(effectivePrimaryProfile.id)}`
-                    : '/app/chat'
-                }
-                className="min-h-[40px] inline-flex items-center gap-1.5 rounded-full bg-[#1B2129] px-4 py-2 text-[12.5px] font-semibold text-[#FAF7F2] hover:bg-[#15191E] transition-colors whitespace-nowrap"
-              >
-                <span>Open Chat</span>
-                <ArrowRight className="h-3.5 w-3.5 text-[#C9B48C]" aria-hidden="true" />
-              </Link>
-            </div>
-          </div>
-
-          {/* Live Chat / App Activity Banner */}
-          {(showLiveChatBanner || liveAppRun) && (
-            <Link
-              to={
-                showLiveChatBanner
-                  ? chatActivity.conversationId
-                    ? `/app/chat/${chatActivity.conversationId}`
-                    : '/app/chat'
-                  : liveAppRun?.profileId
-                  ? `/app/apps/${liveAppRun.appSlug}?profileId=${encodeURIComponent(liveAppRun.profileId)}`
-                  : `/app/apps/${liveAppRun?.appSlug || ''}`
-              }
-              className="inline-flex items-center gap-2 rounded-full border border-[#B8965A]/40 bg-[#F4EFE6] px-4 py-2 text-[12px] font-semibold text-[#2D2923] hover:bg-[#EAE3D7] transition-colors"
-            >
-              {showLiveChatBanner && chatActivity.isStreaming ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#8B7355]" aria-hidden="true" />
-              ) : (
-                <span
-                  className={`h-2 w-2 rounded-full ${
-                    !showLiveChatBanner && liveAppRun?.status === 'error'
-                      ? 'bg-[#B4533D]'
-                      : 'bg-[#4E7466]'
-                  }`}
-                />
-              )}
-              <span>
-                {showLiveChatBanner
-                  ? chatActivity.isStreaming
-                    ? 'Replying in Chat…'
-                    : 'Reply ready · Return to conversation'
-                  : liveAppRun?.status === 'running'
-                  ? `Running ${liveAppRun.appTitle}…`
-                  : liveAppRun?.status === 'error'
-                  ? `${liveAppRun.appTitle} needs attention`
-                  : `${liveAppRun?.appTitle} ready`}
-              </span>
-            </Link>
-          )}
-        </div>
-
-        {/* Quick Timing Tracker Toggle Row (lazy-mounts ONE inline preview on demand) */}
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2">
+    <div className="space-y-5 sm:space-y-7 pb-6 sm:pb-10 overflow-x-clip max-w-full">
+      {/* ─── SECTION 1: COMPACT TACTILE TIMING TRACKERS ─── */}
+      <section aria-label="Timing trackers" className="space-y-2.5">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div className="grid grid-cols-2 w-full sm:flex sm:w-auto sm:items-center gap-2 sm:gap-1.5 min-w-0 py-0.5">
             {quickTrackerButtons.map((btn) => {
               const isOpen = activeTrackerTab === btn.id;
               return (
@@ -626,108 +615,188 @@ const AppDashboardHome: React.FC = () => {
                   key={btn.id}
                   type="button"
                   aria-expanded={isOpen}
+                  aria-controls={isOpen ? `home-tracker-panel-${btn.id}` : undefined}
                   onClick={() => handleToggleTracker(btn.id)}
-                  className={`min-h-[40px] inline-flex items-center gap-2 rounded-full border px-4 py-2 text-[12.5px] font-semibold transition-all cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
-                    isOpen
-                      ? 'border-[#1B2129] bg-[#1B2129] text-[#FAF7F2] shadow-sm'
-                      : 'border-[#3D3830]/16 bg-[#FDFBF7] text-[#3D3830] hover:bg-[#F4EFE6] hover:border-[#B8965A]/45'
-                  }`}
+                  className={`${
+                    isOpen ? HOME_BUTTON_STYLES.obsidian : HOME_BUTTON_STYLES.ivory
+                  } h-8 w-full sm:w-auto shrink-0 px-2.5 sm:px-3 text-[11.5px] sm:text-[12px]`}
                 >
-                  <span className={isOpen ? 'text-[#C9B48C]' : 'text-[#8B7355]'}>{btn.icon}</span>
+                  <span className={isOpen ? 'text-[#CCBB98]' : 'text-[#8B7355]'}>{btn.icon}</span>
                   <span>{btn.label}</span>
                   {isOpen ? (
-                    <ChevronUp className="h-3.5 w-3.5 opacity-80" aria-hidden="true" />
+                    <ChevronUp className="h-3 w-3 opacity-85" aria-hidden="true" />
                   ) : (
-                    <ChevronDown className="h-3.5 w-3.5 opacity-60" aria-hidden="true" />
+                    <ChevronDown className="h-3 w-3 opacity-60" aria-hidden="true" />
                   )}
                 </button>
               );
             })}
             <Link
               to="/app/your-time"
-              className="min-h-[40px] inline-flex items-center gap-1.5 px-3 text-[12.5px] font-semibold text-[#6A5736] hover:text-[#2D2923] transition-colors whitespace-nowrap"
+              className="hidden sm:inline-flex h-8 shrink-0 items-center gap-1 px-2 text-[12px] font-semibold text-[#6A5736] hover:text-[#2D2923] transition-colors whitespace-nowrap rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BFA980]"
             >
-              <span>Your Time overview</span>
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Your Time</span>
+              <ArrowRight className="h-3 w-3" aria-hidden="true" />
             </Link>
           </div>
-
-          {activeTrackerTab === 'time' && (
-            <Suspense
-              fallback={
-                <div className="flex items-center gap-2 rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] px-5 py-6 text-sm text-[#5C5449]">
-                  <Loader2 className="h-4 w-4 animate-spin text-[#B8965A]" aria-hidden="true" />
-                  <span>Loading Time Tracker preview…</span>
-                </div>
-              }
-            >
-              <LazyTimeTrackerPreview
-                profileId={effectivePrimaryProfile?.id}
-                profileLabel={activeProfileLabel || null}
-                isPreviewMode={isPreviewMode}
-                getAccessToken={getAccessToken}
-                onClose={() => setActiveTrackerTab(null)}
-              />
-            </Suspense>
-          )}
-
-          {activeTrackerTab === 'dasha' && renderDashaBlock(() => setActiveTrackerTab(null))}
-
-          {activeTrackerTab === 'transits' && (
-            <Suspense
-              fallback={
-                <div className="flex items-center gap-2 rounded-2xl border border-white/[0.12] bg-[#15191E] px-5 py-6 text-sm text-[#D8D1C5]">
-                  <Loader2 className="h-4 w-4 animate-spin text-[#C9B48C]" aria-hidden="true" />
-                  <span>Loading Transit Tracker preview…</span>
-                </div>
-              }
-            >
-              <LazyTransitTrackerPreview
-                profileId={effectivePrimaryProfile?.id}
-                chart={resolvedPrimaryChart}
-                onClose={() => setActiveTrackerTab(null)}
-              />
-            </Suspense>
+          {!summaryLoading && recentThreads.length === 0 && (
+            <div className="hidden sm:block shrink-0">{openChatButton}</div>
           )}
         </div>
+
+        {/* Compact Expandable Daily Reading Strip */}
+        <div className="rounded-xl border border-[#3D3830]/12 border-l-2 border-l-[#B8965A] bg-gradient-to-b from-[#FFFFFF] via-[#FDFBF7] to-[#F6F1E7] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_3px_10px_-6px_rgba(21,25,30,0.18)] overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setDailyReadingOpen((prev) => !prev)}
+            aria-expanded={dailyReadingOpen}
+            aria-controls="home-daily-perspective-body"
+            className="flex min-h-[36px] w-full items-center justify-between gap-2.5 px-3 py-2 text-left transition-colors hover:bg-[#F5F0E6]/60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
+          >
+            <span
+              className={`min-w-0 flex-1 text-[12px] sm:text-[12.5px] font-medium leading-snug text-[#3D3830] ${
+                dailyReadingOpen ? '' : 'truncate'
+              }`}
+            >
+              {dailyPerspective.statement}
+            </span>
+            {dailyReadingOpen ? (
+              <ChevronUp className="h-3.5 w-3.5 shrink-0 text-[#8B7355]" aria-hidden="true" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#8B7355]" aria-hidden="true" />
+            )}
+          </button>
+          <div
+            id="home-daily-perspective-body"
+            className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none ${
+              dailyReadingOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+            }`}
+          >
+            <div className="overflow-hidden">
+              <div className="border-t border-[#3D3830]/10 px-3 pb-2.5 pt-2 text-[12px] leading-relaxed text-[#5C5347]">
+                {dailyPerspective.expandedBody && <p>{dailyPerspective.expandedBody}</p>}
+                {dailyPerspective.attributionLabel && (
+                  <p className="mt-1.5 text-[10.5px] font-semibold text-[#8B7355]">
+                    {dailyPerspective.attributionLabel}
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Live Chat / App Activity Banner */}
+        {(showLiveChatBanner || liveAppRun) && (
+          <Link
+            to={
+              showLiveChatBanner
+                ? chatActivity.conversationId
+                  ? `/app/chat/${chatActivity.conversationId}`
+                  : '/app/chat'
+                : liveAppRun?.profileId
+                ? `/app/apps/${liveAppRun.appSlug}?profileId=${encodeURIComponent(liveAppRun.profileId)}`
+                : `/app/apps/${liveAppRun?.appSlug || ''}`
+            }
+            className="min-h-[38px] inline-flex items-center gap-2 rounded-full border border-[#B8965A]/40 bg-[#F4EFE6] px-3.5 py-1.5 text-[12px] font-semibold text-[#2D2923] hover:bg-[#EAE3D7] transition-colors"
+          >
+            {showLiveChatBanner && chatActivity.isStreaming ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-[#8B7355]" aria-hidden="true" />
+            ) : (
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  !showLiveChatBanner && liveAppRun?.status === 'error'
+                    ? 'bg-[#B4533D]'
+                    : 'bg-[#4E7466]'
+                }`}
+              />
+            )}
+            <span>
+              {showLiveChatBanner
+                ? chatActivity.isStreaming
+                  ? 'Replying in Chat…'
+                  : 'Reply ready · Return to conversation'
+                : liveAppRun?.status === 'running'
+                ? `Running ${liveAppRun.appTitle}…`
+                : liveAppRun?.status === 'error'
+                ? `${liveAppRun.appTitle} needs attention`
+                : `${liveAppRun?.appTitle} ready`}
+            </span>
+          </Link>
+        )}
+
+        {activeTrackerTab === 'dasha' && renderDashaBlock(() => setActiveTrackerTab(null))}
+
+        {activeTrackerTab === 'transits' && (
+          <div
+            id="home-tracker-panel-transits"
+            role="region"
+            aria-label="Transit Tracker"
+            className="space-y-2"
+          >
+            <div className="flex items-center justify-between px-1">
+              <span className="text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8B7355]">
+                Transit Tracker
+              </span>
+              <button
+                type="button"
+                onClick={() => setActiveTrackerTab(null)}
+                className="h-6 inline-flex items-center px-2 text-[11px] font-semibold text-[#6A5736] hover:text-[#2D2923] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] rounded-lg"
+              >
+                Collapse
+              </button>
+            </div>
+            <div className="rounded-2xl sm:rounded-3xl overflow-hidden border border-[#3D3830]/14 bg-[#FAF7F2]">
+              <Suspense
+                fallback={
+                  <div className="flex items-center gap-2 px-4 py-5 text-[13px] text-[#5C5449]">
+                    <Loader2 className="h-4 w-4 animate-spin text-[#B8965A]" aria-hidden="true" />
+                    <span>Loading Transit Tracker…</span>
+                  </div>
+                }
+              >
+                <LazyTransitTrackerPage embedded />
+              </Suspense>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* ─── SECTION 2: CONTINUE CONVERSATIONS, QUICK-ASK, GUIDES & EMOTIONAL DISCOVERY ─── */}
-      <section aria-label="Your Council" className="space-y-8">
-        {/* 2A. Continue Conversations (up to 10 real threads: ivory editorial cards) */}
+      <section aria-label="Your Council" className="space-y-6 sm:space-y-8">
+        {/* 2A. Continue Conversations (up to 10 real threads: compact ivory cards) */}
         {(summaryLoading || recentThreads.length > 0) && (
-          <div className="space-y-3.5">
+          <div className="space-y-2.5">
             <HomeSectionHeading
-              eyebrow="Your Council"
               title="Continue conversations"
-              actionLabel="Open Chat"
-              actionTo={
-                effectivePrimaryProfile?.id
-                  ? `/app/chat?profileId=${encodeURIComponent(effectivePrimaryProfile.id)}`
-                  : '/app/chat'
-              }
+              rightSlot={openChatButton}
             />
 
             {summaryLoading ? (
-              <div className="flex gap-3 overflow-x-auto pb-1 no-scrollbar">
+              <div className="flex gap-2.5 overflow-x-auto overscroll-x-contain pb-1 no-scrollbar">
                 {[0, 1, 2, 3].map((i) => (
                   <div
                     key={i}
-                    className="shrink-0 w-[264px] h-[116px] rounded-2xl bg-[#EAE3D7]/70 animate-pulse"
+                    className="shrink-0 w-[224px] h-[98px] rounded-2xl bg-[#EAE3D7]/70 animate-pulse"
                   />
                 ))}
               </div>
             ) : (
-              <div className="flex gap-3 overflow-x-auto pb-2 snap-x no-scrollbar lg:grid lg:grid-cols-3 xl:grid-cols-4 lg:overflow-visible">
+              <div className="flex gap-2 sm:gap-2.5 overflow-x-auto overscroll-x-contain pb-1 snap-x no-scrollbar md:grid md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 md:overflow-visible">
                 {recentThreads.map((conv) => {
                   const isCompanion = conv.pillar === 'companion';
+                  const isStreamingHere =
+                    chatActivity.isStreaming && chatActivity.conversationId === conv.id;
+                  const isUnreadReadyHere =
+                    !chatActivity.isStreaming &&
+                    chatActivity.completedUnread &&
+                    chatActivity.conversationId === conv.id;
                   return (
                     <Link
                       key={conv.id}
                       to={`/app/chat/${conv.id}`}
-                      className="snap-start shrink-0 w-[268px] lg:w-auto group flex flex-col justify-between gap-3 rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4 transition-all hover:-translate-y-0.5 hover:border-[#B8965A]/55 hover:shadow-[0_12px_28px_-18px_rgba(21,25,30,0.3)] min-w-0"
+                      className={`snap-start shrink-0 w-[196px] sm:w-[236px] md:w-auto group flex flex-col justify-between gap-2 ${HOME_BUTTON_STYLES.functionalCard} p-2.5 sm:p-3 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BFA980] min-w-0`}
                     >
-                      <div className="flex items-start justify-between gap-2.5">
+                      <div className="flex items-start justify-between gap-2">
                         <span className="shrink-0">
                           {isCompanion ? (
                             <CompanionAvatar
@@ -738,21 +807,35 @@ const AppDashboardHome: React.FC = () => {
                               shape="circle"
                             />
                           ) : (
-                            <span className="h-9 w-9 rounded-full bg-[#1B2129] text-[#E6D3B3] flex items-center justify-center shrink-0">
-                              <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                            <span className="cc-glass-orb h-8 w-8 rounded-full text-[#CBB894] flex items-center justify-center shrink-0">
+                              <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
                             </span>
                           )}
                         </span>
-                        <span className="font-mono tabular-nums text-[11px] text-[#8B8275] shrink-0">
-                          {formatRelativeDate(conv.updated_at)}
+                        <span className="flex items-center gap-1 shrink-0">
+                          {isStreamingHere ? (
+                            <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-[#8B7355]">
+                              <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                              Replying…
+                            </span>
+                          ) : isUnreadReadyHere ? (
+                            <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-[#4E7466]">
+                              <span className="h-1.5 w-1.5 rounded-full bg-[#4E7466]" aria-hidden="true" />
+                              Ready
+                            </span>
+                          ) : (
+                            <span className="font-mono tabular-nums text-[10.5px] text-[#8B8275]">
+                              {formatRelativeDate(conv.updated_at)}
+                            </span>
+                          )}
                         </span>
                       </div>
 
-                      <div className="min-w-0 space-y-1">
-                        <p className="text-[14px] font-semibold text-[#2D2923] leading-snug line-clamp-2">
+                      <div className="min-w-0 space-y-0.5">
+                        <p className="text-[13.5px] font-semibold text-[#2D2923] leading-snug line-clamp-2">
                           {conv.title || conv.companion_name || 'Consultation'}
                         </p>
-                        <p className="text-[11.5px] text-[#6B6256] truncate">
+                        <p className="text-[11px] text-[#6B6256] truncate">
                           {conv.companion_name || (isCompanion ? 'Guide' : 'Council')}
                           {conv.profile_label ? ` · ${conv.profile_label}` : ''}
                         </p>
@@ -765,98 +848,104 @@ const AppDashboardHome: React.FC = () => {
           </div>
         )}
 
-        {/* 2B. 4-Guide Quick-Ask Composer */}
-        <HomeCouncilQuickAsk
-          companions={companions}
-          chatEntries={chatEntries}
-          profileId={effectivePrimaryProfile?.id}
-          profileLabel={activeProfileLabel || null}
-        />
-
-        {/* 2C. Rotating Published Guides (catalogue-driven from useWorkspaceDirectory) */}
-        {rotatedGuides.length > 0 && (
-          <div className="space-y-3.5">
-            <HomeSectionHeading
-              eyebrow="Practitioners & Guides"
-              title="Voices across the Council"
-              subtitle="A rotating window into published Guides available for quiet conversation."
-              actionLabel="Browse all Guides"
-              actionTo="/app/companions"
+        {/* 2B + 2C. Ask a question & Guides side by side on desktop, stacked compactly on mobile */}
+        <div
+          className={`grid grid-cols-1 gap-5 sm:gap-6 ${
+            rotatedGuides.length > 0 ? 'lg:grid-cols-12 items-stretch' : ''
+          }`}
+        >
+          <div className={rotatedGuides.length > 0 ? 'lg:col-span-6 min-w-0 flex flex-col' : 'min-w-0'}>
+            <HomeCouncilQuickAsk
+              companions={companions}
+              chatEntries={chatEntries}
+              profileId={effectivePrimaryProfile?.id}
+              profileLabel={activeProfileLabel || null}
+              className="h-full"
             />
+          </div>
 
-            <div className="flex gap-3 sm:gap-3.5 overflow-x-auto pb-2 snap-x no-scrollbar">
-              {rotatedGuides.map(({ companion, directoryMatch }) => {
-                const fav = directoryMatch ? isFavorite(directoryMatch.id) : false;
-                const qs = new URLSearchParams();
-                qs.set('pillar', 'companion');
-                qs.set('companion', companion.slug);
-                qs.set('new', '1');
-                if (effectivePrimaryProfile?.id) {
-                  qs.set('profileId', effectivePrimaryProfile.id);
-                }
-                const href = `/app/chat?${qs.toString()}`;
+          {rotatedGuides.length > 0 && (
+            <div className="lg:col-span-6 min-w-0 flex flex-col space-y-2.5">
+              <HomeSectionHeading
+                title="More guides"
+                actionLabel="Browse all"
+                actionTo="/app/companions"
+              />
 
-                return (
-                  <div
-                    key={companion.slug}
-                    className="snap-start shrink-0 w-[198px] sm:w-[214px] relative rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-3.5 flex flex-col justify-between gap-3 transition-all hover:-translate-y-0.5 hover:border-[#B8965A]/55"
-                  >
-                    <div className="flex items-start justify-between gap-2">
+              <div className="flex gap-2.5 overflow-x-auto overscroll-x-contain pb-1 snap-x no-scrollbar lg:grid lg:grid-cols-2 xl:grid-cols-3 lg:gap-2.5 lg:overflow-visible lg:pb-0 lg:flex-1">
+                {rotatedGuides.slice(0, 6).map(({ companion, directoryMatch }) => {
+                  const fav = directoryMatch ? isFavorite(directoryMatch.id) : false;
+                  const qs = new URLSearchParams();
+                  qs.set('pillar', 'companion');
+                  qs.set('companion', companion.slug);
+                  qs.set('new', '1');
+                  if (effectivePrimaryProfile?.id) {
+                    qs.set('profileId', effectivePrimaryProfile.id);
+                  }
+                  const href = `/app/chat?${qs.toString()}`;
+
+                  return (
+                    <div
+                      key={companion.slug}
+                      className="snap-start shrink-0 w-[138px] sm:w-[162px] lg:w-auto relative rounded-2xl border border-[#3D3830]/12 bg-gradient-to-b from-[#FFFFFF] to-[#FAF6EE] p-2.5 sm:p-3 flex flex-col justify-between gap-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_4px_12px_-10px_rgba(21,25,30,0.2)] transition-all hover:-translate-y-0.5 hover:border-[#B8965A]/55 min-w-0"
+                    >
+                      <div className="flex items-start justify-between gap-1">
+                        <Link
+                          to={href}
+                          onClick={() => directoryMatch && recordVisit(directoryMatch)}
+                          className="shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] rounded-full"
+                        >
+                          <CompanionAvatar
+                            name={companion.name}
+                            avatarUrl={companion.avatar_url}
+                            palette={companion.monogram_palette || undefined}
+                            size="sm"
+                            shape="circle"
+                          />
+                        </Link>
+                        {directoryMatch && (
+                          <button
+                            type="button"
+                            onClick={() => toggleFavorite(directoryMatch)}
+                            aria-label={
+                              fav
+                                ? `Remove ${companion.name} from favourites`
+                                : `Add ${companion.name} to favourites`
+                            }
+                            aria-pressed={fav}
+                            className={`${HOME_BUTTON_STYLES.cardStar} -mt-0.5 -mr-0.5 ${
+                              fav
+                                ? 'text-[#B8965A] hover:bg-[#F4EFE6]'
+                                : 'text-[#A09688] hover:text-[#2D2923] hover:bg-[#F4EFE6]'
+                            }`}
+                          >
+                            <Star
+                              className={`h-3 w-3 ${fav ? 'fill-[#B8965A]' : ''}`}
+                              aria-hidden="true"
+                            />
+                          </button>
+                        )}
+                      </div>
+
                       <Link
                         to={href}
                         onClick={() => directoryMatch && recordVisit(directoryMatch)}
-                        className="shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] rounded-full"
+                        className="min-w-0 space-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] rounded-lg"
                       >
-                        <CompanionAvatar
-                          name={companion.name}
-                          avatarUrl={companion.avatar_url}
-                          palette={companion.monogram_palette || undefined}
-                          size="md"
-                          shape="circle"
-                        />
+                        <p className="text-[12.5px] sm:text-[13px] font-bold text-[#2D2923] truncate">
+                          {companion.name}
+                        </p>
+                        <p className="text-[10.5px] sm:text-[11px] text-[#6B6256] line-clamp-2 leading-snug">
+                          {companion.card_subtitle || companion.primary_expertise || companion.tagline}
+                        </p>
                       </Link>
-                      {directoryMatch && (
-                        <button
-                          type="button"
-                          onClick={() => toggleFavorite(directoryMatch)}
-                          aria-label={
-                            fav
-                              ? `Remove ${companion.name} from favourites`
-                              : `Add ${companion.name} to favourites`
-                          }
-                          aria-pressed={fav}
-                          className={`h-8 w-8 inline-flex items-center justify-center rounded-full border transition-colors cursor-pointer shrink-0 ${
-                            fav
-                              ? 'border-[#B8965A]/50 bg-[#F4EFE6] text-[#B8965A]'
-                              : 'border-[#3D3830]/12 bg-[#FAF7F2] text-[#8B8275] hover:text-[#2D2923]'
-                          }`}
-                        >
-                          <Star
-                            className={`h-3.5 w-3.5 ${fav ? 'fill-[#B8965A]' : ''}`}
-                            aria-hidden="true"
-                          />
-                        </button>
-                      )}
                     </div>
-
-                    <Link
-                      to={href}
-                      onClick={() => directoryMatch && recordVisit(directoryMatch)}
-                      className="min-w-0 space-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] rounded-lg"
-                    >
-                      <p className="text-[14px] font-semibold text-[#2D2923] truncate">
-                        {companion.name}
-                      </p>
-                      <p className="text-[11.5px] text-[#6B6256] line-clamp-2 leading-snug">
-                        {companion.card_subtitle || companion.primary_expertise || companion.tagline}
-                      </p>
-                    </Link>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
-          </div>
-        )}
+          )}
+        </div>
 
         {/* 2D. Emotional Discovery ("What's on your mind?") */}
         <HomeEmotionalDiscoverySection
@@ -871,73 +960,92 @@ const AppDashboardHome: React.FC = () => {
 
       {/* ─── SECTION 3: LEARN MORE ABOUT YOURSELF (CHART-MATCHED TOPICS) ─── */}
       <LearnMoreAboutYourselfSection
+        key={scopeKey}
         profileId={effectivePrimaryProfile?.id}
         profileLabel={activeProfileLabel || null}
+        savedProfilesCount={savedProfilesCount}
+        profilesLoading={Boolean(!isPreviewMode && (activeProfileCtx?.isLoading || summaryLoading))}
         isPreviewMode={isPreviewMode}
         getAccessToken={getAccessToken}
       />
 
       {/* ─── SECTION 4: UNDERSTAND YOUR TIME (INLINE MOBILE-OPTIMISED DASHA) ─── */}
-      <section aria-label="Understand your time" className="space-y-4">
+      <section aria-label="Understand your time" className="space-y-2.5">
         <HomeSectionHeading
-          eyebrow="My Time · Active Cycles"
           title="Understand your time"
-          subtitle="Explore your current chapter and tap any planet below to see its dates and rhythm inline."
-          actionLabel="Full Time Overview"
+          actionLabel="Full Overview"
           actionTo="/app/your-time"
         />
         {renderDashaBlock()}
       </section>
 
-      {/* ─── SECTION 5: EXPLORE YOUR BIRTH CHART (4 FLAGSHIPS) ─── */}
-      <section aria-label="Explore your birth chart" className="space-y-4">
-        <HomeSectionHeading
-          eyebrow="My Life · Core Foundations"
-          title="Explore your birth chart"
-          actionLabel="Manage charts"
-          actionTo="/app/profiles"
-        />
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
-          {HOME_BIRTH_CHART_FLAGSHIPS.map((card) => (
-            <HomeOverlayTile
-              key={card.id}
-              imageUrl={card.imageUrl}
-              eyebrow={card.eyebrow}
-              title={card.title}
-              subtitle={card.subtitle}
-              to={card.to}
-              aspectClassName="aspect-[16/10] sm:aspect-[4/3]"
-            />
-          ))}
+      {/* ─── SECTION 5: EXPLORE YOUR BIRTH CHART (4 FLAGSHIPS INSIDE OBSIDIAN CHAMBER) ─── */}
+      <section aria-label="Explore your birth chart">
+        <div className="cc-obsidian-chamber rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 space-y-3">
+          <HomeSectionHeading
+            title="Explore your birth chart"
+            actionLabel="Manage charts"
+            actionTo="/app/profiles"
+            tone="dark"
+          />
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
+            {HOME_BIRTH_CHART_FLAGSHIPS.map((card) => (
+              <HomeOverlayTile
+                key={card.id}
+                imageUrl={card.imageUrl}
+                title={card.title}
+                to={card.to}
+                aspectClassName="aspect-[4/3]"
+                className="border-white/[0.10]"
+              />
+            ))}
+          </div>
         </div>
       </section>
 
-      {/* ─── SECTION 6: CHART LAYERS AT A GLANCE (8 EMBOSSED PLATES) ─── */}
-      <section aria-label="Chart layers at a glance" className="space-y-4">
+      {/* ─── SECTION 6: EXPLORE YOUR CHART (8 OBSIDIAN & MATTE-BRASS TEXT PLATES) ─── */}
+      <section aria-label="Explore your chart" className="space-y-2.5">
         <HomeSectionHeading
-          eyebrow="Life Portrait Layers"
-          title="Chart layers at a glance"
-          subtitle="Jump straight into any classical layer of your chart."
-          actionLabel="Open Life Portrait"
+          title="Explore your chart"
+          actionLabel="Life Portrait"
           actionTo="/app/life-portrait"
         />
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-3.5">
-          {HOME_CHART_PLATES.map((plate) => (
-            <HomeOverlayTile
-              key={plate.id}
-              imageUrl={plate.imageUrl}
-              title={plate.title}
-              subtitle={plate.subtitle}
-              to={plate.to}
-              aspectClassName="aspect-[4/3]"
-            />
-          ))}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
+          {HOME_CHART_PLATES.map((plate) => {
+            const explorationKey = HOME_PLATE_EXPLORATION_KEYS[plate.id];
+            return (
+              <Link
+                key={plate.id}
+                to={plate.to}
+                aria-label={plate.title}
+                className="group relative block aspect-[4/3] w-full overflow-hidden rounded-2xl border border-[#3D3830]/14 bg-[#0E1114] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#B8965A]/55 hover:shadow-[0_14px_28px_-16px_rgba(21,25,30,0.44)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
+              >
+                {explorationKey ? (
+                  <ExplorationPainterlyCard
+                    explorationKey={explorationKey}
+                    fontClassName="font-sans"
+                  />
+                ) : (
+                  <img
+                    src={plate.imageUrl}
+                    alt={plate.title}
+                    loading="lazy"
+                    decoding="async"
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover"
+                  />
+                )}
+              </Link>
+            );
+          })}
         </div>
       </section>
 
       {/* ─── SECTION 7: INSTANT CLARITY (INLINE FORM WITH PRESERVED MOUNT) ─── */}
       <div id="home-instant-clarity" className="scroll-mt-6">
         <HomeInstantClaritySection
+          key={scopeKey}
+          profileId={effectivePrimaryProfile?.id}
           isPreviewMode={isPreviewMode}
           onCatalogLoaded={setClarityCatalog}
           externalSelection={clarityExternalSelection}
@@ -945,64 +1053,96 @@ const AppDashboardHome: React.FC = () => {
       </div>
 
       {/* ─── SECTION 8: ROTATING INTERACTIVE APPS ─── */}
-      <section aria-label="Interactive Apps" className="space-y-4">
+      <section aria-label="Interactive Apps" className="space-y-2.5">
         <HomeSectionHeading
-          eyebrow={hasRecentAppHistory ? 'My Possibilities · Recent & More' : 'My Possibilities'}
-          title="Interactive apps & instruments"
-          subtitle="Focused calculators, reflections, and tools tuned to your chart."
+          title="Apps"
           actionLabel="All Apps"
           actionTo="/app/apps"
         />
 
         {rotatedApps.length > 0 ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-2.5">
             {rotatedApps.map((entry) => {
               const fav = isFavorite(entry.id);
+              const activeRun =
+                appRuns.find(
+                  (run) =>
+                    run.appSlug === entry.slug && (run.status === 'running' || !run.viewed)
+                ) || null;
               return (
                 <div
                   key={entry.id}
-                  className="group relative rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4 flex items-start gap-3 transition-all hover:-translate-y-0.5 hover:border-[#B8965A]/55"
+                  className={`group relative ${HOME_BUTTON_STYLES.functionalCard} p-3 sm:p-3.5 flex flex-col gap-2.5 hover:-translate-y-0.5 min-w-0`}
                 >
+                  <div className="flex items-start justify-between gap-2">
+                    <Link
+                      to={entry.destination}
+                      onClick={() => recordVisit(entry)}
+                      className="shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BFA980] rounded-[11px]"
+                    >
+                      <span className={HOME_BUTTON_STYLES.appGlyphBadge}>
+                        {renderHomeAppGlyph(entry.iconKey, 'h-4 w-4')}
+                      </span>
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => toggleFavorite(entry)}
+                      aria-label={
+                        fav
+                          ? `Remove ${entry.title} from favourites`
+                          : `Add ${entry.title} to favourites`
+                      }
+                      aria-pressed={fav}
+                      className={`${HOME_BUTTON_STYLES.cardStar} -mt-0.5 -mr-0.5 ${
+                        fav
+                          ? 'text-[#B8A680] hover:bg-[#F2ECE1]'
+                          : 'text-[#A09688] hover:text-[#2D2923] hover:bg-[#F2ECE1]'
+                      }`}
+                    >
+                      <Star
+                        className={`h-3.5 w-3.5 ${fav ? 'fill-[#B8A680]' : ''}`}
+                        aria-hidden="true"
+                      />
+                    </button>
+                  </div>
+
                   <Link
                     to={entry.destination}
                     onClick={() => recordVisit(entry)}
-                    className="flex items-start gap-3 min-w-0 flex-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] rounded-xl"
+                    className="min-w-0 space-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BFA980] rounded-lg"
                   >
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EFEAE0] text-[#7A613A] ring-1 ring-[#3D3830]/10">
-                      {renderHomeAppGlyph(entry.iconKey, 'h-4 w-4')}
-                    </span>
-                    <div className="min-w-0 space-y-0.5 pr-6">
-                      <p className="text-[14px] font-semibold text-[#2D2923] truncate">
-                        {entry.title}
+                    <p className="text-[13px] sm:text-[13.5px] font-bold text-[#2D2923] leading-snug line-clamp-1">
+                      {entry.title}
+                    </p>
+                    {activeRun ? (
+                      <p
+                        className={`inline-flex items-center gap-1 text-[10.5px] sm:text-[11px] font-semibold ${
+                          activeRun.status === 'error'
+                            ? 'text-[#7A3E36]'
+                            : activeRun.status === 'running'
+                            ? 'text-[#8B7355]'
+                            : 'text-[#2D6A4F]'
+                        }`}
+                      >
+                        {activeRun.status === 'running' && (
+                          <Loader2 className="h-2.5 w-2.5 animate-spin" aria-hidden="true" />
+                        )}
+                        <span>
+                          {activeRun.status === 'running'
+                            ? 'Running…'
+                            : activeRun.status === 'error'
+                            ? 'Needs attention'
+                            : 'Ready'}
+                        </span>
                       </p>
-                      {entry.subtitle && (
-                        <p className="text-[11.5px] text-[#6B6256] line-clamp-2 leading-snug">
+                    ) : (
+                      entry.subtitle && (
+                        <p className="text-[11px] sm:text-[11.5px] text-[#6E665B] line-clamp-2 leading-snug">
                           {entry.subtitle}
                         </p>
-                      )}
-                    </div>
+                      )
+                    )}
                   </Link>
-
-                  <button
-                    type="button"
-                    onClick={() => toggleFavorite(entry)}
-                    aria-label={
-                      fav
-                        ? `Remove ${entry.title} from favourites`
-                        : `Add ${entry.title} to favourites`
-                    }
-                    aria-pressed={fav}
-                    className={`absolute top-3 right-3 h-7 w-7 inline-flex items-center justify-center rounded-full border transition-colors cursor-pointer ${
-                      fav
-                        ? 'border-[#B8965A]/50 bg-[#F4EFE6] text-[#B8965A]'
-                        : 'border-[#3D3830]/10 bg-[#FAF7F2] text-[#8B8275] hover:text-[#2D2923]'
-                    }`}
-                  >
-                    <Star
-                      className={`h-3.5 w-3.5 ${fav ? 'fill-[#B8965A]' : ''}`}
-                      aria-hidden="true"
-                    />
-                  </button>
                 </div>
               );
             })}
@@ -1010,9 +1150,7 @@ const AppDashboardHome: React.FC = () => {
         ) : (
           <HomeOverlayTile
             imageUrl={HOME_APPS_ART}
-            eyebrow="Workspace"
-            title="Explore Interactive Apps"
-            subtitle="Open the full observatory toolset"
+            title="Apps"
             to="/app/apps"
             aspectClassName="aspect-[21/7]"
           />
@@ -1021,23 +1159,24 @@ const AppDashboardHome: React.FC = () => {
 
       {/* ─── SECTION 9: YOUR FAVOURITES ─── */}
       {favouriteEntries.length > 0 && (
-        <section aria-label="Your favourites" className="space-y-3.5">
+        <section aria-label="Your favourites" className="space-y-2.5">
           <HomeSectionHeading
-            eyebrow="Pinned by You"
             title="Your favourites"
+            actionLabel="View all"
+            actionTo="/app/favourites"
           />
-          <div className="flex items-stretch gap-3 overflow-x-auto pb-1 no-scrollbar">
+          <div className="flex items-stretch gap-2 overflow-x-auto overscroll-x-contain pb-1 no-scrollbar md:grid md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 md:overflow-visible">
             {favouriteEntries.map((entry) => {
               const isChat = entry.type === 'chat';
               return (
                 <div
                   key={entry.id}
-                  className="shrink-0 w-[204px] flex items-center gap-2 rounded-2xl border border-[#3D3830]/12 bg-[#FDFBF7] px-3 py-2.5 transition-colors hover:border-[#B8965A]/50"
+                  className="shrink-0 w-[164px] sm:w-[192px] md:w-auto flex items-center gap-1.5 rounded-2xl border border-[#3D3830]/12 bg-gradient-to-b from-[#FFFFFF] to-[#FAF6EE] px-2.5 py-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_3px_10px_-8px_rgba(21,25,30,0.2)] transition-colors hover:border-[#B8965A]/50 min-w-0"
                 >
                   <Link
                     to={entry.destination}
                     onClick={() => recordVisit(entry)}
-                    className="flex items-center gap-2.5 min-w-0 flex-1"
+                    className="flex items-center gap-2 min-w-0 flex-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] rounded-xl"
                   >
                     {isChat ? (
                       <CompanionAvatar
@@ -1048,15 +1187,15 @@ const AppDashboardHome: React.FC = () => {
                         shape="circle"
                       />
                     ) : (
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#EFEAE0] text-[#7A613A] ring-1 ring-[#3D3830]/10">
+                      <span className={HOME_BUTTON_STYLES.appGlyphBadge}>
                         {renderHomeAppGlyph(entry.iconKey, 'h-4 w-4')}
                       </span>
                     )}
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-[13px] font-semibold text-[#2D2923]">
+                      <p className="truncate text-[12px] sm:text-[12.5px] font-bold text-[#2D2923]">
                         {entry.title}
                       </p>
-                      <p className="truncate text-[10.5px] text-[#6B6256]">
+                      <p className="truncate text-[10px] sm:text-[10.5px] text-[#6B6256]">
                         {isChat ? 'Guide' : 'App'}
                       </p>
                     </div>
@@ -1065,9 +1204,9 @@ const AppDashboardHome: React.FC = () => {
                     type="button"
                     onClick={() => toggleFavorite(entry)}
                     aria-label={`Remove ${entry.title} from favourites`}
-                    className="h-7 w-7 inline-flex items-center justify-center rounded-full text-[#B8965A] hover:bg-[#F4EFE6] cursor-pointer shrink-0"
+                    className={`${HOME_BUTTON_STYLES.cardStar} text-[#B8965A] hover:bg-[#F4EFE6]`}
                   >
-                    <Star className="h-3.5 w-3.5 fill-[#B8965A]" aria-hidden="true" />
+                    <Star className="h-3 w-3 fill-[#B8965A]" aria-hidden="true" />
                   </button>
                 </div>
               );
@@ -1077,13 +1216,13 @@ const AppDashboardHome: React.FC = () => {
       )}
 
       {/* ─── SECTION 10: LIVING CONTEXT, PHILOSOPHY & COMPACT AVAILABLE FUNDS BAR ─── */}
-      <section aria-label="Context, philosophy, and wallet" className="space-y-4">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <section aria-label="Context, philosophy, and wallet" className="space-y-3 sm:space-y-4">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4">
           {/* Living Context & Memory Inspector */}
-          <div className="lg:col-span-8 rounded-2xl sm:rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/14 p-5 sm:p-6 flex flex-col justify-between gap-4">
+          <div className="lg:col-span-8 rounded-2xl sm:rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/14 p-4 sm:p-5 flex flex-col justify-between gap-3">
             <div className="space-y-2 min-w-0">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8B7355]">
+                <p className="text-[14px] font-semibold text-[#2D2923]">
                   Living Context &amp; Memory
                   {effectivePrimaryProfile
                     ? ` · ${effectivePrimaryProfile.short_name || effectivePrimaryProfile.name}`
@@ -1096,11 +1235,6 @@ const AppDashboardHome: React.FC = () => {
                   </span>
                 )}
               </div>
-              <p className="text-[13.5px] sm:text-[14px] text-[#5C5449] leading-relaxed">
-                {effectivePrimaryProfile
-                  ? 'Add birth time accuracy, relationship context, work rhythm, and past milestones so readings stay grounded in your real life.'
-                  : 'Share your current chapter, work rhythm, or values so Guides meet you where you are — no birth chart needed.'}
-              </p>
               {effectivePrimaryProfile && (effectivePrimaryProfile.life_context_completeness ?? 0) < 100 && (
                 <div className="h-1.5 w-full max-w-md rounded-full bg-[#3D3830]/10 overflow-hidden">
                   <div
@@ -1111,16 +1245,16 @@ const AppDashboardHome: React.FC = () => {
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
               <button
                 type="button"
                 onClick={() => {
                   setCalibrationTab('memory');
                   setCalibrationOpen(true);
                 }}
-                className="min-h-[40px] inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/18 bg-[#FAF7F2] px-4 py-2 text-xs font-semibold text-[#2D2923] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
+                className={`${HOME_BUTTON_STYLES.ivory} h-8 px-3 text-[11.5px]`}
               >
-                <Brain className="h-3.5 w-3.5 text-[#8B7355]" aria-hidden="true" />
+                <Brain className="h-3 w-3 text-[#8B7355]" aria-hidden="true" />
                 <span>Memory Inspector</span>
               </button>
               <button
@@ -1129,10 +1263,10 @@ const AppDashboardHome: React.FC = () => {
                   setCalibrationTab('context');
                   setCalibrationOpen(true);
                 }}
-                className="min-h-[40px] inline-flex items-center gap-1.5 rounded-full bg-[#1B2129] px-4 py-2 text-xs font-semibold text-[#FAF7F2] hover:bg-[#15191E] transition-colors cursor-pointer"
+                className={`${HOME_BUTTON_STYLES.obsidian} h-8 px-3.5 text-[11.5px]`}
               >
                 <span>{effectivePrimaryProfile ? 'Edit Life Context' : 'Set Living Context'}</span>
-                <ArrowRight className="h-3.5 w-3.5 text-[#C9B48C]" aria-hidden="true" />
+                <ArrowRight className="h-3 w-3 text-[#D2B478]" aria-hidden="true" />
               </button>
             </div>
           </div>
@@ -1141,18 +1275,16 @@ const AppDashboardHome: React.FC = () => {
           <div className="lg:col-span-4">
             <HomeOverlayTile
               imageUrl={HOME_ABOUT_ART}
-              eyebrow="Our Philosophy"
               title="About CosmicCouncil"
-              subtitle="Calm counsel, transparent methods"
               to="/app/about?section=overview"
-              aspectClassName="aspect-[16/10] lg:h-full lg:aspect-auto min-h-[168px]"
+              aspectClassName="aspect-[16/9] lg:h-full lg:aspect-auto min-h-[144px]"
             />
           </div>
         </div>
 
         {/* Compact Available Funds Bar + Inline Lazy Add Funds Panel */}
-        <div className="space-y-3">
-          <div className="rounded-2xl sm:rounded-3xl bg-[#F1ECE3] border border-[#3D3830]/12 px-4 py-4 sm:px-6 sm:py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-2.5">
+          <div className="rounded-2xl sm:rounded-3xl bg-[#F1ECE3] border border-[#3D3830]/12 px-4 py-3.5 sm:px-5 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-5 sm:gap-8 min-w-0">
               <div className="flex items-center gap-3">
                 <span className="h-10 w-10 rounded-full bg-[#FDFBF7] border border-[#3D3830]/12 flex items-center justify-center shrink-0">
@@ -1187,29 +1319,30 @@ const AppDashboardHome: React.FC = () => {
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
               {lowCreditsAlert && (
-                <span className="text-[11.5px] font-medium text-[#7A3E36] mr-1">
+                <span className="text-[11px] font-medium text-[#7A3E36] mr-1">
                   Balance below 10%
                 </span>
               )}
               <button
                 type="button"
                 aria-expanded={addFundsOpen}
+                aria-controls={addFundsOpen ? 'home-add-funds-panel' : undefined}
                 onClick={() => setAddFundsOpen((prev) => !prev)}
-                className="min-h-[40px] inline-flex items-center gap-2 rounded-full bg-[#1B2129] px-4 py-2 text-[12.5px] font-semibold text-[#FAF7F2] hover:bg-[#15191E] transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
+                className={`${HOME_BUTTON_STYLES.obsidian} h-8 px-3.5 text-[11.5px] sm:text-[12px]`}
               >
                 <span>{addFundsOpen ? 'Hide funds' : 'Add funds'}</span>
                 {addFundsOpen ? (
-                  <ChevronUp className="h-3.5 w-3.5 text-[#C9B48C]" aria-hidden="true" />
+                  <ChevronUp className="h-3 w-3 text-[#D2B478]" aria-hidden="true" />
                 ) : (
-                  <ChevronDown className="h-3.5 w-3.5 text-[#C9B48C]" aria-hidden="true" />
+                  <ChevronDown className="h-3 w-3 text-[#D2B478]" aria-hidden="true" />
                 )}
               </button>
               <Link
                 to="/app/billing"
-                className="min-h-[40px] inline-flex items-center gap-1 px-2 text-[12.5px] font-semibold text-[#6A5736] hover:text-[#2D2923] transition-colors whitespace-nowrap"
+                className="h-8 inline-flex items-center gap-1 px-2 text-[11.5px] sm:text-[12px] font-semibold text-[#6A5736] hover:text-[#2D2923] transition-colors whitespace-nowrap"
               >
                 <span>Billing</span>
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                <ArrowRight className="h-3 w-3" aria-hidden="true" />
               </Link>
             </div>
           </div>

@@ -103,14 +103,50 @@ function getTypographyStyle(sizeClass: ExplorationPlateConfig['sizeClass']): Rea
 interface ExplorationPainterlyCardProps {
   explorationKey: LifePortraitExplorationKey;
   className?: string;
+  fontClassName?: string;
 }
 
-export const ExplorationPainterlyCard: React.FC<ExplorationPainterlyCardProps> = ({
-  explorationKey,
+export interface ObsidianBrassTextPlateProps {
+  label: string;
+  className?: string;
+  fontClassName?: string;
+  sizeVariant?: 'auto' | 'code' | 'medium' | 'long';
+  allowWrap?: boolean;
+  showPlayHint?: boolean;
+}
+
+function resolveAutoSizeStyle(label: string, sizeVariant: ObsidianBrassTextPlateProps['sizeVariant'], allowWrap: boolean): React.CSSProperties {
+  if (sizeVariant === 'code') return getTypographyStyle('code');
+  if (sizeVariant === 'medium') return getTypographyStyle('medium');
+  if (sizeVariant === 'long') return getTypographyStyle('long');
+  const len = label.trim().length;
+  if (allowWrap) {
+    if (len <= 4) {
+      return { fontSize: 'clamp(1.6rem, 19cqi, 2.7rem)', lineHeight: 1.05, letterSpacing: '0.01em' };
+    }
+    if (len <= 10) {
+      return { fontSize: 'clamp(1.05rem, 12.2cqi, 1.65rem)', lineHeight: 1.12, letterSpacing: '-0.012em' };
+    }
+    if (len <= 18) {
+      return { fontSize: 'clamp(0.9rem, 9.8cqi, 1.28rem)', lineHeight: 1.16, letterSpacing: '-0.012em' };
+    }
+    return { fontSize: 'clamp(0.8rem, 8.6cqi, 1.08rem)', lineHeight: 1.18, letterSpacing: '-0.01em' };
+  }
+  if (len <= 3) return getTypographyStyle('code');
+  if (len <= 7) return getTypographyStyle('medium');
+  return getTypographyStyle('long');
+}
+
+export const ObsidianBrassTextPlate: React.FC<ObsidianBrassTextPlateProps> = ({
+  label,
   className = '',
+  fontClassName = 'font-sans',
+  sizeVariant = 'auto',
+  allowWrap = false,
+  showPlayHint = false,
 }) => {
-  const config = EXPLORATION_PLATE_CONFIG[explorationKey];
-  const typeSizeStyle = getTypographyStyle(config.sizeClass);
+  const typeSizeStyle = resolveAutoSizeStyle(label, sizeVariant, allowWrap);
+  const textFlowClass = allowWrap ? 'break-words line-clamp-2' : 'whitespace-nowrap';
 
   return (
     <div
@@ -149,27 +185,45 @@ export const ExplorationPainterlyCard: React.FC<ExplorationPainterlyCardProps> =
         }}
       />
 
-      {/* Exactly Centered (50% / 50%) Calm Brushed Champagne-Brass Recoleta Wordmark */}
+      {/* Optional subtle translucent Play glyph in top-right corner for video-backed plates */}
+      {showPlayHint && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute top-2 right-2 z-10 inline-flex items-center justify-center opacity-40 transition-opacity duration-200 group-hover:opacity-80"
+        >
+          <svg
+            width="10"
+            height="11"
+            viewBox="0 0 10 11"
+            fill="none"
+            className="text-[#CCBB98]"
+          >
+            <path d="M1.2 1.1L9 5.5L1.2 9.9V1.1Z" fill="currentColor" />
+          </svg>
+        </span>
+      )}
+
+      {/* Centered Brushed Champagne-Brass Wordmark */}
       <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-[8%] text-center">
         <span
           aria-hidden="true"
-          className="relative inline-block max-w-full font-cc-recoleta font-semibold"
+          className={`relative inline-block max-w-full ${fontClassName} font-semibold`}
           style={typeSizeStyle}
         >
           {/* Base layer: restrained carved antique bronze relief & cool slate depth */}
           <span
-            className="block whitespace-nowrap text-transparent"
+            className={`block ${textFlowClass} text-transparent`}
             style={{
               textShadow:
                 '0 1px 0 #6A5E48, 0 2px 0 #4D4536, 0 3px 0 #2E2A22, 0 5px 14px rgba(8, 11, 14, 0.72)',
             }}
           >
-            {config.label}
+            {label}
           </span>
 
           {/* Top layer: pale brushed champagne-brass face with fine painterly grain */}
           <span
-            className="absolute inset-0 block whitespace-nowrap"
+            className={`absolute inset-0 block ${textFlowClass}`}
             style={{
               backgroundImage: `${GOLD_BRUSH_GRAIN_URI}, linear-gradient(176deg, #F3EFE4 0%, #DFD3B9 24%, #C6B38E 50%, #9E8B67 72%, #D4C5A5 89%, #AC9873 100%)`,
               backgroundSize: '140px 140px, 100% 100%',
@@ -181,12 +235,12 @@ export const ExplorationPainterlyCard: React.FC<ExplorationPainterlyCardProps> =
                 'drop-shadow(0 1px 0 rgba(244, 239, 230, 0.18)) drop-shadow(0 5px 14px rgba(8, 11, 14, 0.68))',
             }}
           >
-            {config.label}
+            {label}
           </span>
 
           {/* Razor-thin matte champagne filament anchored independently below the wordmark */}
           <span
-            className="absolute left-1/2 top-full mt-2.5 block h-px w-[48%] max-w-[72px] -translate-x-1/2 opacity-75"
+            className="absolute left-1/2 top-full mt-2 block h-px w-[48%] max-w-[72px] -translate-x-1/2 opacity-75"
             style={{
               background:
                 'linear-gradient(90deg, rgba(198,179,142,0) 0%, rgba(204,187,152,0.58) 50%, rgba(198,179,142,0) 100%)',
@@ -195,6 +249,22 @@ export const ExplorationPainterlyCard: React.FC<ExplorationPainterlyCardProps> =
         </span>
       </div>
     </div>
+  );
+};
+
+export const ExplorationPainterlyCard: React.FC<ExplorationPainterlyCardProps> = ({
+  explorationKey,
+  className = '',
+  fontClassName = 'font-cc-recoleta',
+}) => {
+  const config = EXPLORATION_PLATE_CONFIG[explorationKey];
+  return (
+    <ObsidianBrassTextPlate
+      label={config.label}
+      className={className}
+      fontClassName={fontClassName}
+      sizeVariant={config.sizeClass}
+    />
   );
 };
 

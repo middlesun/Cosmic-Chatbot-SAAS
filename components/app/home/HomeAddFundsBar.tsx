@@ -36,6 +36,7 @@ const HomeAddFundsInlinePanel: React.FC<HomeAddFundsInlinePanelProps> = ({
       return;
     }
 
+    const controller = new AbortController();
     let cancelled = false;
     (async () => {
       setLoading(true);
@@ -48,6 +49,7 @@ const HomeAddFundsInlinePanel: React.FC<HomeAddFundsInlinePanelProps> = ({
         }
         const res = await fetch('/api/payments/catalog', {
           headers: { Authorization: `Bearer ${token}` },
+          signal: controller.signal,
         });
         const data = (await res.json().catch(() => ({}))) as {
           creditPacks?: AddFundsPackItem[];
@@ -61,8 +63,9 @@ const HomeAddFundsInlinePanel: React.FC<HomeAddFundsInlinePanelProps> = ({
         }
         setPacks(Array.isArray(data.creditPacks) ? data.creditPacks : []);
         setDodoConfigured(Boolean(data.dodoConfigured));
-      } catch {
-        if (!cancelled) setError('Unable to load funding packs right now.');
+      } catch (err) {
+        if ((err as { name?: string })?.name === 'AbortError' || cancelled) return;
+        setError('Unable to load funding packs right now.');
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -70,8 +73,19 @@ const HomeAddFundsInlinePanel: React.FC<HomeAddFundsInlinePanelProps> = ({
 
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [getAccessToken, isRestricted]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (document.querySelector('[role="menu"], [role="listbox"], [role="dialog"]')) return;
+      onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
 
   const handleSubmit = useCallback(
     async (slug: string) => {
@@ -115,6 +129,7 @@ const HomeAddFundsInlinePanel: React.FC<HomeAddFundsInlinePanelProps> = ({
 
   return (
     <div
+      id="home-add-funds-panel"
       role="region"
       aria-label="Add funds inline console"
       className="space-y-3 rounded-3xl border border-[#3D3830]/14 bg-[#F4EFE6]/70 p-4 sm:p-5"
@@ -126,7 +141,7 @@ const HomeAddFundsInlinePanel: React.FC<HomeAddFundsInlinePanelProps> = ({
         <div className="flex items-center gap-2">
           <Link
             to="/app/billing"
-            className="min-h-[34px] inline-flex items-center gap-1 text-[12px] font-semibold text-[#6A5736] hover:text-[#2D2923] whitespace-nowrap"
+            className="min-h-[40px] inline-flex items-center gap-1 text-[12px] font-semibold text-[#6A5736] hover:text-[#2D2923] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] rounded-lg px-1"
           >
             <span>Open full Billing</span>
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -135,7 +150,7 @@ const HomeAddFundsInlinePanel: React.FC<HomeAddFundsInlinePanelProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close Add funds panel"
-            className="h-8 w-8 inline-flex items-center justify-center rounded-full border border-[#3D3830]/16 bg-[#FDFBF7] text-[#5C5449] hover:text-[#2D2923] transition-colors cursor-pointer"
+            className="h-10 w-10 inline-flex items-center justify-center rounded-full border border-[#3D3830]/16 bg-[#FDFBF7] text-[#5C5449] hover:text-[#2D2923] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>

@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, Send, User } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Send, User } from 'lucide-react';
 import type { PublicCompanionCard } from '../chatTypes';
 import type { ExperienceEntry } from '../../../lib/experienceDirectory';
 import {
@@ -8,6 +8,7 @@ import {
   type CouncilTraditionId,
   type HomeTraditionConfig,
 } from './homeConfig';
+import { HOME_BUTTON_STYLES, HomeSectionHeading } from './HomeVisualPrimitives';
 
 export interface ResolvedTraditionGuide {
   config: HomeTraditionConfig;
@@ -24,6 +25,7 @@ export interface HomeCouncilQuickAskProps {
   chatEntries: readonly ExperienceEntry[];
   profileId?: string | null;
   profileLabel?: string | null;
+  className?: string;
 }
 
 /**
@@ -93,6 +95,7 @@ export const HomeCouncilQuickAsk: React.FC<HomeCouncilQuickAskProps> = ({
   chatEntries,
   profileId,
   profileLabel,
+  className = '',
 }) => {
   const navigate = useNavigate();
 
@@ -143,35 +146,16 @@ export const HomeCouncilQuickAsk: React.FC<HomeCouncilQuickAskProps> = ({
     navigate(`/app/chat?${params.toString()}`);
   };
 
-  const accent = activeGuide.config.accentHex;
-  const borderTint = activeGuide.config.borderTintHex;
-  const surfaceTint = activeGuide.config.surfaceTintHex;
-
   return (
-    <div
-      className="rounded-3xl bg-[#FDFBF7] border p-4 sm:p-6 space-y-4 transition-colors duration-200 shadow-[0_14px_34px_-24px_rgba(21,25,30,0.28)]"
-      style={{ borderColor: borderTint }}
-    >
-      {/* Top row: heading + 4 selectable circular Guide portraits */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="space-y-0.5 min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8B7355]">
-            Your Council · Quick-Ask
-          </p>
-          <h2 className="font-cc-display text-[21px] sm:text-[24px] font-medium tracking-[-0.02em] text-[#2D2923]">
-            Ask {activeGuide.displayName}
-          </h2>
-          <p className="text-[12.5px] sm:text-[13px] text-[#6B6256]">
-            {activeGuide.available
-              ? `Opens a fresh ${activeGuide.config.shortLabel} conversation in Chat with your draft ready.`
-              : 'No published practitioner is currently available for this tradition.'}
-          </p>
-        </div>
+    <div className={`flex flex-col space-y-2.5 ${className}`}>
+      <HomeSectionHeading title="Ask a question" />
 
+      <div className="flex-1 rounded-2xl border border-[#BFA980]/38 bg-gradient-to-b from-[#F5EFE5] via-[#EFE6D8] to-[#E8DCC8] p-3 sm:p-4 flex flex-col gap-3 shadow-[inset_0_1px_0_rgba(255,252,245,0.88),0_8px_22px_-16px_rgba(61,44,22,0.28)]">
+        {/* Full-width justified 4 selectable circular Guide portraits (muted inactive / bright active) */}
         <div
           role="radiogroup"
           aria-label="Choose a guide tradition"
-          className="flex items-center gap-3 sm:gap-4 overflow-x-auto pb-1 no-scrollbar shrink-0"
+          className="grid grid-cols-4 gap-2 w-full items-start shrink-0"
         >
           {resolvedGuides.map((guide) => {
             const isSelected = activeGuide.config.id === guide.config.id;
@@ -188,29 +172,37 @@ export const HomeCouncilQuickAsk: React.FC<HomeCouncilQuickAskProps> = ({
                     ? `${guide.displayName} (${guide.config.shortLabel})`
                     : `${guide.config.defaultLabel} — unavailable`
                 }
-                className={`group flex flex-col items-center gap-1.5 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] rounded-xl p-1 ${
-                  guide.available ? 'cursor-pointer' : 'opacity-40 cursor-not-allowed'
+                className={`group flex flex-col items-center gap-1 w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BFA980] rounded-xl py-0.5 transition-all ${
+                  guide.available ? 'cursor-pointer' : 'opacity-35 cursor-not-allowed'
                 }`}
               >
                 <span
-                  className="relative h-12 w-12 sm:h-14 sm:w-14 rounded-full overflow-hidden p-[2.5px] transition-all duration-200"
+                  className={`relative h-12 w-12 sm:h-14 sm:w-14 rounded-full overflow-hidden p-[2px] transition-all duration-200 ${
+                    isSelected
+                      ? 'scale-[1.04] opacity-100 saturate-100'
+                      : 'opacity-55 saturate-[0.55] group-hover:opacity-85 group-hover:saturate-90'
+                  }`}
                   style={{
-                    backgroundColor: isSelected ? guide.config.accentHex : 'transparent',
+                    backgroundColor: isSelected ? '#B8A680' : 'rgba(61, 56, 48, 0.16)',
                     boxShadow: isSelected
-                      ? `0 6px 16px -6px ${guide.config.accentHex}`
-                      : 'inset 0 0 0 1px rgba(61, 56, 48, 0.22)',
+                      ? '0 6px 14px -6px rgba(142, 118, 72, 0.55)'
+                      : 'inset 0 0 0 1px rgba(61, 56, 48, 0.18)',
                   }}
                 >
                   <img
                     src={guide.avatarUrl}
                     alt={guide.displayName}
+                    loading="lazy"
+                    decoding="async"
                     referrerPolicy="no-referrer"
                     className="h-full w-full rounded-full object-cover object-top"
                   />
                 </span>
                 <span
-                  className={`text-[11px] font-semibold whitespace-nowrap transition-colors ${
-                    isSelected ? 'text-[#2D2923]' : 'text-[#6B6256] group-hover:text-[#2D2923]'
+                  className={`text-[10.5px] sm:text-[11px] whitespace-nowrap transition-colors ${
+                    isSelected
+                      ? 'font-bold text-[#2D2923]'
+                      : 'font-medium text-[#6F6353] group-hover:text-[#2D2923]'
                   }`}
                 >
                   {guide.config.shortLabel}
@@ -219,76 +211,54 @@ export const HomeCouncilQuickAsk: React.FC<HomeCouncilQuickAskProps> = ({
             );
           })}
         </div>
-      </div>
 
-      {/* Composer form */}
-      <form onSubmit={handleSubmit} className="space-y-3">
-        <div
-          className="rounded-2xl border bg-[#FAF7F2] px-3.5 py-2.5 sm:px-4 sm:py-3 transition-colors duration-200"
-          style={{
-            borderColor: borderTint,
-            backgroundColor: surfaceTint,
-          }}
-        >
-          <label htmlFor="home-council-quick-ask" className="sr-only">
-            {activeGuide.config.placeholder}
-          </label>
-          <textarea
-            id="home-council-quick-ask"
-            rows={2}
-            value={question}
-            onChange={(e) => setQuestion(e.target.value)}
-            disabled={!activeGuide.available}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault();
-                handleSubmit(e);
+        {/* Composer form — grows smoothly on desktop to eliminate dead space beside More guides */}
+        <form onSubmit={handleSubmit} className="flex-1 flex flex-col min-h-0">
+          <div className="flex-1 flex flex-col rounded-2xl border border-[#3D3830]/14 bg-[#FDFBF7] px-3 py-2.5 sm:px-3.5 sm:py-3 shadow-[inset_0_1px_2px_rgba(21,25,30,0.05)] focus-within:border-[#BFA980]/70 transition-colors duration-200 min-h-[112px] lg:min-h-[172px]">
+            <label htmlFor="home-council-quick-ask" className="sr-only">
+              {activeGuide.config.placeholder}
+            </label>
+            <textarea
+              id="home-council-quick-ask"
+              rows={3}
+              value={question}
+              onChange={(e) => setQuestion(e.target.value)}
+              disabled={!activeGuide.available}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  handleSubmit(e);
+                }
+              }}
+              placeholder={
+                activeGuide.available
+                  ? activeGuide.config.placeholder
+                  : 'Select an available Guide above to begin...'
               }
-            }}
-            placeholder={
-              activeGuide.available
-                ? activeGuide.config.placeholder
-                : 'Select an available Guide above to begin...'
-            }
-            className="w-full resize-none bg-transparent text-[14px] sm:text-[15px] leading-relaxed text-[#2D2923] placeholder:text-[#6E665B]/80 focus:outline-none disabled:opacity-60"
-          />
+              className="flex-1 w-full resize-none bg-transparent text-[13.5px] sm:text-[14px] leading-relaxed text-[#2D2923] placeholder:text-[#6E665B]/80 focus:outline-none disabled:opacity-60"
+            />
 
-          <div className="mt-2 pt-2 border-t border-[#3D3830]/10 flex flex-wrap items-center justify-between gap-2.5">
-            {/* Active profile badge bottom-left */}
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/14 bg-[#FDFBF7] px-2.5 py-1 text-[11.5px] font-semibold text-[#4A453D] max-w-full">
-              <User className="h-3 w-3 shrink-0" style={{ color: accent }} aria-hidden="true" />
-              <span className="truncate">
-                {profileLabel ? `Chart: ${profileLabel}` : 'General conversation'}
-              </span>
-            </div>
+            <div className="mt-2 pt-2 border-t border-[#3D3830]/10 flex items-center justify-between gap-2 shrink-0">
+              {/* Active profile badge bottom-left */}
+              <div className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/12 bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-semibold text-[#4A453D] max-w-[190px] sm:max-w-full">
+                <User className="h-3 w-3 shrink-0 text-[#8B7355]" aria-hidden="true" />
+                <span className="truncate">
+                  {profileLabel ? profileLabel : 'General'}
+                </span>
+              </div>
 
-            <div className="flex items-center gap-2 ml-auto">
-              <Link
-                to="/app/companions"
-                className="min-h-[36px] inline-flex items-center px-2 text-[12px] font-semibold text-[#5C5449] hover:text-[#2D2923] transition-colors whitespace-nowrap"
-              >
-                All Guides
-              </Link>
-              <Link
-                to="/app/chat"
-                className="min-h-[36px] inline-flex items-center gap-1 px-2 text-[12px] font-semibold text-[#5C5449] hover:text-[#2D2923] transition-colors whitespace-nowrap"
-              >
-                <span>Open Chat</span>
-                <ArrowRight className="h-3 w-3" aria-hidden="true" />
-              </Link>
               <button
                 type="submit"
                 disabled={!activeGuide.available}
-                className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-[12.5px] font-semibold text-[#FAF7F2] transition-all hover:brightness-105 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] whitespace-nowrap"
-                style={{ backgroundColor: accent }}
+                className={`${HOME_BUTTON_STYLES.brass} h-7 sm:h-8 px-3.5 text-[11.5px] sm:text-[12px] disabled:opacity-50 disabled:cursor-not-allowed`}
               >
                 <span>Ask</span>
-                <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                <Send className="h-3 w-3" aria-hidden="true" />
               </button>
             </div>
           </div>
-        </div>
-      </form>
+        </form>
+      </div>
     </div>
   );
 };

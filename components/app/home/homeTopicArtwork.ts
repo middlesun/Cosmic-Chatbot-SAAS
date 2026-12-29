@@ -45,10 +45,10 @@ const PLANET_NAMES = [
 ] as const;
 
 export function detectTopicPlanet(
-  topic: Pick<KnowledgeSeekerTopicChip, 'slug' | 'title' | 'shortLabel' | 'category' | 'matchedFactLabel'>
+  topic: Pick<KnowledgeSeekerTopicChip, 'slug' | 'title' | 'shortTitle' | 'category' | 'chartFactLabel'>
 ): (typeof PLANET_NAMES)[number] | null {
-  const haystack = `${topic.slug} ${topic.title} ${topic.shortLabel || ''} ${
-    topic.matchedFactLabel || ''
+  const haystack = `${topic.slug} ${topic.title} ${topic.shortTitle || ''} ${
+    topic.chartFactLabel || ''
   }`.toLowerCase();
   for (const planet of PLANET_NAMES) {
     if (new RegExp(`\\b${planet.toLowerCase()}\\b`).test(haystack)) {
@@ -60,7 +60,7 @@ export function detectTopicPlanet(
 
 /** Semantic painterly Supabase artwork resolver — never returns YouTube thumbnails. */
 export function resolveTopicArtworkUrl(
-  topic: Pick<KnowledgeSeekerTopicChip, 'slug' | 'title' | 'shortLabel' | 'category' | 'matchedFactLabel'>
+  topic: Pick<KnowledgeSeekerTopicChip, 'slug' | 'title' | 'shortTitle' | 'category' | 'chartFactLabel'>
 ): string {
   const text = `${topic.slug} ${topic.title} ${topic.category || ''}`.toLowerCase();
 
@@ -109,8 +109,8 @@ export function resolveTopicArtworkUrl(
 }
 
 export function getTopicCategorySubtitle(topic: KnowledgeSeekerTopicChip): string {
-  if (topic.matchedFactLabel && topic.matchedFactLabel.trim()) {
-    return topic.matchedFactLabel.trim();
+  if (topic.chartFactLabel && topic.chartFactLabel.trim()) {
+    return topic.chartFactLabel.trim();
   }
   const cat = (topic.category || '').trim();
   if (cat) {
@@ -120,13 +120,31 @@ export function getTopicCategorySubtitle(topic: KnowledgeSeekerTopicChip): strin
 }
 
 export function formatTopicPersonalTitle(topic: KnowledgeSeekerTopicChip): string {
-  return (topic.shortLabel || topic.title || topic.slug).trim();
+  const shortT = (topic.shortTitle || '').trim();
+  const fullT = (topic.title || '').trim();
+  if (shortT) {
+    // Keep concise specific labels (e.g. "Moon in Hasta", "Mercury + Jupiter"),
+    // while preferring a richer full title if shortTitle collapses to a single generic planet word.
+    const isSingleGenericWord =
+      shortT.split(/\s+/).length === 1 &&
+      PLANET_NAMES.some((p) => p.toLowerCase() === shortT.toLowerCase());
+    if (isSingleGenericWord && fullT && fullT.toLowerCase() !== shortT.toLowerCase()) {
+      return fullT;
+    }
+    return shortT;
+  }
+  return (fullT || topic.slug).trim();
 }
 
-export function selectCuratedTopics(
+/**
+ * Returns the complete deduplicated chart-matched pool rotated evenly across
+ * every category (signs, placements, houses, nakshatras, lordships, conjunctions,
+ * aspects, karakas, D9/divisional, yogas, doshas, dashas, etc.) so cycling a
+ * window of 20 covers the full library without repeating until exhausted.
+ */
+export function buildStratifiedTopicDeck(
   topics: readonly KnowledgeSeekerTopicChip[],
-  seed: string,
-  limit = 20
+  seed: string
 ): KnowledgeSeekerTopicChip[] {
   const seen = new Set<string>();
   const deduped = topics.filter((t) => {
@@ -135,7 +153,7 @@ export function selectCuratedTopics(
     return true;
   });
   const rotated = rotateWithSeed(deduped, seed);
-  if (rotated.length <= 1) return rotated.slice(0, limit);
+  if (rotated.length <= 1) return rotated;
 
   const byCat = new Map<string, KnowledgeSeekerTopicChip[]>();
   for (const item of rotated) {
@@ -146,16 +164,23 @@ export function selectCuratedTopics(
   }
   const result: KnowledgeSeekerTopicChip[] = [];
   let added = true;
-  while (result.length < limit && added) {
+  while (added) {
     added = false;
     for (const list of byCat.values()) {
       const next = list.shift();
       if (next) {
         result.push(next);
         added = true;
-        if (result.length >= limit) break;
       }
     }
   }
   return result;
+}
+
+export function selectCuratedTopics(
+  topics: readonly KnowledgeSeekerTopicChip[],
+  seed: string,
+  limit = 20
+): KnowledgeSeekerTopicChip[] {
+  return buildStratifiedTopicDeck(topics, seed).slice(0, limit);
 }

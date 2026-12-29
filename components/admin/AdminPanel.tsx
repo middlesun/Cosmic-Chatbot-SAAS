@@ -17,6 +17,7 @@ import {
   LifeBuoy,
   Menu,
   MessageSquare,
+  Palette,
   RefreshCw,
   ScrollText,
   Server,
@@ -48,6 +49,7 @@ import AdminWorkingNotesManager from './AdminWorkingNotesManager';
 import AdminStoreManager from './AdminStoreManager';
 import AdminNotificationCentre from './AdminNotificationCentre';
 import AdminWhatItMeansManager from './AdminWhatItMeansManager';
+import AdminDesignSystemReference from './AdminDesignSystemReference';
 import { DEFAULT_OPENROUTER_MODEL, isRetiredOpenRouterModel } from '../../lib/modelDefaults';
 
 type AdminSectionKey =
@@ -69,6 +71,7 @@ type AdminSectionKey =
   | 'store'
   | 'notifications'
   | 'support'
+  | 'design-system'
   | 'platform';
 
 interface OverviewResponse {
@@ -243,6 +246,13 @@ const PRIMARY_ADMIN_NAV: SidebarNavItem[] = [
 
 const LOWER_ADMIN_NAV: SidebarNavItem[] = [
   {
+    key: 'design-system',
+    label: 'Design System',
+    path: '/app/admin/design-system',
+    description: 'Living visual reference for Contemporary Royal tokens, Soft Glass orbs, buttons, and cards.',
+    icon: Palette,
+  },
+  {
     key: 'platform',
     label: 'Platform',
     path: '/app/admin/platform',
@@ -291,6 +301,8 @@ function resolveSectionFromPath(pathname: string): AdminSectionKey {
       return 'notifications';
     case 'support':
       return 'support';
+    case 'design-system':
+      return 'design-system';
     case 'platform':
       return 'platform';
     default:
@@ -1095,7 +1107,10 @@ const AdminPanel: React.FC = () => {
             <AdminSupportDesk getAccessToken={getAccessToken} />
           )}
 
-          {/* SECTION 9: Platform (Lower End) */}
+          {/* SECTION 9: Design System Living Reference */}
+          {activeSection === 'design-system' && <AdminDesignSystemReference />}
+
+          {/* SECTION 10: Platform (Lower End) */}
           {activeSection === 'platform' && (
             <AdminPlatformHealth getAccessToken={getAccessToken} />
           )}

@@ -93,6 +93,16 @@ const HomeTransitTrackerPreview: React.FC<HomeTransitTrackerPreviewProps> = ({
     };
   }, [timezone]);
 
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (document.querySelector('[role="menu"], [role="listbox"], [role="dialog"]')) return;
+      onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
   const selectedPlanet = useMemo<TransitPlanetSnapshot | null>(() => {
     if (!snapshot || !selectedPlanetName) return null;
     return snapshot.planets.find((p) => p.name === selectedPlanetName) || null;
@@ -104,6 +114,7 @@ const HomeTransitTrackerPreview: React.FC<HomeTransitTrackerPreviewProps> = ({
 
   return (
     <div
+      id="home-tracker-panel-transits"
       role="region"
       aria-label="Transit Tracker inline preview"
       className="rounded-2xl sm:rounded-3xl border border-white/[0.12] bg-[#15191E] text-[#FAF7F2] shadow-[0_20px_48px_-24px_rgba(21,25,30,0.65)] overflow-hidden"
@@ -121,7 +132,7 @@ const HomeTransitTrackerPreview: React.FC<HomeTransitTrackerPreviewProps> = ({
         <div className="flex items-center gap-2 shrink-0">
           <Link
             to={trackerHref}
-            className="min-h-[36px] inline-flex items-center gap-1.5 rounded-full bg-[#B8965A] px-3.5 py-1.5 text-[12px] font-semibold text-[#15191E] hover:bg-[#C9A86C] transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBE4B4]"
+            className="min-h-[40px] inline-flex items-center gap-1.5 rounded-full bg-[#B8965A] px-3.5 py-1.5 text-[12px] font-semibold text-[#15191E] hover:bg-[#C9A86C] transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBE4B4]"
           >
             <span>Open full Transit Tracker</span>
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -130,7 +141,7 @@ const HomeTransitTrackerPreview: React.FC<HomeTransitTrackerPreviewProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close Transit Tracker preview"
-            className="h-9 w-9 inline-flex items-center justify-center rounded-full border border-white/15 bg-white/[0.06] text-[#D8D1C5] hover:bg-white/[0.14] hover:text-[#FAF7F2] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBE4B4]"
+            className="h-10 w-10 inline-flex items-center justify-center rounded-full border border-white/15 bg-white/[0.06] text-[#D8D1C5] hover:bg-white/[0.14] hover:text-[#FAF7F2] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBE4B4]"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>

@@ -305,11 +305,78 @@ export const HOME_CHART_PLATES: readonly HomeChartPlate[] = [
   },
 ];
 
-export const PREVIEW_DAILY_PERSPECTIVE = {
+export type DailyPerspectiveStatus = 'ready' | 'cached' | 'empty' | 'preview';
+
+export interface DailyPerspectiveEntry {
+  status: DailyPerspectiveStatus;
+  eyebrow: string;
+  statement: string;
+  expandedBody?: string;
+  /** Short, calm provenance note (never exposes internal pipeline details). */
+  attributionLabel: string;
+  /** Local ISO date string (YYYY-MM-DD) when tied to a specific day. */
+  dateIso?: string;
+  source: 'preview_sample' | 'cached_daily' | 'live_daily' | 'fallback_quiet';
+}
+
+export const PREVIEW_DAILY_PERSPECTIVE: DailyPerspectiveEntry = {
+  status: 'preview',
   eyebrow: 'A Moment of Perspective',
   statement:
     'Not everything needs to be decided today. Clarity tends to arrive when you separate urgency from importance.',
+  expandedBody:
+    'This sample reflection shows how your daily perspective will appear when live daily guidance is enabled. In preview mode, no live generation runs and no credits are charged.',
+  attributionLabel: 'Preview sample · Read-only',
+  source: 'preview_sample',
 };
+
+export const QUIET_DAILY_PERSPECTIVE_FALLBACK: DailyPerspectiveEntry = {
+  status: 'empty',
+  eyebrow: 'A Moment of Perspective',
+  statement:
+    'Take today at a steady pace. When a calm reflection is available for your chart, it will appear right here.',
+  expandedBody:
+    'Live daily reflections are not generated automatically on page load so you never incur unexpected charges. You can explore your timing windows or open a conversation whenever you are ready.',
+  attributionLabel: 'No cached reflection yet',
+  source: 'fallback_quiet',
+};
+
+/**
+ * Integration seam for a future once-per-profile-per-day cached Daily Perspective endpoint
+ * (e.g. `GET /api/apps/daily-perspective?profileId=...&date=...` or an optional
+ * `dailyPerspective` field on `HomeSummaryResponse`).
+ *
+ * Policy guardrail (Phase 5):
+ * - Do NOT call a live paid LLM endpoint on `/app/home` mount.
+ * - Return `preview` in preview mode, `ready` / `cached` only when a verified cached
+ *   payload is supplied, and `empty` (calm non-fabricated fallback) otherwise.
+ */
+export function resolveDailyPerspective(options: {
+  isPreviewMode: boolean;
+  cached?: Partial<DailyPerspectiveEntry> | null;
+}): DailyPerspectiveEntry {
+  if (options.isPreviewMode) return PREVIEW_DAILY_PERSPECTIVE;
+  const candidate = options.cached;
+  if (
+    candidate &&
+    (candidate.status === 'ready' || candidate.status === 'cached') &&
+    typeof candidate.statement === 'string' &&
+    candidate.statement.trim().length > 0
+  ) {
+    return {
+      status: candidate.status,
+      eyebrow: candidate.eyebrow?.trim() || 'A Moment of Perspective',
+      statement: candidate.statement.trim(),
+      expandedBody: candidate.expandedBody?.trim() || undefined,
+      attributionLabel:
+        candidate.attributionLabel?.trim() ||
+        (candidate.status === 'cached' ? 'Cached for today' : 'Daily reflection'),
+      dateIso: candidate.dateIso,
+      source: candidate.source || (candidate.status === 'cached' ? 'cached_daily' : 'live_daily'),
+    };
+  }
+  return QUIET_DAILY_PERSPECTIVE_FALLBACK;
+}
 
 /** Deterministic Fisher–Yates rotation from a string seed (stable across rerenders). */
 export function rotateWithSeed<T>(items: readonly T[], seed: string): T[] {
