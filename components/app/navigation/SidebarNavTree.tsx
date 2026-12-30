@@ -104,6 +104,27 @@ function renderSidebarIcon(icon: SidebarIconName | undefined, className = 'h-4 w
   }
 }
 
+function getSidebarOrbClass(isDark: boolean, isActive: boolean, size: 'md' | 'sm' | 'rail' = 'md'): string {
+  const dims =
+    size === 'rail'
+      ? 'h-9 w-9 rounded-[10px]'
+      : size === 'sm'
+      ? 'h-[26px] w-[26px] rounded-[7px]'
+      : 'h-8 w-8 rounded-[9px]';
+  if (isDark) {
+    return `flex ${dims} shrink-0 items-center justify-center cc-glass-orb cc-sidebar-orb ${
+      isActive
+        ? 'cc-sidebar-orb-active text-[#E6D1A5]'
+        : 'text-[#8D949E] group-hover:text-[#D5C096] group-hover/link:text-[#D5C096]'
+    }`;
+  }
+  return `flex ${dims} shrink-0 items-center justify-center cc-glass-orb-light cc-sidebar-orb-light ${
+    isActive
+      ? 'cc-sidebar-orb-light-active text-[#6E5327]'
+      : 'text-[#7E6B4C] group-hover:text-[#5B492D] group-hover/link:text-[#5B492D]'
+  }`;
+}
+
 interface SidebarAccordionProps {
   id: string;
   isExpanded: boolean;
@@ -132,7 +153,7 @@ const SidebarAccordion: React.FC<SidebarAccordionProps> = ({
       id={id}
       ref={containerRef}
       aria-hidden={!isExpanded}
-      className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
+      className={`grid transition-[grid-template-rows,opacity] duration-[300ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
         isExpanded
           ? 'grid-rows-[1fr] opacity-100'
           : 'grid-rows-[0fr] opacity-0 pointer-events-none'
@@ -140,15 +161,68 @@ const SidebarAccordion: React.FC<SidebarAccordionProps> = ({
     >
       <div className="overflow-hidden min-h-0">
         <div
-          className={`transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
+          className={`transition-transform duration-[300ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
             isExpanded ? 'translate-y-0' : '-translate-y-1.5'
           } ${
             depth === 0
-              ? 'space-y-0.5 pt-0.5 pb-1'
-              : `ml-[27px] pl-2 border-l space-y-0.5 pt-0.5 pb-1 ${
-                  isDark ? 'border-[rgba(236,231,222,0.06)]' : 'border-[#3D3830]/10'
+              ? `mt-1 mb-1.5 rounded-xl p-1.5 space-y-0.5 ${
+                  isDark ? 'cc-sidebar-subwell-dark' : 'cc-sidebar-subwell-light'
+                }`
+              : `ml-3 mt-1 mb-1 rounded-lg p-1 space-y-0.5 ${
+                  isDark ? 'bg-[#0B0F13]/55' : 'bg-[#DED5C5]/45'
                 }`
           }`}
+        >
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export interface SidebarCollapseRegionProps {
+  id?: string;
+  isExpanded: boolean;
+  className?: string;
+  innerClassName?: string;
+  children: React.ReactNode;
+}
+
+/**
+ * Shared smooth grid-rows accordion used across Home, Chat, and Apps sidebar sections
+ * so expand/collapse easing, opacity fade, slide, and inert handling stay identical everywhere.
+ */
+export const SidebarCollapseRegion: React.FC<SidebarCollapseRegionProps> = ({
+  id,
+  isExpanded,
+  className = '',
+  innerClassName = '',
+  children,
+}) => {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    (el as HTMLDivElement & { inert: boolean }).inert = !isExpanded;
+  }, [isExpanded]);
+
+  return (
+    <div
+      id={id}
+      ref={containerRef}
+      aria-hidden={!isExpanded}
+      className={`grid transition-[grid-template-rows,opacity] duration-[300ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+        isExpanded
+          ? 'grid-rows-[1fr] opacity-100'
+          : 'grid-rows-[0fr] opacity-0 pointer-events-none'
+      } ${className}`}
+    >
+      <div className="overflow-hidden min-h-0">
+        <div
+          className={`transition-transform duration-[300ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+            isExpanded ? 'translate-y-0' : '-translate-y-1.5'
+          } ${innerClassName}`}
         >
           {children}
         </div>
@@ -255,22 +329,18 @@ const SidebarNavTree: React.FC<SidebarNavTreeProps> = ({
 
   const activeAncestorSet = useMemo(() => new Set(activeAncestors), [activeAncestors]);
 
-  const renderLeafLink = (node: SidebarLinkNode, depth: number) => {
+  const renderLeafLink = (
+    node: SidebarLinkNode,
+    depth: number,
+    animIndex = 0,
+    parentExpanded = false
+  ) => {
     const active = isSidebarLinkActive(
       node,
       location.pathname,
       location.search,
       location.hash
     );
-
-    const iconClass = (isActiveItem: boolean) =>
-      `h-4 w-4 shrink-0 ${
-        isDark
-          ? isActiveItem
-            ? 'text-[#CBB894]'
-            : 'text-[#9AA2AC] group-hover:text-[#ECE7DE]'
-          : 'text-[#8B7355]'
-      }`;
 
     if (collapsed && depth === 0) {
       return (
@@ -281,17 +351,11 @@ const SidebarNavTree: React.FC<SidebarNavTreeProps> = ({
             aria-label={node.label}
             aria-current={active ? 'page' : undefined}
             data-nav-active={active ? 'true' : undefined}
-            className={`group w-full flex items-center justify-center px-0 rounded-[10px] py-2.5 cc-control-transition cc-focus-ring motion-reduce:transition-none whitespace-nowrap ${
-              active
-                ? isDark
-                  ? 'bg-[#1F252D] text-[#ECE7DE]'
-                  : 'bg-[#FFFFFF] text-[#3D3830] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_3px_rgba(61,56,48,0.07)] border border-[rgba(61,56,48,0.12)]'
-                : isDark
-                ? 'text-[#9AA2AC] hover:bg-[#1B2027] hover:text-[#ECE7DE]'
-                : 'text-[#5C5449] hover:bg-[rgba(255,255,255,0.65)] hover:text-[#3D3830] border border-transparent'
-            }`}
+            className="group w-full flex items-center justify-center py-0.5 cc-focus-ring rounded-[11px] whitespace-nowrap"
           >
-            {renderSidebarIcon(node.icon, iconClass(active))}
+            <span className={getSidebarOrbClass(isDark, active, 'rail')}>
+              {renderSidebarIcon(node.icon, 'h-[15px] w-[15px] shrink-0')}
+            </span>
           </Link>
         </Tooltip>
       );
@@ -299,16 +363,13 @@ const SidebarNavTree: React.FC<SidebarNavTreeProps> = ({
 
     const paddingClass =
       depth === 0
-        ? 'px-3 py-2 text-[13px]'
+        ? 'min-h-[44px] px-2 py-1.5 text-[14px]'
         : depth === 1
-        ? 'pl-6 pr-2.5 py-1.5 text-[12.5px]'
-        : 'pl-2.5 pr-2 py-1.5 text-[12.5px]';
+        ? 'min-h-[38px] px-2 py-1.5 text-[13.5px]'
+        : 'min-h-[36px] px-2 py-1 text-[13px]';
 
-    const weightClass = active
-      ? 'font-bold'
-      : depth <= 1
-      ? 'font-semibold'
-      : 'font-medium';
+    const weightClass = active ? 'font-bold' : 'font-semibold';
+    const subEnterClass = depth >= 1 && parentExpanded ? 'cc-sidebar-sub-item-open' : '';
 
     return (
       <Link
@@ -317,45 +378,68 @@ const SidebarNavTree: React.FC<SidebarNavTreeProps> = ({
         onClick={onNavigate}
         aria-current={active ? 'page' : undefined}
         data-nav-active={active ? 'true' : undefined}
-        className={`group w-full flex items-center ${depth === 0 ? 'gap-2.5' : 'gap-2'} rounded-[10px] cc-control-transition cc-focus-ring motion-reduce:transition-none whitespace-nowrap ${paddingClass} ${weightClass} ${
+        style={
+          depth >= 1 && parentExpanded
+            ? { animationDelay: `${Math.min(animIndex * 24, 120)}ms` }
+            : undefined
+        }
+        className={`group cc-sidebar-row cc-focus-ring w-full flex items-center ${
+          depth === 0 ? 'gap-2.5 rounded-xl' : 'gap-2.5 rounded-[9px]'
+        } whitespace-nowrap ${paddingClass} ${weightClass} ${subEnterClass} ${
           active
             ? isDark
-              ? 'bg-[#1F252D] text-[#ECE7DE]'
-              : 'bg-[#FFFFFF] text-[#3D3830] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_3px_rgba(61,56,48,0.07)] border border-[rgba(61,56,48,0.12)]'
+              ? 'cc-sidebar-row-active-dark'
+              : 'bg-[#FFFFFF] text-[#2F2A22] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_3px_rgba(61,56,48,0.08)] border border-[rgba(61,56,48,0.12)]'
             : depth === 0
             ? isDark
-              ? 'text-[#ECE7DE]/90 hover:bg-[#1B2027] hover:text-[#ECE7DE]'
-              : 'text-[#3D3830] hover:bg-[rgba(255,255,255,0.65)] border border-transparent'
+              ? 'text-[#B5AEA3] hover:bg-[#191E26]/85 hover:text-[#F2ECE0]'
+              : 'text-[#4C453B] hover:bg-[rgba(255,255,255,0.68)] hover:text-[#2F2A22] border border-transparent'
             : isDark
-            ? 'text-[#9AA2AC] hover:bg-[#1B2027] hover:text-[#ECE7DE]'
-            : 'text-[#5C5449] hover:bg-[#FFFFFF]/60 hover:text-[#3D3830] border border-transparent'
+            ? 'text-[#9F988D] hover:bg-[#191F27]/90 hover:text-[#EDE6D9]'
+            : 'text-[#5A5247] hover:bg-[#FFFFFF]/70 hover:text-[#2F2A22] border border-transparent'
         }`}
       >
-        {depth === 0 && node.icon && renderSidebarIcon(node.icon, iconClass(active))}
-        {depth >= 1 && (
+        {depth === 0 && node.icon && (
+          <span className={getSidebarOrbClass(isDark, active, 'md')}>
+            {renderSidebarIcon(node.icon, 'h-[15px] w-[15px] shrink-0')}
+          </span>
+        )}
+        {depth >= 1 && node.icon && (
+          <span className={getSidebarOrbClass(isDark, active, 'sm')}>
+            {renderSidebarIcon(node.icon, 'h-[13px] w-[13px] shrink-0')}
+          </span>
+        )}
+        {depth >= 1 && !node.icon && (
           <span
             aria-hidden="true"
-            className={`shrink-0 rounded-full transition-colors motion-reduce:transition-none ${
-              depth === 1 ? 'h-1.5 w-1.5' : 'h-1 w-1'
-            } ${
-              active
-                ? isDark
-                  ? 'bg-[#D6BF94]'
-                  : 'bg-[#B8965A]'
-                : isDark
-                ? 'bg-[rgba(154,162,172,0.55)] group-hover:bg-[#CBB894]'
-                : 'bg-[rgba(110,102,91,0.65)] group-hover:bg-[#5C5449]'
-            }`}
-          />
+            className="flex h-[18px] w-[18px] shrink-0 items-center justify-center"
+          >
+            <span
+              className={`rounded-full transition-[background-color,transform,box-shadow] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                active
+                  ? isDark
+                    ? 'h-1.5 w-1.5 bg-[#D6BF94] shadow-[0_0_8px_rgba(214,191,148,0.55)]'
+                    : 'h-1.5 w-1.5 bg-[#A68449]'
+                  : isDark
+                  ? 'h-1 w-1 bg-[rgba(158,152,142,0.45)] group-hover:scale-125 group-hover:bg-[#CBB894]'
+                  : 'h-1 w-1 bg-[rgba(110,102,91,0.50)] group-hover:scale-125 group-hover:bg-[#5C5449]'
+              }`}
+            />
+          </span>
         )}
-        <span className="whitespace-nowrap">{node.label}</span>
+        <span className="truncate whitespace-nowrap">{node.label}</span>
       </Link>
     );
   };
 
-  const renderTreeNode = (node: SidebarTreeNode, depth: number): React.ReactNode => {
+  const renderTreeNode = (
+    node: SidebarTreeNode,
+    depth: number,
+    animIndex = 0,
+    parentExpanded = false
+  ): React.ReactNode => {
     if (node.kind === 'link') {
-      return renderLeafLink(node, depth);
+      return renderLeafLink(node, depth, animIndex, parentExpanded);
     }
 
     const isDirectlyActive = isSidebarGroupDirectlyActive(
@@ -365,15 +449,6 @@ const SidebarNavTree: React.FC<SidebarNavTreeProps> = ({
       location.hash
     );
     const hasActiveDescendant = activeAncestorSet.has(node.id);
-
-    const groupIconClass = (isActiveItem: boolean) =>
-      `h-4 w-4 shrink-0 ${
-        isDark
-          ? isActiveItem
-            ? 'text-[#CBB894]'
-            : 'text-[#9AA2AC] group-hover:text-[#ECE7DE] group-hover/link:text-[#ECE7DE]'
-          : 'text-[#8B7355]'
-      }`;
 
     if (collapsed && depth === 0) {
       const isRailActive = isDirectlyActive || hasActiveDescendant;
@@ -385,17 +460,11 @@ const SidebarNavTree: React.FC<SidebarNavTreeProps> = ({
             aria-label={node.label}
             aria-current={isDirectlyActive ? 'page' : undefined}
             data-nav-active={isRailActive ? 'true' : undefined}
-            className={`group w-full flex items-center justify-center px-0 rounded-[10px] py-2.5 cc-control-transition cc-focus-ring motion-reduce:transition-none whitespace-nowrap cursor-pointer ${
-              isRailActive
-                ? isDark
-                  ? 'bg-[#1F252D] text-[#ECE7DE]'
-                  : 'bg-[#FFFFFF] text-[#3D3830] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_3px_rgba(61,56,48,0.07)] border border-[rgba(61,56,48,0.12)]'
-                : isDark
-                ? 'text-[#9AA2AC] hover:bg-[#1B2027] hover:text-[#ECE7DE]'
-                : 'text-[#5C5449] hover:bg-[rgba(255,255,255,0.65)] hover:text-[#3D3830] border border-transparent'
-            }`}
+            className="group w-full flex items-center justify-center py-0.5 rounded-[11px] cc-focus-ring whitespace-nowrap cursor-pointer"
           >
-            {renderSidebarIcon(node.icon, groupIconClass(isRailActive))}
+            <span className={getSidebarOrbClass(isDark, isRailActive, 'rail')}>
+              {renderSidebarIcon(node.icon, 'h-[15px] w-[15px] shrink-0')}
+            </span>
           </button>
         </Tooltip>
       );
@@ -405,62 +474,70 @@ const SidebarNavTree: React.FC<SidebarNavTreeProps> = ({
     const showSolidPill =
       (!isExpanded && (isDirectlyActive || hasActiveDescendant)) ||
       (isExpanded && isDirectlyActive && !hasActiveDescendant);
+    const isOrbHighlighted = showSolidPill || isDirectlyActive || hasActiveDescendant;
 
     const linkPaddingClass =
       depth === 0
-        ? 'pl-3 pr-1 py-2 text-[13px]'
+        ? 'min-h-[44px] pl-2 pr-1 py-1.5 text-[14px]'
         : depth === 1
-        ? 'pl-6 pr-1 py-1.5 text-[12.5px]'
-        : 'pl-2.5 pr-1 py-1.5 text-[12.5px]';
+        ? 'min-h-[38px] pl-2 pr-1 py-1.5 text-[13.5px]'
+        : 'min-h-[36px] pl-2 pr-1 py-1 text-[13px]';
 
     const groupWeightClass =
-      showSolidPill || isDirectlyActive
-        ? 'font-bold'
-        : depth <= 1
-        ? 'font-semibold'
-        : hasActiveDescendant
-        ? 'font-semibold'
-        : 'font-medium';
+      showSolidPill || isDirectlyActive || hasActiveDescendant ? 'font-bold' : 'font-semibold';
 
     const panelId = `sidebar-group-panel-${node.id}`;
+    const subEnterClass = depth >= 1 && parentExpanded ? 'cc-sidebar-sub-item-open' : '';
 
-    const groupBullet = depth >= 1 && (
+    const groupBullet = depth >= 1 && !node.icon && (
       <span
         aria-hidden="true"
-        className={`shrink-0 rounded-full transition-colors motion-reduce:transition-none ${
-          depth === 1 ? 'h-1.5 w-1.5' : 'h-1 w-1'
-        } ${
-          isDirectlyActive || hasActiveDescendant
-            ? isDark
-              ? 'bg-[#D6BF94]'
-              : 'bg-[#B8965A]'
-            : isDark
-            ? 'bg-[rgba(154,162,172,0.55)] group-hover/link:bg-[#CBB894]'
-            : 'bg-[rgba(110,102,91,0.65)] group-hover/link:bg-[#5C5449]'
-        }`}
-      />
+        className="flex h-[18px] w-[18px] shrink-0 items-center justify-center"
+      >
+        <span
+          className={`rounded-full transition-[background-color,transform,box-shadow] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+            isDirectlyActive || hasActiveDescendant
+              ? isDark
+                ? 'h-1.5 w-1.5 bg-[#D6BF94] shadow-[0_0_8px_rgba(214,191,148,0.55)]'
+                : 'h-1.5 w-1.5 bg-[#A68449]'
+              : isDark
+              ? 'h-1 w-1 bg-[rgba(158,152,142,0.45)] group-hover/link:scale-125 group-hover/link:bg-[#CBB894]'
+              : 'h-1 w-1 bg-[rgba(110,102,91,0.50)] group-hover/link:scale-125 group-hover/link:bg-[#5C5449]'
+          }`}
+        />
+      </span>
     );
 
     return (
-      <div key={node.id} className="space-y-0.5">
+      <div
+        key={node.id}
+        className={subEnterClass}
+        style={
+          depth >= 1 && parentExpanded
+            ? { animationDelay: `${Math.min(animIndex * 24, 120)}ms` }
+            : undefined
+        }
+      >
         <div
           data-nav-active={showSolidPill ? 'true' : undefined}
-          className={`w-full flex items-stretch rounded-[10px] cc-control-transition motion-reduce:transition-none whitespace-nowrap ${groupWeightClass} ${
+          className={`cc-sidebar-row w-full flex items-stretch ${
+            depth === 0 ? 'rounded-xl' : 'rounded-[9px]'
+          } whitespace-nowrap ${groupWeightClass} ${
             showSolidPill
               ? isDark
-                ? 'bg-[#1F252D] text-[#ECE7DE]'
-                : 'bg-[#FFFFFF] text-[#3D3830] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_3px_rgba(61,56,48,0.07)] border border-[rgba(61,56,48,0.12)]'
+                ? 'cc-sidebar-row-active-dark'
+                : 'bg-[#FFFFFF] text-[#2F2A22] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_3px_rgba(61,56,48,0.08)] border border-[rgba(61,56,48,0.12)]'
               : hasActiveDescendant
               ? isDark
-                ? 'text-[#ECE7DE]'
-                : 'border border-transparent text-[#3D3830]'
+                ? 'text-[#EFE8DA]'
+                : 'border border-transparent text-[#2F2A22]'
               : depth === 0
               ? isDark
-                ? 'text-[#ECE7DE]/90'
-                : 'border border-transparent text-[#3D3830]'
+                ? 'text-[#B5AEA3]'
+                : 'border border-transparent text-[#4C453B]'
               : isDark
-              ? 'text-[#9AA2AC]'
-              : 'border border-transparent text-[#5C5449]'
+              ? 'text-[#9F988D]'
+              : 'border border-transparent text-[#5A5247]'
           }`}
         >
           {node.to ? (
@@ -468,49 +545,71 @@ const SidebarNavTree: React.FC<SidebarNavTreeProps> = ({
               to={node.to}
               onClick={onNavigate}
               aria-current={isDirectlyActive ? 'page' : undefined}
-              className={`group/link flex-1 min-w-0 flex items-center ${
-                depth === 0 ? 'gap-2.5' : 'gap-2'
-              } rounded-l-xl transition-colors motion-reduce:transition-none whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CBB894] focus-visible:ring-inset ${linkPaddingClass} ${
+              className={`group/link flex-1 min-w-0 flex items-center gap-2.5 rounded-l-xl transition-colors duration-[200ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CBB894] focus-visible:ring-inset ${linkPaddingClass} ${
                 showSolidPill
                   ? isDark
-                    ? 'text-[#ECE7DE] hover:bg-[#262E38]'
-                    : 'text-[#3D3830] hover:bg-[#ECE7DE]/60'
-                  : hasActiveDescendant || depth === 0
+                    ? 'text-[#F5F0E6] hover:bg-[#232A35]/70'
+                    : 'text-[#2F2A22] hover:bg-[#ECE7DE]/55'
+                  : hasActiveDescendant
                   ? isDark
-                    ? 'text-[#ECE7DE]/90 hover:bg-[#1B2027] hover:text-[#ECE7DE]'
-                    : 'text-[#3D3830] hover:bg-[rgba(250,247,242,0.65)]'
+                    ? 'text-[#E8E1D4] hover:bg-[#191E26]/85 hover:text-[#F5F0E6]'
+                    : 'text-[#2F2A22] hover:bg-[rgba(250,247,242,0.65)]'
+                  : depth === 0
+                  ? isDark
+                    ? 'hover:bg-[#191E26]/85 hover:text-[#EAE3D7]'
+                    : 'hover:bg-[rgba(255,255,255,0.65)] hover:text-[#2F2A22]'
                   : isDark
-                  ? 'text-[#9AA2AC] hover:bg-[#1B2027] hover:text-[#ECE7DE]'
-                  : 'text-[#5C5449] hover:bg-[#FAF7F2]/60 hover:text-[#3D3830]'
+                  ? 'hover:bg-[#191F27]/90 hover:text-[#E4DDD0]'
+                  : 'hover:bg-[#FFFFFF]/65 hover:text-[#2F2A22]'
               }`}
             >
-              {depth === 0 && node.icon && renderSidebarIcon(node.icon, groupIconClass(showSolidPill || isDirectlyActive))}
+              {depth === 0 && node.icon && (
+                <span className={getSidebarOrbClass(isDark, isOrbHighlighted, 'md')}>
+                  {renderSidebarIcon(node.icon, 'h-[15px] w-[15px] shrink-0')}
+                </span>
+              )}
+              {depth >= 1 && node.icon && (
+                <span className={getSidebarOrbClass(isDark, isOrbHighlighted, 'sm')}>
+                  {renderSidebarIcon(node.icon, 'h-[13px] w-[13px] shrink-0')}
+                </span>
+              )}
               {groupBullet}
-              <span className="whitespace-nowrap">{node.label}</span>
+              <span className="truncate whitespace-nowrap">{node.label}</span>
             </Link>
           ) : (
             <button
               type="button"
               onClick={() => toggleGroup(node.id)}
-              className={`group/link flex-1 min-w-0 flex items-center ${
-                depth === 0 ? 'gap-2.5' : 'gap-2'
-              } rounded-l-xl text-left transition-colors motion-reduce:transition-none whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CBB894] focus-visible:ring-inset ${linkPaddingClass} ${
+              className={`group/link flex-1 min-w-0 flex items-center gap-2.5 rounded-l-xl text-left transition-colors duration-[200ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CBB894] focus-visible:ring-inset ${linkPaddingClass} ${
                 showSolidPill
                   ? isDark
-                    ? 'text-[#ECE7DE]'
-                    : 'text-[#3D3830]'
-                  : hasActiveDescendant || depth === 0
+                    ? 'text-[#F5F0E6]'
+                    : 'text-[#2F2A22]'
+                  : hasActiveDescendant
                   ? isDark
-                    ? 'text-[#ECE7DE]/90 hover:bg-[#1B2027] hover:text-[#ECE7DE]'
-                    : 'text-[#3D3830] hover:bg-[rgba(250,247,242,0.65)]'
+                    ? 'text-[#E8E1D4] hover:bg-[#191E26]/85 hover:text-[#F5F0E6]'
+                    : 'text-[#2F2A22] hover:bg-[rgba(250,247,242,0.65)]'
+                  : depth === 0
+                  ? isDark
+                    ? 'hover:bg-[#191E26]/85 hover:text-[#EAE3D7]'
+                    : 'hover:bg-[rgba(255,255,255,0.65)] hover:text-[#2F2A22]'
                   : isDark
-                  ? 'text-[#9AA2AC] hover:bg-[#1B2027] hover:text-[#ECE7DE]'
-                  : 'text-[#5C5449] hover:bg-[#FAF7F2]/60 hover:text-[#3D3830]'
+                  ? 'hover:bg-[#191F27]/90 hover:text-[#E4DDD0]'
+                  : 'hover:bg-[#FFFFFF]/65 hover:text-[#2F2A22]'
               }`}
             >
-              {depth === 0 && node.icon && renderSidebarIcon(node.icon, groupIconClass(showSolidPill || isDirectlyActive))}
+              {depth === 0 && node.icon && (
+                <span className={getSidebarOrbClass(isDark, isOrbHighlighted, 'md')}>
+                  {renderSidebarIcon(node.icon, 'h-[15px] w-[15px] shrink-0')}
+                </span>
+              )}
+              {depth >= 1 && node.icon && (
+                <span className={getSidebarOrbClass(isDark, isOrbHighlighted, 'sm')}>
+                  {renderSidebarIcon(node.icon, 'h-[13px] w-[13px] shrink-0')}
+                </span>
+              )}
               {groupBullet}
-              <span className="whitespace-nowrap">{node.label}</span>
+              <span className="truncate whitespace-nowrap">{node.label}</span>
             </button>
           )}
 
@@ -520,22 +619,22 @@ const SidebarNavTree: React.FC<SidebarNavTreeProps> = ({
             aria-expanded={isExpanded}
             aria-controls={panelId}
             aria-label={isExpanded ? `Collapse ${node.label}` : `Expand ${node.label}`}
-            className={`shrink-0 w-9 flex items-center justify-center rounded-r-xl transition-colors motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CBB894] focus-visible:ring-inset ${
+            className={`shrink-0 w-9 flex items-center justify-center rounded-r-xl transition-colors duration-[200ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CBB894] focus-visible:ring-inset ${
               isDark
                 ? showSolidPill
-                  ? 'text-[#9AA2AC] hover:text-[#ECE7DE] hover:bg-[#262E38]'
-                  : 'text-[#9AA2AC] hover:text-[#ECE7DE] hover:bg-[#1B2027]'
+                  ? 'text-[#A69F92] hover:text-[#E6D1A5] hover:bg-[#232A35]/70'
+                  : 'text-[#736E64] hover:text-[#D5C096] hover:bg-[#191E26]/85'
                 : showSolidPill
-                ? 'text-[#6E665B] hover:text-[#3D3830] hover:bg-[#EFEAE0]/60'
-                : 'text-[#6E665B] hover:text-[#3D3830] hover:bg-[#FFFFFF]/75'
+                ? 'text-[#6E665B] hover:text-[#2F2A22] hover:bg-[#EFEAE0]/60'
+                : 'text-[#7D7468] hover:text-[#2F2A22] hover:bg-[#FFFFFF]/75'
             }`}
           >
             <ChevronRight
-              className={`h-3.5 w-3.5 shrink-0 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
+              className={`h-3.5 w-3.5 shrink-0 transition-transform duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
                 isExpanded
                   ? isDark
-                    ? 'rotate-90 text-[#ECE7DE]'
-                    : 'rotate-90 text-[#3D3830]'
+                    ? 'rotate-90 text-[#D6BF94]'
+                    : 'rotate-90 text-[#7A5F32]'
                   : 'rotate-0'
               }`}
               aria-hidden="true"
@@ -544,7 +643,7 @@ const SidebarNavTree: React.FC<SidebarNavTreeProps> = ({
         </div>
 
         <SidebarAccordion id={panelId} isExpanded={isExpanded} depth={depth} isDark={isDark}>
-          {node.children.map((child) => renderTreeNode(child, depth + 1))}
+          {node.children.map((child, idx) => renderTreeNode(child, depth + 1, idx, isExpanded))}
         </SidebarAccordion>
       </div>
     );
@@ -557,13 +656,13 @@ const SidebarNavTree: React.FC<SidebarNavTreeProps> = ({
       className={`${
         embedded || (schema.topShortcuts.length === 0 && schema.bottomGroups.length === 0)
           ? 'px-0 py-0 space-y-2'
-          : 'flex-1 overflow-y-auto px-2.5 py-2 space-y-2'
+          : 'flex-1 overflow-y-auto cc-sidebar-scroll px-2.5 py-2 space-y-2'
       } ${collapsed ? 'no-scrollbar' : ''}`}
     >
       {/* Top Standalone Shortcuts */}
       {schema.topShortcuts.length > 0 && (
         <div className="space-y-0.5">
-          {schema.topShortcuts.map((item) => renderLeafLink(item, 0))}
+          {schema.topShortcuts.map((item, idx) => renderLeafLink(item, 0, idx, false))}
         </div>
       )}
 
@@ -575,23 +674,23 @@ const SidebarNavTree: React.FC<SidebarNavTreeProps> = ({
             key={section.id}
             className={`space-y-1 ${
               showDivider
-                ? `pt-2.5 mt-2 border-t ${
-                    isDark ? 'border-[rgba(236,231,222,0.06)]' : 'border-[#3D3830]/10'
+                ? `pt-3.5 mt-2.5 border-t ${
+                    isDark ? 'border-[rgba(204,187,152,0.08)]' : 'border-[#3D3830]/10'
                   }`
                 : ''
             }`}
           >
             {!collapsed && (
               <p
-                className={`px-3 pb-1 text-[10.5px] font-semibold uppercase tracking-[0.12em] whitespace-nowrap ${
-                  isDark ? 'text-[#9AA2AC]' : 'text-[#6E665B]'
+                className={`px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.14em] whitespace-nowrap ${
+                  isDark ? 'text-[#726C63]' : 'text-[#7A7165]'
                 }`}
               >
                 {section.label}
               </p>
             )}
             <div className="space-y-0.5">
-              {section.children.map((node) => renderTreeNode(node, 0))}
+              {section.children.map((node, idx) => renderTreeNode(node, 0, idx, false))}
             </div>
           </div>
         );
@@ -600,19 +699,19 @@ const SidebarNavTree: React.FC<SidebarNavTreeProps> = ({
       {/* Bottom About CosmicCouncil Group */}
       {schema.bottomGroups.length > 0 && (
         <div
-          className={`pt-2.5 mt-2 border-t space-y-0.5 ${
-            isDark ? 'border-[rgba(236,231,222,0.06)]' : 'border-[#3D3830]/10'
+          className={`pt-3 mt-2.5 border-t space-y-0.5 ${
+            isDark ? 'border-[rgba(204,187,152,0.08)]' : 'border-[#3D3830]/10'
           }`}
         >
-          {schema.bottomGroups.map((node) => renderTreeNode(node, 0))}
+          {schema.bottomGroups.map((node, idx) => renderTreeNode(node, 0, idx, false))}
         </div>
       )}
 
       {/* Conditional Admin Panel Link */}
       {showAdminLink && (
         <div
-          className={`pt-2 mt-2 border-t ${
-            isDark ? 'border-[rgba(236,231,222,0.06)]' : 'border-[#3D3830]/10'
+          className={`pt-2.5 mt-2.5 border-t ${
+            isDark ? 'border-[rgba(204,187,152,0.08)]' : 'border-[#3D3830]/10'
           }`}
         >
           <Tooltip content={collapsed ? 'Admin panel' : undefined} placement="right" className="w-full">
@@ -621,23 +720,31 @@ const SidebarNavTree: React.FC<SidebarNavTreeProps> = ({
               onClick={onNavigate}
               aria-label="Admin"
               className={({ isActive }) =>
-                `group w-full flex items-center ${
-                  collapsed ? 'justify-center px-0' : 'gap-2.5 px-3'
-                } rounded-[10px] py-2 text-[13px] cc-control-transition cc-focus-ring motion-reduce:transition-none whitespace-nowrap ${
-                  isActive
+                `group cc-sidebar-row cc-focus-ring w-full flex items-center ${
+                  collapsed
+                    ? 'justify-center px-0 py-0.5 rounded-[11px]'
+                    : 'gap-2.5 px-2 py-1.5 min-h-[44px] rounded-xl text-[14px]'
+                } whitespace-nowrap ${
+                  collapsed
+                    ? ''
+                    : isActive
                     ? isDark
-                      ? 'bg-[#1F252D] text-[#ECE7DE] font-bold'
-                      : 'bg-[#FFFFFF] text-[#3D3830] font-bold shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_3px_rgba(61,56,48,0.07)] border border-[rgba(61,56,48,0.12)]'
+                      ? 'cc-sidebar-row-active-dark font-bold'
+                      : 'bg-[#FFFFFF] text-[#2F2A22] font-bold shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_3px_rgba(61,56,48,0.08)] border border-[rgba(61,56,48,0.12)]'
                     : isDark
-                    ? 'text-[#9AA2AC] font-semibold hover:bg-[#1B2027] hover:text-[#ECE7DE]'
-                    : 'text-[#5C5449] font-semibold border border-transparent hover:bg-[rgba(255,255,255,0.65)] hover:text-[#3D3830]'
+                    ? 'text-[#B5AEA3] font-semibold hover:bg-[#191E26]/85 hover:text-[#F2ECE0]'
+                    : 'text-[#4C453B] font-semibold border border-transparent hover:bg-[rgba(255,255,255,0.68)] hover:text-[#2F2A22]'
                 }`
               }
             >
-              <ShieldCheck
-                className={`h-4 w-4 shrink-0 ${isDark ? 'text-[#CBB894]' : 'text-[#8B7355]'}`}
-              />
-              {!collapsed && <span className="whitespace-nowrap">Admin</span>}
+              {({ isActive }) => (
+                <>
+                  <span className={getSidebarOrbClass(isDark, isActive, collapsed ? 'rail' : 'md')}>
+                    <ShieldCheck className="h-[15px] w-[15px] shrink-0" />
+                  </span>
+                  {!collapsed && <span className="whitespace-nowrap">Admin</span>}
+                </>
+              )}
             </NavLink>
           </Tooltip>
         </div>

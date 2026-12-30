@@ -207,7 +207,7 @@ const YourTimeDeepTimingInner: React.FC<InnerProps> = ({
     (loadingProfiles || loadingSummary || loadingSlice || !hasBootstrappedCurrentConfig);
 
   return (
-    <div className="yt-violet yt-violet-deep rounded-2xl sm:rounded-3xl bg-[#1B152A] p-4 sm:p-6 lg:p-7 space-y-5 shadow-[0_24px_60px_-28px_rgba(13,10,22,0.85)]">
+    <div className="yt-violet yt-violet-deep rounded-2xl sm:rounded-3xl bg-[#171B21] p-4 sm:p-6 lg:p-7 space-y-5 shadow-[0_24px_60px_-28px_rgba(14,17,22,0.85)]">
       {/* Header Row: Title, Preview Notice, and Subtle Observatory Link */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 pb-3 border-b border-white/[0.08]">
         <div className="space-y-1 min-w-0">
@@ -216,7 +216,7 @@ const YourTimeDeepTimingInner: React.FC<InnerProps> = ({
               Deep Timing · Multi-Clock Intelligence
             </span>
             {isPreviewMode && (
-              <span className="rounded-full bg-[#130E20] px-2.5 py-0.5 text-[10.5px] font-bold text-[#C4B5FD]">
+              <span className="rounded-full bg-[#12151B] px-2.5 py-0.5 text-[10.5px] font-bold text-[#C4B5FD]">
                 Sample Preview
               </span>
             )}
@@ -225,7 +225,7 @@ const YourTimeDeepTimingInner: React.FC<InnerProps> = ({
             {activeViewDef ? getViewLabel(activeViewDef, isLabMode) : 'Deep Timing'}
           </h2>
           {activeViewDef && (
-            <p className="text-xs sm:text-[13px] text-[#D4CBE0] leading-relaxed max-w-2xl">
+            <p className="text-xs sm:text-[13px] text-[#D9D2C5] leading-relaxed max-w-2xl">
               {getViewPlainEnglish(activeViewDef, isLabMode)}
             </p>
           )}
@@ -238,7 +238,7 @@ const YourTimeDeepTimingInner: React.FC<InnerProps> = ({
               disabled={refreshing || loadingSlice}
               onClick={() => void refreshSnapshot()}
               title="Refresh temporal snapshot"
-              className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl bg-[#130E20] hover:bg-[#231B38] px-3 py-1.5 text-xs font-semibold text-[#D4CBE0] hover:text-[#FAF7F2] transition-colors cursor-pointer disabled:opacity-50"
+              className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl bg-[#12151B] hover:bg-[#231B38] px-3 py-1.5 text-xs font-semibold text-[#D9D2C5] hover:text-[#FAF7F2] transition-colors cursor-pointer disabled:opacity-50"
             >
               <RefreshCw
                 className={`h-3.5 w-3.5 text-[#E0BF7A] ${refreshing ? 'animate-spin' : ''}`}
@@ -249,7 +249,7 @@ const YourTimeDeepTimingInner: React.FC<InnerProps> = ({
           )}
           <Link
             to={observatoryUrl}
-            className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl bg-[#130E20] hover:bg-[#231B38] px-3.5 py-1.5 text-xs font-bold text-[#E0BF7A] transition-colors whitespace-nowrap"
+            className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl bg-[#12151B] hover:bg-[#231B38] px-3.5 py-1.5 text-xs font-bold text-[#E0BF7A] transition-colors whitespace-nowrap"
           >
             <span>Open in Chart Intelligence</span>
             <ArrowUpRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -261,7 +261,7 @@ const YourTimeDeepTimingInner: React.FC<InnerProps> = ({
       <div
         role="tablist"
         aria-label="Deep Timing analytical views"
-        className="flex items-center gap-1.5 overflow-x-auto yt-violet-scroll flex-nowrap rounded-2xl bg-[#110D1D] p-1.5"
+        className="flex items-center gap-1.5 overflow-x-auto yt-violet-scroll flex-nowrap rounded-2xl bg-[#101318] p-1.5"
       >
         {TIMING_SUB_VIEWS.map((view, idx) => {
           const normalizedId = normalizeTimingSubView(view.id);
@@ -282,7 +282,7 @@ const YourTimeDeepTimingInner: React.FC<InnerProps> = ({
               className={`min-h-[40px] shrink-0 lg:flex-1 rounded-xl px-3.5 sm:px-4 py-2 text-xs whitespace-nowrap transition-all duration-150 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E0BF7A]/70 ${
                 isSelected
                   ? 'yt-brass-pill bg-gradient-to-b from-[#E0BF7A] to-[#BC954E] font-bold text-[#171224] shadow-[inset_0_1px_0_rgba(255,250,235,0.6)]'
-                  : 'font-semibold text-[#D4CBE0] hover:text-[#FAF7F2] hover:bg-white/[0.06]'
+                  : 'font-semibold text-[#D9D2C5] hover:text-[#FAF7F2] hover:bg-white/[0.06]'
               }`}
             >
               {getViewLabel(view, isLabMode)}
@@ -293,7 +293,7 @@ const YourTimeDeepTimingInner: React.FC<InnerProps> = ({
 
       {/* Preview Mode Banner */}
       {isPreviewMode && (
-        <div className="rounded-2xl bg-[#130E20] px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-[#D4CBE0]">
+        <div className="rounded-2xl bg-[#12151B] px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-[#D9D2C5]">
           <div className="flex items-center gap-2 min-w-0">
             <Sparkles className="h-4 w-4 text-[#E0BF7A] shrink-0" aria-hidden="true" />
             <span>
@@ -311,7 +311,7 @@ const YourTimeDeepTimingInner: React.FC<InnerProps> = ({
 
       {/* State 1: Entitlement Required (402 / unactivated chart) */}
       {entitlementRequiredState?.active && (
-        <div className="rounded-2xl bg-[#161124] p-6 sm:p-8 space-y-4">
+        <div className="rounded-2xl bg-[#14181E] p-6 sm:p-8 space-y-4">
           <div className="flex items-start gap-3.5">
             <div className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#231B38] text-[#E0BF7A]">
               <Lock className="h-5 w-5" aria-hidden="true" />
@@ -323,11 +323,11 @@ const YourTimeDeepTimingInner: React.FC<InnerProps> = ({
               <h3 className="text-lg font-bold text-[#FAF7F2]">
                 Unlock Deep Timing for this birth profile
               </h3>
-              <p className="text-sm text-[#D4CBE0] leading-relaxed max-w-xl">
+              <p className="text-sm text-[#D9D2C5] leading-relaxed max-w-xl">
                 {entitlementRequiredState.message}
               </p>
               {entitlementRequiredState.creditsBalance != null && (
-                <p className="text-xs text-[#B3A8C5] tabular-nums pt-0.5">
+                <p className="text-xs text-[#A7A094] tabular-nums pt-0.5">
                   Activation cost: {entitlementRequiredState.activationCostCredits.toLocaleString()} credits · Available balance: {entitlementRequiredState.creditsBalance.toLocaleString()} credits
                 </p>
               )}
@@ -345,7 +345,7 @@ const YourTimeDeepTimingInner: React.FC<InnerProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenTab('overview', { source: 'deep' })}
-                className="min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-[#130E20] hover:bg-[#231B38] px-4 py-2.5 text-xs sm:text-sm font-semibold text-[#D4CBE0] hover:text-[#FAF7F2] transition-colors cursor-pointer"
+                className="min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-[#12151B] hover:bg-[#231B38] px-4 py-2.5 text-xs sm:text-sm font-semibold text-[#D9D2C5] hover:text-[#FAF7F2] transition-colors cursor-pointer"
               >
                 <span>Back to Overview</span>
               </button>
@@ -356,7 +356,7 @@ const YourTimeDeepTimingInner: React.FC<InnerProps> = ({
 
       {/* State 2: Snapshot Preparing (202 pending) */}
       {!entitlementRequiredState?.active && preparingState?.active && (
-        <div className="rounded-2xl bg-[#161124] p-6 sm:p-8 space-y-4">
+        <div className="rounded-2xl bg-[#14181E] p-6 sm:p-8 space-y-4">
           <div className="flex items-start gap-3.5">
             <div className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#231B38] text-[#E0BF7A]">
               <Clock className="h-5 w-5 animate-pulse" aria-hidden="true" />
@@ -368,7 +368,7 @@ const YourTimeDeepTimingInner: React.FC<InnerProps> = ({
               <h3 className="text-lg font-bold text-[#FAF7F2]">
                 Computing multi-clock periods and convergence windows…
               </h3>
-              <p className="text-sm text-[#D4CBE0] leading-relaxed max-w-xl">
+              <p className="text-sm text-[#D9D2C5] leading-relaxed max-w-xl">
                 {preparingState.message}
               </p>
             </div>
@@ -413,14 +413,14 @@ const YourTimeDeepTimingInner: React.FC<InnerProps> = ({
                   else if (summaryError) void retrySummary();
                   else void retrySlice('temporal', sliceOpts);
                 }}
-                className="min-h-[40px] inline-flex items-center gap-2 rounded-xl bg-[#130E20] hover:bg-[#231B38] px-4 py-2 text-xs font-bold text-[#FAF7F2] transition-colors cursor-pointer"
+                className="min-h-[40px] inline-flex items-center gap-2 rounded-xl bg-[#12151B] hover:bg-[#231B38] px-4 py-2 text-xs font-bold text-[#FAF7F2] transition-colors cursor-pointer"
               >
                 <RefreshCw className="h-3.5 w-3.5 text-[#E0BF7A]" aria-hidden="true" />
                 <span>Try Again</span>
               </button>
               <Link
                 to={observatoryUrl}
-                className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl bg-[#130E20]/70 hover:bg-[#231B38] px-4 py-2 text-xs font-semibold text-[#D4CBE0] hover:text-[#FAF7F2] transition-colors"
+                className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl bg-[#12151B]/70 hover:bg-[#231B38] px-4 py-2 text-xs font-semibold text-[#D9D2C5] hover:text-[#FAF7F2] transition-colors"
               >
                 <span>Open in Chart Intelligence</span>
                 <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -431,7 +431,7 @@ const YourTimeDeepTimingInner: React.FC<InnerProps> = ({
 
       {/* State 4: Loading Skeleton */}
       {isWaitingForSlice && (
-        <div className="rounded-2xl bg-[#161124] p-8 sm:p-12 text-center space-y-3">
+        <div className="rounded-2xl bg-[#14181E] p-8 sm:p-12 text-center space-y-3">
           <Loader2
             className="h-6 w-6 text-[#E0BF7A] animate-spin mx-auto"
             aria-hidden="true"
@@ -439,7 +439,7 @@ const YourTimeDeepTimingInner: React.FC<InnerProps> = ({
           <p className="text-sm sm:text-base font-bold text-[#FAF7F2]">
             Loading multi-clock temporal intelligence…
           </p>
-          <p className="text-xs text-[#B3A8C5] max-w-md mx-auto">
+          <p className="text-xs text-[#A7A094] max-w-md mx-auto">
             Resolving active Dasha stacks, transit bindings, and separate Support / Constraint evidence channels.
           </p>
         </div>
@@ -460,7 +460,7 @@ const YourTimeDeepTimingInner: React.FC<InnerProps> = ({
               onNavigateView={handleNavigateView}
             />
 
-            <footer className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-white/[0.08] text-[11px] text-[#B3A8C5]">
+            <footer className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-white/[0.08] text-[11px] text-[#A7A094]">
               <div className="flex items-center gap-1.5">
                 <ShieldCheck className="h-3.5 w-3.5 text-[#6EE7B7] shrink-0" aria-hidden="true" />
                 <span>

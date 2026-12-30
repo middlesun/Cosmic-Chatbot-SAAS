@@ -53,8 +53,12 @@ import CompanionAvatar from './CompanionAvatar';
 import AstrologerAvatar, { resolveCouncilExpertAvatarUrl } from './AstrologerAvatar';
 import ChatSidebar from './ChatSidebar';
 import SidebarProfileSwitcher from './navigation/SidebarProfileSwitcher';
-import SidebarNavTree from './navigation/SidebarNavTree';
-import { HOME_WORKSPACE_NAV_SCHEMA } from './navigation/sidebarNavSchema';
+import SidebarNavTree, { SidebarCollapseRegion } from './navigation/SidebarNavTree';
+import {
+  HOME_WORKSPACE_NAV_SCHEMA,
+  type SidebarIconName,
+  type SidebarTreeNode,
+} from './navigation/sidebarNavSchema';
 import NotificationBell from './NotificationBell';
 import Tooltip from './Tooltip';
 import UserAvatar from './UserAvatar';
@@ -154,6 +158,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
   } = useWorkspaceDirectory();
 
   const [isSearchFocused, setIsSearchFocused] = useState(false);
+  const [homeQuery, setHomeQuery] = useState('');
   const [conversationQuery, setConversationQuery] = useState('');
   const [guideQuery, setGuideQuery] = useState('');
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
@@ -211,6 +216,147 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
     () => searchExperienceDirectory(entries, activeQuery, effectiveSearchScope),
     [entries, activeQuery, effectiveSearchScope]
   );
+
+  // Flattened index of all Home / website modules (Chart Intelligence, Insights, Time Tracker, Discover, About, etc.)
+  const homeNavIndex = useMemo(() => {
+    const items: Array<{
+      id: string;
+      label: string;
+      to: string;
+      breadcrumb: string;
+      icon?: SidebarIconName;
+    }> = [];
+    const seenRoutes = new Set<string>();
+
+    const walk = (nodes: SidebarTreeNode[], trail: string[], parentIcon?: SidebarIconName) => {
+      for (const node of nodes) {
+        const icon = node.icon ?? parentIcon;
+        if (node.kind === 'link') {
+          if (!seenRoutes.has(node.to)) {
+            seenRoutes.add(node.to);
+            items.push({
+              id: node.id,
+              label: node.label,
+              to: node.to,
+              breadcrumb: trail.join(' · '),
+              icon,
+            });
+          }
+        } else {
+          if (node.to && !seenRoutes.has(node.to)) {
+            seenRoutes.add(node.to);
+            items.push({
+              id: node.id,
+              label: node.label,
+              to: node.to,
+              breadcrumb: trail.join(' · '),
+              icon,
+            });
+          }
+          walk(node.children, [...trail, node.label], icon);
+        }
+      }
+    };
+
+    walk(HOME_WORKSPACE_NAV_SCHEMA.topShortcuts, []);
+    for (const sec of HOME_WORKSPACE_NAV_SCHEMA.sections) {
+      walk(sec.children, []);
+    }
+    walk(HOME_WORKSPACE_NAV_SCHEMA.bottomGroups, []);
+    if (showAdminLink && !seenRoutes.has('/app/admin')) {
+      items.push({
+        id: 'admin-panel',
+        label: 'Admin',
+        to: '/app/admin',
+        breadcrumb: 'Workspace',
+        icon: 'star',
+      });
+    }
+    return items;
+  }, [showAdminLink]);
+
+  const homeUniversalResults = useMemo(() => {
+    const raw = homeQuery.trim();
+    if (!raw) return null;
+    const q = raw.toLowerCase();
+
+    const pageMatches = homeNavIndex
+      .filter((item) => {
+        const l = item.label.toLowerCase();
+        const b = item.breadcrumb.toLowerCase();
+        return l.includes(q) || b.includes(q);
+      })
+      .slice(0, 14);
+
+    const chatExp = searchExperienceDirectory(entries, raw, 'chat');
+    const appExp = searchExperienceDirectory(entries, raw, 'apps');
+
+    const convMatches = (
+      chatBridge
+        ? chatBridge.conversations
+            .filter((c) => {
+              if (c.pillar === 'clarity') return false;
+              const title = (c.title || '').toLowerCase();
+              const comp = (c.companion_persona_json?.name || '').toLowerCase();
+              const expert = (c.expert_slug || '').toLowerCase();
+              return title.includes(q) || comp.includes(q) || expert.includes(q);
+            })
+            .map((c) => {
+              const isCompanion = c.pillar === 'companion' || Boolean(c.companion_persona_json);
+              const compSlug = (c.companion_slug || c.companion_persona_json?.slug || '').toLowerCase();
+              const compCard = compSlug
+                ? chatBridge.companionCatalog.find((k) => k.slug.toLowerCase() === compSlug)
+                : undefined;
+              const expertSlug = c.expert_slug || 'vedic_astrologer';
+              return {
+                id: c.id,
+                title: c.title || compCard?.name || 'Untitled conversation',
+                isCompanion,
+                avatarUrl: isCompanion
+                  ? compCard?.avatar_url ?? c.companion_persona_json?.avatar_url ?? null
+                  : resolveCouncilExpertAvatarUrl(expertSlug, chatBridge.catalog),
+                avatarName: isCompanion
+                  ? compCard?.name || c.companion_persona_json?.name || c.title || 'Companion'
+                  : 'Astrologer',
+                palette: isCompanion
+                  ? compCard?.monogram_palette ?? c.companion_persona_json?.monogram_palette ?? undefined
+                  : undefined,
+                expertSlug,
+              };
+            })
+        : lightConversations
+            .filter((c) => {
+              if (c.pillar === 'clarity') return false;
+              const title = (c.title || '').toLowerCase();
+              const comp = (c.companion_name || '').toLowerCase();
+              return title.includes(q) || comp.includes(q);
+            })
+            .map((c) => {
+              const isCompanion = c.pillar === 'companion';
+              const match = c.companion_slug
+                ? chatEntryBySlug.get(c.companion_slug.toLowerCase())
+                : !isCompanion
+                ? chatEntryBySlug.get('vedic_astrologer')
+                : undefined;
+              return {
+                id: c.id,
+                title: c.title || c.companion_name || 'Untitled conversation',
+                isCompanion,
+                avatarUrl: match?.avatarUrl ?? null,
+                avatarName: c.companion_name || match?.title || (isCompanion ? 'Companion' : 'Astrologer'),
+                palette: match?.monogramPalette ?? undefined,
+                expertSlug: 'vedic_astrologer',
+              };
+            })
+    ).slice(0, 8);
+
+    return {
+      pageMatches,
+      convMatches,
+      chatMatches: chatExp.chatMatches.slice(0, 8),
+      appMatches: appExp.appMatches.slice(0, 10),
+    };
+  }, [homeQuery, homeNavIndex, entries, chatBridge, lightConversations, chatEntryBySlug]);
 
   const chatGroups = useMemo(() => groupChatExperiences(chatEntries), [chatEntries]);
 
@@ -446,32 +592,33 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
 
   // Theme tokens using explicit hex/rgba (safe for Tailwind Play CDN v3)
   const shellBg = isDark
-    ? 'bg-[#13171B] text-[#ECE7DE] border-[rgba(236,231,222,0.06)]'
+    ? 'cc-sidebar-shell-dark text-[#E6E0D4]'
     : 'bg-[#F3EFE7] text-[#3D3830] border-[rgba(61,56,48,0.12)]';
-  const divider = isDark ? 'border-[rgba(236,231,222,0.06)]' : 'border-[rgba(61,56,48,0.10)]';
-  const mutedText = isDark ? 'text-[#9AA2AC]' : 'text-[#6E665B]';
+  const divider = isDark ? 'border-[rgba(204,187,152,0.08)]' : 'border-[rgba(61,56,48,0.10)]';
+  const mutedText = isDark ? 'text-[#8C867C]' : 'text-[#6E665B]';
+  const sectionLabelClass = isDark ? 'text-[#726C63]' : 'text-[#7A7165]';
   const activeRowClass = isDark
-    ? 'bg-[#1F252D] text-[#ECE7DE]'
-    : 'bg-[#FFFFFF] text-[#3D3830] border border-[rgba(61,56,48,0.14)] shadow-[0_1px_2px_rgba(61,56,48,0.06)]';
+    ? 'cc-sidebar-row-active-dark font-bold'
+    : 'bg-[#FFFFFF] text-[#2F2A22] font-bold border border-[rgba(61,56,48,0.14)] shadow-[0_1px_2px_rgba(61,56,48,0.06)]';
   const idleRowClass = isDark
-    ? 'text-[#ECE7DE]/90 hover:bg-[#1B2027]'
-    : 'text-[#3D3830] border border-transparent hover:bg-[rgba(255,255,255,0.65)]';
+    ? 'text-[#B5AEA3] font-semibold hover:bg-[#191E26]/85 hover:text-[#F2ECE0]'
+    : 'text-[#4C453B] font-semibold border border-transparent hover:bg-[rgba(255,255,255,0.68)] hover:text-[#2F2A22]';
   const trackBg = isDark
-    ? 'bg-[#0B0E11]'
+    ? 'bg-[#0D1115]/90 border border-[rgba(236,231,222,0.045)]'
     : 'bg-[#E8E1D4] border border-[rgba(61,56,48,0.10)]';
   const primaryPillSelected = isDark
-    ? 'cc-brass-pill'
-    : 'bg-[#FFFFFF] text-[#3D3830] border border-[rgba(61,56,48,0.14)] shadow-[0_1px_2px_rgba(61,56,48,0.07)]';
+    ? 'cc-brass-pill shadow-[inset_0_1px_0_rgba(255,250,240,0.42),0_4px_14px_-4px_rgba(196,168,118,0.34)]'
+    : 'bg-[#FFFFFF] text-[#2F2A22] border border-[rgba(61,56,48,0.14)] shadow-[0_1px_2px_rgba(61,56,48,0.07)]';
   const secondaryPillSelected = isDark
-    ? 'cc-slate-glass-pill'
-    : 'bg-[#FFFFFF] text-[#3D3830] border border-[rgba(61,56,48,0.14)] shadow-[0_1px_2px_rgba(61,56,48,0.07)]';
+    ? 'cc-slate-glass-pill text-[#F2ECE0]'
+    : 'bg-[#FFFFFF] text-[#2F2A22] border border-[rgba(61,56,48,0.14)] shadow-[0_1px_2px_rgba(61,56,48,0.07)]';
   const pillIdle = isDark
-    ? 'text-[#9AA2AC] hover:text-[#ECE7DE]'
-    : 'text-[#5C5449] hover:text-[#3D3830]';
-  const searchInputClass = `w-full h-10 rounded-xl pl-9 pr-8 text-[13px] transition-colors motion-reduce:transition-none focus:outline-none ${
+    ? 'text-[#9E988E] hover:text-[#F2ECE0]'
+    : 'text-[#5C5449] hover:text-[#2F2A22]';
+  const searchInputClass = `w-full h-9 rounded-xl pl-9 pr-8 text-[13px] font-medium transition-[background-color,border-color,box-shadow,color] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none focus:outline-none ${
     isDark
-      ? 'bg-[#1B2129] border border-[rgba(236,231,222,0.12)] text-[#ECE7DE] placeholder:text-[#9AA2AC]/75 focus:border-[#CBB894]/50 focus:ring-1 focus:ring-[#CBB894]/35'
-      : 'bg-[#FFFFFF] border border-[rgba(61,56,48,0.18)] text-[#3D3830] placeholder:text-[#8B8275] shadow-[0_1px_2px_rgba(61,56,48,0.04)] focus:border-[#8B7355] focus:ring-1 focus:ring-[#8B7355]/25'
+      ? 'bg-[#171C23] border border-[rgba(236,231,222,0.085)] text-[#F2ECE0] placeholder:text-[#847E74] focus:bg-[#191F27] focus:border-[#CBB894]/45 focus:ring-1 focus:ring-[#CBB894]/25'
+      : 'bg-[#FFFFFF] border border-[rgba(61,56,48,0.16)] text-[#2F2A22] placeholder:text-[#8B8275] shadow-[0_1px_2px_rgba(61,56,48,0.04)] focus:border-[#8B7355] focus:ring-1 focus:ring-[#8B7355]/25'
   }`;
   const footerAccountLabel = isPreviewMode
     ? 'Preview'
@@ -481,13 +628,17 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
     <button
       type="button"
       onClick={handleNewChat}
-      className={`w-full h-10 inline-flex items-center justify-center gap-2 rounded-xl px-3.5 text-[13px] font-bold transition-colors motion-reduce:transition-none cursor-pointer ${
+      className={`group cc-sidebar-row w-full h-9 inline-flex items-center justify-center gap-2 rounded-xl px-3 text-[13px] font-bold cursor-pointer ${
         isDark
-          ? 'bg-[#2F3742] border border-[rgba(236,231,222,0.12)] text-[#ECE7DE] hover:bg-[#3A4350]'
+          ? 'bg-[#1B2129] border border-[rgba(204,187,152,0.16)] text-[#EAE3D7] shadow-[inset_0_1px_0_rgba(244,236,220,0.07)] hover:bg-[#222933] hover:border-[rgba(204,187,152,0.30)] hover:text-[#F8F4EC]'
           : 'bg-[#4A453D] text-[#FAF7F2] hover:bg-[#38342E]'
       }`}
     >
-      <MessageSquarePlus className={`h-4 w-4 shrink-0 ${isDark ? 'text-[#CBB894]' : ''}`} />
+      <MessageSquarePlus
+        className={`h-[15px] w-[15px] shrink-0 transition-transform duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-105 ${
+          isDark ? 'text-[#CBB894]' : ''
+        }`}
+      />
       <span>New Chat</span>
     </button>
   );
@@ -511,7 +662,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
     return (
       <div
         key={entry.id}
-        className={`group flex items-center gap-2.5 rounded-xl px-2 py-1.5 transition-colors ${
+        className={`group cc-sidebar-row flex min-h-[42px] items-center gap-2.5 rounded-xl px-2 py-1.5 ${
           active ? activeRowClass : idleRowClass
         }`}
       >
@@ -520,7 +671,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
           onClick={() => handleOpenEntry(entry)}
           className="flex min-w-0 flex-1 items-center gap-2.5 text-left cursor-pointer"
         >
-          {/* Visual grammar: Circles = Chat identities, Rounded Squares = Apps */}
+          {/* Visual grammar: Circles = Chat identities (DPs preserved), Rounded Squares = Apps (.cc-glass-orb) */}
           {isChat ? (
             <div className="shrink-0">
               <CompanionAvatar
@@ -533,12 +684,14 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
             </div>
           ) : (
             <span
-              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
+              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] ${
                 isDark
                   ? active
-                    ? 'cc-glass-orb text-[#D6BF94]'
-                    : 'cc-glass-orb text-[#9AA2AC] group-hover:text-[#CBB894]'
-                  : 'bg-[#FAF7F2] border border-[rgba(61,56,48,0.12)] text-[#8B7355]'
+                    ? 'cc-glass-orb cc-sidebar-orb cc-sidebar-orb-active text-[#E6D1A5]'
+                    : 'cc-glass-orb cc-sidebar-orb text-[#8D949E] group-hover:text-[#D5C096]'
+                  : active
+                  ? 'cc-glass-orb-light cc-sidebar-orb-light cc-sidebar-orb-light-active text-[#6E5327]'
+                  : 'bg-[#FAF7F2] border border-[rgba(61,56,48,0.12)] text-[#8B7355] cc-sidebar-orb-light'
               }`}
               style={
                 !isDark && entry.monogramPalette
@@ -550,13 +703,17 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
                   : undefined
               }
             >
-              {renderAppGlyph(entry.iconKey, 'h-3.5 w-3.5')}
+              {renderAppGlyph(entry.iconKey, 'h-[15px] w-[15px]')}
             </span>
           )}
 
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 min-w-0">
-              <span className="truncate text-[12.5px] font-semibold leading-tight">
+              <span
+                className={`truncate text-[13.5px] leading-tight ${
+                  active ? 'font-bold' : 'font-semibold'
+                }`}
+              >
                 {entry.title}
               </span>
               {entry.publishStatus === 'admin_preview' && (
@@ -710,25 +867,31 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
   };
 
   const iconTabBtnClass = (active: boolean) =>
-    `relative flex flex-col items-center justify-center gap-1 rounded-xl h-[54px] px-1 transition-colors motion-reduce:transition-none cursor-pointer ${
+    `cc-sidebar-row relative flex flex-col items-center justify-center gap-1 rounded-xl h-[52px] px-1 cursor-pointer ${
       active
         ? primaryPillSelected
         : isDark
-        ? 'bg-[#181D23] border border-[rgba(236,231,222,0.07)] text-[#9AA2AC] hover:bg-[#1E242D] hover:text-[#ECE7DE]'
-        : 'bg-[#FAF7F2] border border-[rgba(61,56,48,0.12)] text-[#5C5449] hover:bg-[#FFFFFF] hover:text-[#3D3830]'
+        ? 'bg-[#171C23] border border-[rgba(236,231,222,0.065)] text-[#8C867C] hover:bg-[#1E242E] hover:text-[#EAE3D7] hover:border-[rgba(204,187,152,0.14)]'
+        : 'bg-[#FAF7F2] border border-[rgba(61,56,48,0.12)] text-[#5C5449] hover:bg-[#FFFFFF] hover:text-[#2F2A22]'
     }`;
 
   if (isRailCollapsed) {
     const railIconBtn = (active: boolean) =>
-      `relative flex h-9 w-9 items-center justify-center rounded-[10px] transition-colors motion-reduce:transition-none cursor-pointer ${
-        active ? primaryPillSelected : pillIdle
+      `group relative flex h-9 w-9 items-center justify-center rounded-[10px] cc-sidebar-orb cursor-pointer ${
+        active
+          ? isDark
+            ? 'cc-brass-pill shadow-[inset_0_1px_0_rgba(255,250,240,0.42),0_4px_14px_-4px_rgba(196,168,118,0.34)]'
+            : primaryPillSelected
+          : isDark
+          ? 'cc-glass-orb text-[#8D949E] hover:text-[#D5C096]'
+          : pillIdle
       }`;
 
     return (
       <aside
         aria-label="Workspace navigation"
         data-sidebar-theme={sidebarTheme}
-        className={`flex h-full w-[60px] flex-col items-center border-r shrink-0 transition-[width,background-color] duration-[180ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${shellBg}`}
+        className={`flex h-full w-[62px] flex-col items-center border-r shrink-0 transition-[width,background-color] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${shellBg}`}
       >
         <div className={`flex w-full flex-col items-center gap-1.5 px-2 py-2.5 border-b ${divider}`}>
           {showNotificationBell && (
@@ -847,12 +1010,18 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
                 onClick={onNavigate}
                 aria-label="Admin"
                 className={({ isActive }) =>
-                  `relative flex h-9 w-9 items-center justify-center rounded-[10px] transition-colors motion-reduce:transition-none cursor-pointer ${
-                    isActive ? primaryPillSelected : pillIdle
+                  `group relative flex h-9 w-9 items-center justify-center rounded-[10px] cc-sidebar-orb cursor-pointer ${
+                    isActive
+                      ? isDark
+                        ? 'cc-glass-orb cc-sidebar-orb-active text-[#E6D1A5]'
+                        : primaryPillSelected
+                      : isDark
+                      ? 'cc-glass-orb text-[#8D949E] hover:text-[#D5C096]'
+                      : pillIdle
                   }`
                 }
               >
-                <ShieldCheck className={`h-4 w-4 shrink-0 ${isDark ? 'text-[#CBB894]' : 'text-[#8B7355]'}`} />
+                <ShieldCheck className="h-[15px] w-[15px] shrink-0" />
               </NavLink>
             </Tooltip>
           )}
@@ -897,7 +1066,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
             }
           : undefined
       }
-      className={`flex h-full flex-col border-r shrink-0 transition-[width,background-color,border-color] duration-[180ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
+      className={`flex h-full flex-col border-r shrink-0 transition-[width,background-color,border-color] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
         inMobileDrawer ? 'w-full border-r-0' : 'w-[288px]'
       } ${shellBg}`}
     >
@@ -983,9 +1152,9 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
           <SidebarProfileSwitcher isDark={isDark} onNavigate={onNavigate} />
         </div>
 
-        {/* Rounded-Square Destination Tabs with Labels: Home | Chat | Apps | Settings */}
+        {/* Rounded-Square Destination Tabs with Labels: Home | Chat | Apps (Settings moved to footer) */}
         <div
-          className={`grid gap-1.5 ${hasSettingsTab ? 'grid-cols-4' : 'grid-cols-3'}`}
+          className="grid grid-cols-3 gap-1.5"
           role="tablist"
           aria-label="Workspace destination"
         >
@@ -997,8 +1166,8 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
             onClick={handleSelectHomeTab}
             className={iconTabBtnClass(isHomeActive)}
           >
-            <Home className="h-[17px] w-[17px] shrink-0" strokeWidth={isHomeActive ? 2.1 : 1.75} />
-            <span className="text-[10.5px] font-semibold leading-none tracking-[0.01em]">
+            <Home className="h-[18px] w-[18px] shrink-0" strokeWidth={isHomeActive ? 2.2 : 1.85} />
+            <span className="text-[11px] font-bold leading-none tracking-[0.01em]">
               Home
             </span>
           </button>
@@ -1010,8 +1179,8 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
             onClick={handleSelectChatTab}
             className={iconTabBtnClass(isChatTabActive)}
           >
-            <MessageSquare className="h-[17px] w-[17px] shrink-0" strokeWidth={isChatTabActive ? 2.1 : 1.75} />
-            <span className="text-[10.5px] font-semibold leading-none tracking-[0.01em]">
+            <MessageSquare className="h-[18px] w-[18px] shrink-0" strokeWidth={isChatTabActive ? 2.2 : 1.85} />
+            <span className="text-[11px] font-bold leading-none tracking-[0.01em]">
               Chat
             </span>
           </button>
@@ -1023,38 +1192,48 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
             onClick={handleSelectAppsTab}
             className={iconTabBtnClass(isAppsTabActive)}
           >
-            <LayoutGrid className="h-[17px] w-[17px] shrink-0" strokeWidth={isAppsTabActive ? 2.1 : 1.75} />
-            <span className="text-[10.5px] font-semibold leading-none tracking-[0.01em]">
+            <LayoutGrid className="h-[18px] w-[18px] shrink-0" strokeWidth={isAppsTabActive ? 2.2 : 1.85} />
+            <span className="text-[11px] font-bold leading-none tracking-[0.01em]">
               Apps
             </span>
           </button>
-          {hasSettingsTab && (
-            <button
-              type="button"
-              role="tab"
-              aria-selected={isSettingsTabOpen}
-              aria-label={isLowCredits ? 'Settings (Low balance)' : 'Settings'}
-              onClick={handleSelectSettingsTab}
-              className={iconTabBtnClass(isSettingsTabOpen)}
-            >
-              <Settings className="h-[17px] w-[17px] shrink-0" strokeWidth={isSettingsTabOpen ? 2.1 : 1.75} />
-              <span className="text-[10.5px] font-semibold leading-none tracking-[0.01em]">
-                Settings
-              </span>
-              {isLowCredits && (
-                <span
-                  aria-hidden="true"
-                  className={`absolute top-1.5 right-1.5 h-2 w-2 rounded-full ${
-                    isDark ? 'bg-[#E09589] ring-2 ring-[#181D23]' : 'bg-[#7A3E36] ring-2 ring-[#FAF7F2]'
-                  }`}
-                />
-              )}
-            </button>
-          )}
         </div>
 
-        {/* Direct New Chat action on Home (Chat renders it below the Search field) */}
-        {!isSettingsTabOpen && isHomeActive && newChatButton}
+        {/* Universal Search + New Chat action on Home */}
+        {!isSettingsTabOpen && isHomeActive && (
+          <div className="space-y-2">
+            <div className="relative">
+              <Search className={`pointer-events-none h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 ${mutedText}`} />
+              <input
+                type="text"
+                value={homeQuery}
+                onChange={(e) => setHomeQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape' && homeQuery) {
+                    e.preventDefault();
+                    setHomeQuery('');
+                  }
+                }}
+                placeholder="Search apps, chats, pages…"
+                aria-label="Search everything"
+                className={searchInputClass}
+              />
+              {homeQuery && (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  onClick={() => setHomeQuery('')}
+                  className={`absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 cursor-pointer transition-colors ${mutedText} ${
+                    isDark ? 'hover:text-[#F2ECE0]' : 'hover:text-[#2F2A22]'
+                  }`}
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+            {newChatButton}
+          </div>
+        )}
 
         {/* Mode-specific icon-only view tabs (always visible in both Chat and Apps so search never jumps) */}
         {!isSettingsTabOpen && !isHomeActive && (
@@ -1084,12 +1263,12 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
                     aria-selected={isSelected}
                     aria-label={label}
                     onClick={() => setView(id)}
-                    className={`w-full inline-flex items-center justify-center rounded-lg h-9 transition-colors motion-reduce:transition-none cursor-pointer ${
+                    className={`cc-sidebar-row w-full inline-flex items-center justify-center rounded-lg h-8 cursor-pointer ${
                       isSelected ? secondaryPillSelected : pillIdle
                     }`}
                   >
                     <Icon
-                      className="h-[17px] w-[17px] shrink-0"
+                      className="h-[16px] w-[16px] shrink-0"
                       strokeWidth={isSelected ? 2.1 : 1.75}
                     />
                   </button>
@@ -1160,12 +1339,150 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
             setModeScrollTop(sidebarState.mode, e.currentTarget.scrollTop);
           }
         }}
-        className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-2.5 py-2.5 space-y-3"
+        className="flex-1 min-h-0 overflow-y-auto overscroll-contain cc-sidebar-scroll px-2.5 py-2.5 space-y-3"
       >
         {isSettingsTabOpen && settingsPanel ? (
-          settingsPanel
+          <div key="panel-settings" className="cc-sidebar-panel-enter">
+            {settingsPanel}
+          </div>
         ) : isHomeActive ? (
-          <div className="space-y-3">
+          homeUniversalResults ? (
+            <div key="panel-home-search" className="space-y-3.5 cc-sidebar-panel-enter">
+              {homeUniversalResults.pageMatches.length > 0 && (
+                <div className="space-y-1">
+                  <p className={`px-2.5 pb-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] ${sectionLabelClass}`}>
+                    Pages &amp; Modules
+                  </p>
+                  {homeUniversalResults.pageMatches.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        setHomeQuery('');
+                        onNavigate?.();
+                        navigate(item.to);
+                      }}
+                      className={`group cc-sidebar-row w-full flex min-h-[42px] items-center gap-2.5 rounded-xl px-2 py-1.5 text-left cursor-pointer ${idleRowClass}`}
+                    >
+                      <span
+                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] ${
+                          isDark
+                            ? 'cc-glass-orb cc-sidebar-orb text-[#8D949E] group-hover:text-[#D5C096]'
+                            : 'cc-glass-orb-light cc-sidebar-orb-light text-[#7E6B4C] group-hover:text-[#5B492D]'
+                        }`}
+                      >
+                        {renderAppGlyph(item.icon, 'h-[15px] w-[15px]')}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[13.5px] font-semibold leading-tight">
+                          {item.label}
+                        </span>
+                        {item.breadcrumb && (
+                          <span className={`block truncate text-[10.5px] font-medium mt-0.5 ${mutedText}`}>
+                            {item.breadcrumb}
+                          </span>
+                        )}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {homeUniversalResults.appMatches.length > 0 && (
+                <div className={`space-y-1 ${homeUniversalResults.pageMatches.length > 0 ? `pt-2.5 border-t ${divider}` : ''}`}>
+                  <p className={`px-2.5 pb-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] ${sectionLabelClass}`}>
+                    Apps
+                  </p>
+                  {homeUniversalResults.appMatches.map((entry) => renderExperienceRow(entry, false))}
+                </div>
+              )}
+
+              {homeUniversalResults.chatMatches.length > 0 && (
+                <div
+                  className={`space-y-1 ${
+                    homeUniversalResults.pageMatches.length > 0 || homeUniversalResults.appMatches.length > 0
+                      ? `pt-2.5 border-t ${divider}`
+                      : ''
+                  }`}
+                >
+                  <p className={`px-2.5 pb-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] ${sectionLabelClass}`}>
+                    Chat Guides
+                  </p>
+                  {homeUniversalResults.chatMatches.map((entry) => renderExperienceRow(entry, true))}
+                </div>
+              )}
+
+              {homeUniversalResults.convMatches.length > 0 && (
+                <div
+                  className={`space-y-1 ${
+                    homeUniversalResults.pageMatches.length > 0 ||
+                    homeUniversalResults.appMatches.length > 0 ||
+                    homeUniversalResults.chatMatches.length > 0
+                      ? `pt-2.5 border-t ${divider}`
+                      : ''
+                  }`}
+                >
+                  <p className={`px-2.5 pb-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] ${sectionLabelClass}`}>
+                    Conversations
+                  </p>
+                  {homeUniversalResults.convMatches.map((conv) => (
+                    <button
+                      key={conv.id}
+                      type="button"
+                      onClick={() => {
+                        setHomeQuery('');
+                        handleOpenConversation(conv.id);
+                      }}
+                      className={`cc-sidebar-row w-full flex min-h-[40px] items-center gap-2.5 rounded-xl px-2 py-1.5 text-left cursor-pointer ${
+                        location.pathname === `/app/chat/${conv.id}` ? activeRowClass : idleRowClass
+                      }`}
+                    >
+                      {conv.isCompanion ? (
+                        <CompanionAvatar
+                          name={conv.avatarName}
+                          avatarUrl={conv.avatarUrl}
+                          palette={conv.palette}
+                          size="xs"
+                          shape="circle"
+                        />
+                      ) : (
+                        <AstrologerAvatar
+                          name={conv.avatarName}
+                          slug={conv.expertSlug}
+                          avatarUrl={conv.avatarUrl}
+                          size="xs"
+                        />
+                      )}
+                      <span className="truncate text-[13px] font-semibold flex-1">
+                        {conv.title}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {homeUniversalResults.pageMatches.length === 0 &&
+                homeUniversalResults.appMatches.length === 0 &&
+                homeUniversalResults.chatMatches.length === 0 &&
+                homeUniversalResults.convMatches.length === 0 && (
+                  <div
+                    className={`rounded-xl px-3 py-5 text-center space-y-1.5 ${
+                      isDark
+                        ? 'bg-[#171C23]'
+                        : 'bg-[#FAF7F2] border border-[rgba(61,56,48,0.12)]'
+                    }`}
+                  >
+                    <p className={`text-[13px] font-bold ${isDark ? 'text-[#F2ECE0]' : 'text-[#2F2A22]'}`}>
+                      No matches found
+                    </p>
+                    <p className={`text-[11.5px] leading-relaxed ${mutedText}`}>
+                      Try &ldquo;dasha&rdquo;, &ldquo;wealth&rdquo;, &ldquo;vedic&rdquo;, or &ldquo;navamsa&rdquo;.
+                    </p>
+                  </div>
+                )}
+            </div>
+          ) : (
+          <div key="panel-home" className="space-y-3 cc-sidebar-panel-enter">
             <SidebarNavTree
               schema={HOME_WORKSPACE_NAV_SCHEMA}
               isDark={isDark}
@@ -1175,22 +1492,23 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
 
             {chatBridge?.activeConversationId && (
               <div className={`pt-2.5 border-t space-y-1 ${divider}`}>
-                <p className={`px-2 text-[10.5px] font-bold uppercase tracking-[0.09em] ${mutedText}`}>
+                <p className={`px-2.5 text-[10px] font-semibold uppercase tracking-[0.14em] ${sectionLabelClass}`}>
                   Active Thread
                 </p>
                 <button
                   type="button"
                   onClick={() => handleOpenConversation(chatBridge.activeConversationId!)}
-                  className={`w-full flex items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors motion-reduce:transition-none cursor-pointer ${idleRowClass}`}
+                  className={`cc-sidebar-row w-full flex items-center gap-2 rounded-xl px-2.5 py-1.5 text-left cursor-pointer ${idleRowClass}`}
                 >
                   <MessageSquare className={`h-3.5 w-3.5 shrink-0 ${isDark ? 'text-[#CBB894]' : 'text-[#8B7355]'}`} />
-                  <span className="truncate text-[12px] font-medium flex-1">
+                  <span className="truncate text-[13px] font-semibold flex-1">
                     Return to conversation
                   </span>
                 </button>
               </div>
             )}
           </div>
+          )
         ) : sidebarState.mode === 'apps' && activeQuery.trim() ? (
           renderSearchResults()
         ) : activeView === 'recent' ? (
@@ -1198,15 +1516,15 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
             /* RECENT — APPS MODE */
             <div className="space-y-3">
               {recentAppEntries.length > 0 ? (
-                <div className="space-y-1">
-                  <p className={`px-2 text-[10.5px] font-bold uppercase tracking-[0.09em] ${mutedText}`}>
+                <div className="space-y-1 cc-sidebar-panel-enter">
+                  <p className={`px-2.5 pb-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] ${sectionLabelClass}`}>
                     Recently Opened
                   </p>
                   {recentAppEntries.map((entry) => renderExperienceRow(entry, false))}
                 </div>
               ) : (
-                <div className="space-y-1">
-                  <p className={`px-2 text-[10.5px] font-bold uppercase tracking-[0.09em] ${mutedText}`}>
+                <div className="space-y-1 cc-sidebar-panel-enter">
+                  <p className={`px-2.5 pb-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] ${sectionLabelClass}`}>
                     Suggested Apps
                   </p>
                   {starterEntries.map((entry) => renderExperienceRow(entry, false))}
@@ -1214,8 +1532,8 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
               )}
 
               {appRuns.length > 0 && (
-                <div className={`space-y-1 pt-2 border-t ${divider}`}>
-                  <p className={`px-2 text-[10.5px] font-bold uppercase tracking-[0.09em] ${mutedText}`}>
+                <div className={`space-y-1 pt-2.5 border-t ${divider}`}>
+                  <p className={`px-2.5 pb-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] ${sectionLabelClass}`}>
                     Recent App Runs
                   </p>
                   {appRuns.slice(0, 5).map((run) => {
@@ -1234,26 +1552,26 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
                           onNavigate?.();
                           navigate(target);
                         }}
-                        className={`w-full flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors motion-reduce:transition-none cursor-pointer ${idleRowClass} ${
+                        className={`group cc-sidebar-row w-full flex min-h-[42px] items-center gap-2.5 rounded-xl px-2 py-1.5 text-left cursor-pointer ${idleRowClass} ${
                           isDark && run.status === 'running' ? 'cc-filament-ice' : ''
                         }`}
                       >
                         <span
-                          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
+                          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] ${
                             isDark
                               ? run.status === 'running'
-                                ? 'cc-glass-orb text-[#9FD4E4]'
-                                : 'cc-glass-orb text-[#CBB894]'
+                                ? 'cc-glass-orb cc-sidebar-orb text-[#9FD4E4]'
+                                : 'cc-glass-orb cc-sidebar-orb text-[#CBB894]'
                               : 'bg-[#EAE3D7] text-[#8B7355]'
                           }`}
                         >
                           {run.status === 'running' ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            <Loader2 className="h-[15px] w-[15px] animate-spin" />
                           ) : (
-                            <Sparkles className="h-3.5 w-3.5" />
+                            <Sparkles className="h-[15px] w-[15px]" />
                           )}
                         </span>
-                        <span className="truncate text-[12.5px] font-semibold flex-1">
+                        <span className="truncate text-[13.5px] font-semibold flex-1">
                           {run.appTitle}
                         </span>
                         {run.status === 'running' && (
@@ -1417,7 +1735,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
                             }`}
                           />
                         )}
-                        <span className="truncate text-[12.5px] font-medium flex-1">
+                        <span className={`truncate text-[13px] flex-1 ${isActiveConv ? 'font-bold' : 'font-semibold'}`}>
                           {conv.title}
                         </span>
                       </span>
@@ -1430,23 +1748,27 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
                 const generalOpen = isSectionOpen('recent-chat:general', true);
 
                 return (
-                  <div className="space-y-2.5">
+                  <div key="panel-chat-recent-list" className="space-y-2.5 cc-sidebar-panel-enter">
                     {/* Top 5 Recent Chats directly with Astrologer / Companion DPs */}
                     {filteredLightTopRecent.length > 0 && (
                       <section className="space-y-1">
                         <button
                           type="button"
                           onClick={() => toggleSectionExpanded('recent-chat:top-recent', true)}
-                          className={`w-full flex items-center gap-1.5 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-[0.08em] cursor-pointer ${mutedText}`}
+                          className={`cc-sidebar-row w-full flex items-center gap-1.5 rounded-lg px-1.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] cursor-pointer ${sectionLabelClass} ${
+                            isDark ? 'hover:text-[#EAE3D7]' : 'hover:text-[#2F2A22]'
+                          }`}
                         >
-                          {recentOpen ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+                          <ChevronRight
+                            className={`h-3 w-3 shrink-0 transition-transform duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                              recentOpen ? 'rotate-90' : 'rotate-0'
+                            }`}
+                          />
                           <span>Recent</span>
                         </button>
-                        {recentOpen && (
-                          <div className="space-y-0.5">
-                            {filteredLightTopRecent.map((conv) => renderLightConvRow(conv, 'light-top-'))}
-                          </div>
-                        )}
+                        <SidebarCollapseRegion isExpanded={recentOpen} innerClassName="space-y-0.5 pt-0.5">
+                          {filteredLightTopRecent.map((conv) => renderLightConvRow(conv, 'light-top-'))}
+                        </SidebarCollapseRegion>
                       </section>
                     )}
 
@@ -1468,17 +1790,17 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
                             <button
                               type="button"
                               onClick={() => toggleSectionExpanded(folderKey, false)}
-                              className={`flex items-center gap-1.5 text-left min-w-0 flex-1 py-1 text-xs font-bold cursor-pointer ${
+                              className={`cc-sidebar-row flex items-center gap-1.5 text-left min-w-0 flex-1 py-1 text-[13px] font-bold cursor-pointer ${
                                 isDark
-                                  ? 'text-[#ECE7DE] hover:text-[#D6BF94]'
+                                  ? 'text-[#EAE3D7] hover:text-[#D6BF94]'
                                   : 'text-[#3D3830] hover:text-[#5C5449]'
                               }`}
                             >
-                              {folderOpen ? (
-                                <ChevronDown className={`h-3.5 w-3.5 shrink-0 ${mutedText}`} />
-                              ) : (
-                                <ChevronRight className={`h-3.5 w-3.5 shrink-0 ${mutedText}`} />
-                              )}
+                              <ChevronRight
+                                className={`h-3.5 w-3.5 shrink-0 transition-transform duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                                  folderOpen ? 'rotate-90' : 'rotate-0'
+                                } ${mutedText}`}
+                              />
                               <span className="truncate">{label}</span>
                             </button>
                             <button
@@ -1496,11 +1818,9 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
                               <MessageSquarePlus className="h-3.5 w-3.5" />
                             </button>
                           </div>
-                          {folderOpen && (
-                            <div className="space-y-0.5 pl-1">
-                              {list.map((conv) => renderLightConvRow(conv, `light-prof-${profileId}-`))}
-                            </div>
-                          )}
+                          <SidebarCollapseRegion isExpanded={folderOpen} innerClassName="space-y-0.5 pl-1 pt-0.5">
+                            {list.map((conv) => renderLightConvRow(conv, `light-prof-${profileId}-`))}
+                          </SidebarCollapseRegion>
                         </div>
                       );
                     })}
@@ -1516,19 +1836,21 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
                         <button
                           type="button"
                           onClick={() => toggleSectionExpanded('recent-chat:learning', false)}
-                          className={`w-full flex items-center gap-1.5 px-1 py-1 text-xs font-bold cursor-pointer ${
-                            isDark ? 'text-[#ECE7DE]' : 'text-[#3D3830]'
+                          className={`cc-sidebar-row w-full flex items-center gap-1.5 px-1 py-1 text-[13px] font-bold cursor-pointer ${
+                            isDark ? 'text-[#EAE3D7] hover:text-[#D6BF94]' : 'text-[#3D3830]'
                           }`}
                         >
-                          {learningOpen ? <ChevronDown className={`h-3.5 w-3.5 shrink-0 ${mutedText}`} /> : <ChevronRight className={`h-3.5 w-3.5 shrink-0 ${mutedText}`} />}
+                          <ChevronRight
+                            className={`h-3.5 w-3.5 shrink-0 transition-transform duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                              learningOpen ? 'rotate-90' : 'rotate-0'
+                            } ${mutedText}`}
+                          />
                           <BookOpen className={`h-3.5 w-3.5 shrink-0 ${isDark ? 'text-[#CBB894]' : 'text-[#B8965A]'}`} />
                           <span>Learning</span>
                         </button>
-                        {learningOpen && (
-                          <div className="space-y-0.5 pl-1">
-                            {groupedRecentConversations.learning.map((conv) => renderLightConvRow(conv, 'light-learn-'))}
-                          </div>
-                        )}
+                        <SidebarCollapseRegion isExpanded={learningOpen} innerClassName="space-y-0.5 pl-1 pt-0.5">
+                          {groupedRecentConversations.learning.map((conv) => renderLightConvRow(conv, 'light-learn-'))}
+                        </SidebarCollapseRegion>
                       </div>
                     )}
 
@@ -1543,18 +1865,20 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
                         <button
                           type="button"
                           onClick={() => toggleSectionExpanded('recent-chat:general', false)}
-                          className={`w-full flex items-center gap-1.5 px-1 py-1 text-xs font-bold cursor-pointer ${
-                            isDark ? 'text-[#ECE7DE]' : 'text-[#3D3830]'
+                          className={`cc-sidebar-row w-full flex items-center gap-1.5 px-1 py-1 text-[13px] font-bold cursor-pointer ${
+                            isDark ? 'text-[#EAE3D7] hover:text-[#D6BF94]' : 'text-[#3D3830]'
                           }`}
                         >
-                          {generalOpen ? <ChevronDown className={`h-3.5 w-3.5 shrink-0 ${mutedText}`} /> : <ChevronRight className={`h-3.5 w-3.5 shrink-0 ${mutedText}`} />}
+                          <ChevronRight
+                            className={`h-3.5 w-3.5 shrink-0 transition-transform duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                              generalOpen ? 'rotate-90' : 'rotate-0'
+                            } ${mutedText}`}
+                          />
                           <span>General Conversations</span>
                         </button>
-                        {generalOpen && (
-                          <div className="space-y-0.5 pl-1">
-                            {groupedRecentConversations.general.map((conv) => renderLightConvRow(conv, 'light-gen-'))}
-                          </div>
-                        )}
+                        <SidebarCollapseRegion isExpanded={generalOpen} innerClassName="space-y-0.5 pl-1 pt-0.5">
+                          {groupedRecentConversations.general.map((conv) => renderLightConvRow(conv, 'light-gen-'))}
+                        </SidebarCollapseRegion>
                       </div>
                     )}
                   </div>
@@ -1565,7 +1889,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
         ) : activeView === 'favourites' ? (
           sidebarState.mode === 'chat' ? (
             /* FAVOURITES — CHAT MODE: Two clean groups (Conversations + Guides) */
-            <div className="space-y-3">
+            <div key="panel-chat-favs" className="space-y-3 cc-sidebar-panel-enter">
               {pinnedFavouriteConversations.length === 0 && favouriteEntries.length === 0 ? (
                 <div
                   className={`rounded-xl px-3 py-5 text-center space-y-2.5 ${
@@ -1596,7 +1920,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
                 <>
                   {pinnedFavouriteConversations.length > 0 && (
                     <section className="space-y-1">
-                      <p className={`px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-[0.09em] ${mutedText}`}>
+                      <p className={`px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] ${sectionLabelClass}`}>
                         Conversations
                       </p>
                       <div className="space-y-0.5">
@@ -1605,7 +1929,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
                             key={conv.id}
                             type="button"
                             onClick={() => handleOpenConversation(conv.id)}
-                            className={`w-full flex items-center gap-2 rounded-xl px-2 py-1.5 text-left transition-colors motion-reduce:transition-none cursor-pointer ${
+                            className={`cc-sidebar-row w-full flex min-h-[40px] items-center gap-2 rounded-xl px-2 py-1.5 text-left cursor-pointer ${
                               location.pathname === `/app/chat/${conv.id}` ? activeRowClass : idleRowClass
                             }`}
                           >
@@ -1631,7 +1955,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
                                   isDark ? 'fill-[#CBB894] text-[#CBB894]' : 'fill-[#8B7355] text-[#8B7355]'
                                 }`}
                               />
-                              <span className="truncate text-[12.5px] font-medium flex-1">
+                              <span className={`truncate text-[13px] flex-1 ${location.pathname === `/app/chat/${conv.id}` ? 'font-bold' : 'font-semibold'}`}>
                                 {conv.title}
                               </span>
                             </span>
@@ -1647,7 +1971,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
                         pinnedFavouriteConversations.length > 0 ? `pt-2.5 border-t ${divider}` : ''
                       }`}
                     >
-                      <p className={`px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-[0.09em] ${mutedText}`}>
+                      <p className={`px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] ${sectionLabelClass}`}>
                         Guides
                       </p>
                       <div className="space-y-0.5">
@@ -1660,7 +1984,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
             </div>
           ) : (
             /* FAVOURITES — APPS MODE */
-            <div className="space-y-2">
+            <div key="panel-apps-favs" className="space-y-2 cc-sidebar-panel-enter">
               {favouriteEntries.length === 0 ? (
                 <div
                   className={`rounded-xl px-3 py-5 text-center space-y-2.5 ${
@@ -1699,7 +2023,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
           )
         ) : sidebarState.mode === 'chat' ? (
           /* GUIDES — CHAT MODE: Strictly Astrologers, Guides & Companions with its own Search (zero conversations) */
-          <div className="space-y-3">
+          <div key="panel-chat-guides" className="space-y-3 cc-sidebar-panel-enter">
             <div className="relative">
               <Search className={`pointer-events-none h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 ${mutedText}`} />
               <input
@@ -1726,7 +2050,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
 
             {filteredGuideMatches ? (
               filteredGuideMatches.length > 0 ? (
-                <div className="space-y-0.5">
+                <div className="space-y-0.5 cc-sidebar-panel-enter">
                   {filteredGuideMatches.map((entry) => renderExperienceRow(entry, true))}
                 </div>
               ) : (
@@ -1751,23 +2075,27 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
                 return (
                   <section
                     key={group.key}
-                    className={`space-y-1 ${groupIdx > 0 ? `pt-2.5 border-t ${divider}` : ''}`}
+                    className={`space-y-1 ${groupIdx > 0 ? `pt-3 border-t ${divider}` : ''}`}
                   >
                     <button
                       type="button"
                       onClick={() => toggleSectionExpanded(group.key, true)}
-                      className={`w-full flex items-center justify-between px-2 py-1 text-[10.5px] font-bold uppercase tracking-[0.09em] cursor-pointer ${mutedText}`}
+                      className={`group cc-sidebar-row w-full flex items-center justify-between rounded-lg px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] cursor-pointer ${sectionLabelClass} ${
+                        isDark ? 'hover:text-[#EAE3D7]' : 'hover:text-[#2F2A22]'
+                      }`}
                     >
-                      <span className="inline-flex items-center gap-1">
-                        {open ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+                      <span className="inline-flex items-center gap-1.5">
+                        <ChevronRight
+                          className={`h-3 w-3 shrink-0 transition-transform duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                            open ? 'rotate-90' : 'rotate-0'
+                          }`}
+                        />
                         <span>{group.label}</span>
                       </span>
                     </button>
-                    {open && (
-                      <div className="space-y-0.5">
-                        {group.entries.map((entry) => renderExperienceRow(entry, true))}
-                      </div>
-                    )}
+                    <SidebarCollapseRegion isExpanded={open} innerClassName="space-y-0.5 pt-0.5">
+                      {group.entries.map((entry) => renderExperienceRow(entry, true))}
+                    </SidebarCollapseRegion>
                   </section>
                 );
               })
@@ -1775,7 +2103,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
           </div>
         ) : (
           /* ALL — APPS MODE */
-          <div className="space-y-3">
+          <div key="panel-apps-all" className="space-y-3 cc-sidebar-panel-enter">
             {appGroups.map((group) => {
               const open = isSectionOpen(group.key, true);
               return (
@@ -1783,18 +2111,22 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
                   <button
                     type="button"
                     onClick={() => toggleSectionExpanded(group.key, true)}
-                    className={`w-full flex items-center justify-between px-2 py-1 text-[10.5px] font-bold uppercase tracking-[0.09em] cursor-pointer ${mutedText}`}
+                    className={`group cc-sidebar-row w-full flex items-center justify-between rounded-lg px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] cursor-pointer ${sectionLabelClass} ${
+                      isDark ? 'hover:text-[#EAE3D7]' : 'hover:text-[#2F2A22]'
+                    }`}
                   >
-                    <span className="inline-flex items-center gap-1">
-                      {open ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+                    <span className="inline-flex items-center gap-1.5">
+                      <ChevronRight
+                        className={`h-3 w-3 shrink-0 transition-transform duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                          open ? 'rotate-90' : 'rotate-0'
+                        }`}
+                      />
                       <span>{group.label}</span>
                     </span>
                   </button>
-                  {open && (
-                    <div className="space-y-0.5">
-                      {group.entries.map((entry) => renderExperienceRow(entry))}
-                    </div>
-                  )}
+                  <SidebarCollapseRegion isExpanded={open} innerClassName="space-y-0.5 pt-0.5">
+                    {group.entries.map((entry) => renderExperienceRow(entry))}
+                  </SidebarCollapseRegion>
                 </section>
               );
             })}
@@ -1897,61 +2229,105 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
             onClick={onNavigate}
             aria-label="Admin"
             className={({ isActive }) =>
-              `group w-full flex items-center gap-2.5 rounded-[10px] px-3 py-2 text-[13px] cc-control-transition cc-focus-ring motion-reduce:transition-none whitespace-nowrap ${
+              `group cc-sidebar-row cc-focus-ring w-full flex min-h-[44px] items-center gap-2.5 rounded-xl px-2 py-1.5 text-[14px] whitespace-nowrap ${
                 isActive
                   ? isDark
-                    ? 'bg-[#1F252D] text-[#ECE7DE] font-bold'
-                    : 'bg-[#FFFFFF] text-[#3D3830] font-bold shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_3px_rgba(61,56,48,0.07)] border border-[rgba(61,56,48,0.12)]'
+                    ? 'cc-sidebar-row-active-dark font-bold'
+                    : 'bg-[#FFFFFF] text-[#2F2A22] font-bold shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_3px_rgba(61,56,48,0.08)] border border-[rgba(61,56,48,0.12)]'
                   : isDark
-                  ? 'text-[#9AA2AC] font-semibold hover:bg-[#1B2027] hover:text-[#ECE7DE]'
-                  : 'text-[#5C5449] font-semibold border border-transparent hover:bg-[rgba(255,255,255,0.65)] hover:text-[#3D3830]'
+                  ? 'text-[#B5AEA3] font-semibold hover:bg-[#191E26]/85 hover:text-[#F2ECE0]'
+                  : 'text-[#4C453B] font-semibold border border-transparent hover:bg-[rgba(255,255,255,0.68)] hover:text-[#2F2A22]'
               }`
             }
           >
-            <ShieldCheck
-              className={`h-4 w-4 shrink-0 ${isDark ? 'text-[#CBB894]' : 'text-[#8B7355]'}`}
-            />
-            <span className="whitespace-nowrap">Admin</span>
+            {({ isActive }) => (
+              <>
+                <span
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] ${
+                    isDark
+                      ? isActive
+                        ? 'cc-glass-orb cc-sidebar-orb cc-sidebar-orb-active text-[#E6D1A5]'
+                        : 'cc-glass-orb cc-sidebar-orb text-[#8D949E] group-hover:text-[#D5C096]'
+                      : isActive
+                      ? 'cc-glass-orb-light cc-sidebar-orb-light cc-sidebar-orb-light-active text-[#6E5327]'
+                      : 'cc-glass-orb-light cc-sidebar-orb-light text-[#7E6B4C] group-hover:text-[#5B492D]'
+                  }`}
+                >
+                  <ShieldCheck className="h-[15px] w-[15px] shrink-0" />
+                </span>
+                <span className="whitespace-nowrap">Admin</span>
+              </>
+            )}
           </NavLink>
         </div>
       )}
 
-      {/* Slim Option A Footer: [Avatar · Name] (Settings tab) + Live Balance Pill (Billing) */}
-      <div className={`shrink-0 border-t px-2.5 py-2 flex items-center justify-between gap-2 ${divider}`}>
+      {/* Slim Footer: [Avatar · Name] + Settings gear + Live Balance Pill */}
+      <div className={`shrink-0 border-t px-2.5 py-2 flex items-center justify-between gap-1.5 ${divider}`}>
         <button
           type="button"
           onClick={handleSelectSettingsTab}
           disabled={!hasSettingsTab}
           aria-label="Open account & settings"
-          className={`flex min-w-0 flex-1 items-center gap-2 rounded-xl px-1.5 py-1 text-left transition-colors motion-reduce:transition-none ${
+          className={`cc-sidebar-row flex min-w-0 flex-1 items-center gap-2 rounded-xl px-1.5 py-1 text-left ${
             hasSettingsTab ? 'cursor-pointer' : 'cursor-default'
           } ${
             isSettingsTabOpen
               ? isDark
-                ? 'bg-[#1F252D] text-[#ECE7DE]'
-                : 'bg-[#FFFFFF] text-[#3D3830] shadow-[0_1px_2px_rgba(61,56,48,0.06)] border border-[rgba(61,56,48,0.12)]'
+                ? 'cc-sidebar-row-active-dark font-bold'
+                : 'bg-[#FFFFFF] text-[#2F2A22] font-bold shadow-[0_1px_2px_rgba(61,56,48,0.06)] border border-[rgba(61,56,48,0.12)]'
               : isDark
-              ? 'text-[#ECE7DE] hover:bg-[#1B2027]'
+              ? 'text-[#D6CFC3] hover:bg-[#191E26]/85 hover:text-[#F7F3EA]'
               : 'text-[#3D3830] hover:bg-[rgba(255,255,255,0.65)]'
           }`}
         >
           <UserAvatar size="xs" />
-          <span className="truncate text-[12.5px] font-semibold">
+          <span className="truncate text-[13px] font-semibold">
             {footerAccountLabel}
           </span>
         </button>
+
+        {hasSettingsTab && (
+          <Tooltip content={isLowCredits ? 'Settings (Low balance)' : 'Settings'} placement="top">
+            <button
+              type="button"
+              onClick={handleSelectSettingsTab}
+              aria-label={isLowCredits ? 'Settings (Low balance)' : 'Settings'}
+              aria-pressed={isSettingsTabOpen}
+              className={`group cc-sidebar-row relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg cursor-pointer ${
+                isSettingsTabOpen
+                  ? isDark
+                    ? 'bg-[#232A35] text-[#E6D1A5]'
+                    : 'bg-[#FFFFFF] text-[#6E5327] border border-[rgba(61,56,48,0.14)] shadow-[0_1px_2px_rgba(61,56,48,0.06)]'
+                  : isDark
+                  ? 'text-[#9E988E] hover:bg-[#1B212A] hover:text-[#F2ECE0]'
+                  : 'text-[#6E665B] hover:bg-[rgba(255,255,255,0.72)] hover:text-[#2F2A22]'
+              }`}
+            >
+              <Settings className="h-[15px] w-[15px] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:rotate-45 motion-reduce:transition-none" />
+              {isLowCredits && (
+                <span
+                  aria-hidden="true"
+                  className={`absolute top-1 right-1 h-2 w-2 rounded-full ${
+                    isDark ? 'bg-[#E09589] ring-2 ring-[#12161B]' : 'bg-[#7A3E36] ring-2 ring-[#F3EFE7]'
+                  }`}
+                />
+              )}
+            </button>
+          </Tooltip>
+        )}
 
         <Link
           to="/app/billing"
           onClick={onNavigate}
           aria-label={isLowCredits ? 'Wallet balance low' : 'Wallet balance'}
-          className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-mono tabular-nums whitespace-nowrap transition-colors motion-reduce:transition-none ${
+          className={`cc-sidebar-row shrink-0 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-mono tabular-nums whitespace-nowrap ${
             isLowCredits
               ? isDark
                 ? 'bg-[#7A3E36]/30 text-[#F2B8AF] border border-[#E09589]/30 font-semibold hover:bg-[#7A3E36]/40'
                 : 'border border-[#7A3E36]/25 bg-[#F9EFEA] text-[#7A3E36] font-semibold hover:bg-[#F3E2D8]'
               : isDark
-              ? 'bg-[#1B2129] border border-[rgba(236,231,222,0.12)] text-[#ECE7DE] hover:border-[#CBB894]/40'
+              ? 'bg-[#171C23] border border-[rgba(204,187,152,0.16)] text-[#D6C093] hover:bg-[#1C222B] hover:border-[rgba(214,191,148,0.34)] hover:text-[#E8D5AD]'
               : 'border border-[rgba(61,56,48,0.14)] bg-[#FFFFFF] text-[#3D3830] font-semibold shadow-[0_1px_2px_rgba(61,56,48,0.04)] hover:border-[rgba(61,56,48,0.26)]'
           }`}
         >

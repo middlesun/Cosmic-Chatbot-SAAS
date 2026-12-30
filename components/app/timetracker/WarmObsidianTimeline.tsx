@@ -188,7 +188,7 @@ export const WarmObsidianTimeline: React.FC<WarmObsidianTimelineProps> = ({
       aria-label="Interactive Multi-Horizon Timing Explorer"
       className={
         isViolet
-          ? 'relative rounded-2xl sm:rounded-3xl bg-gradient-to-b from-[#1B152A] to-[#161124] text-[#FAF7F2] p-4 sm:p-6 shadow-[0_24px_64px_-24px_rgba(13,10,22,0.62)]'
+          ? 'relative rounded-2xl sm:rounded-3xl bg-gradient-to-b from-[#171B21] to-[#14181E] text-[#FAF7F2] p-4 sm:p-6 shadow-[0_24px_64px_-24px_rgba(14,17,22,0.62)]'
           : 'relative rounded-3xl bg-gradient-to-b from-[#25221E] to-[#2F2B26] text-[#F4EFE6] border border-[#3D3830]/25 p-4 sm:p-6 shadow-[0_24px_64px_-24px_rgba(37,34,30,0.55)]'
       }
     >
@@ -213,7 +213,7 @@ export const WarmObsidianTimeline: React.FC<WarmObsidianTimelineProps> = ({
               role="tablist"
               aria-label="Terminology mode"
               className={`inline-flex items-center rounded-xl p-1 ${
-                isViolet ? 'bg-[#110D1D]' : 'bg-[#1D1A17]/75 border border-[#F4EFE6]/12'
+                isViolet ? 'bg-[#101318]' : 'bg-[#1D1A17]/75 border border-[#F4EFE6]/12'
               }`}
             >
               <button
@@ -227,7 +227,7 @@ export const WarmObsidianTimeline: React.FC<WarmObsidianTimelineProps> = ({
                       ? 'bg-[#2A2142] text-[#FAF7F2] font-bold'
                       : 'bg-[#F4EFE6]/18 text-[#F4EFE6] font-bold shadow-[inset_0_1px_0_rgba(244,239,230,0.14)]'
                     : isViolet
-                    ? 'text-[#B3A8C5] hover:text-[#FAF7F2] font-semibold'
+                    ? 'text-[#A7A094] hover:text-[#FAF7F2] font-semibold'
                     : 'text-[#F4EFE6]/65 hover:text-[#F4EFE6] font-semibold'
                 }`}
               >
@@ -244,7 +244,7 @@ export const WarmObsidianTimeline: React.FC<WarmObsidianTimelineProps> = ({
                       ? 'bg-[#2A2142] text-[#FAF7F2] font-bold'
                       : 'bg-[#F4EFE6]/18 text-[#F4EFE6] font-bold shadow-[inset_0_1px_0_rgba(244,239,230,0.14)]'
                     : isViolet
-                    ? 'text-[#B3A8C5] hover:text-[#FAF7F2] font-semibold'
+                    ? 'text-[#A7A094] hover:text-[#FAF7F2] font-semibold'
                     : 'text-[#F4EFE6]/65 hover:text-[#F4EFE6] font-semibold'
                 }`}
               >
@@ -257,7 +257,7 @@ export const WarmObsidianTimeline: React.FC<WarmObsidianTimelineProps> = ({
               role="tablist"
               aria-label="Time horizon zoom"
               className={`inline-flex items-center rounded-2xl p-1 overflow-x-auto max-w-full ${
-                isViolet ? 'bg-[#110D1D] yt-violet-scroll' : 'bg-[#1D1A17]/75 border border-[#F4EFE6]/12 no-scrollbar'
+                isViolet ? 'bg-[#101318] yt-violet-scroll' : 'bg-[#1D1A17]/75 border border-[#F4EFE6]/12 no-scrollbar'
               }`}
             >
               {HORIZON_TABS.map((tab) => {
@@ -273,7 +273,7 @@ export const WarmObsidianTimeline: React.FC<WarmObsidianTimelineProps> = ({
                       isViolet
                         ? active
                           ? 'bg-[#E0BF7A] text-[#171224] font-bold'
-                          : 'text-[#D4CBE0] hover:text-[#FAF7F2] hover:bg-white/[0.06] font-semibold'
+                          : 'text-[#D9D2C5] hover:text-[#FAF7F2] hover:bg-white/[0.06] font-semibold'
                         : `focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
                             active
                               ? 'bg-[#B8965A] text-[#25221E] font-bold shadow-[inset_0_1px_0_rgba(255,255,255,0.28)]'
@@ -299,7 +299,7 @@ export const WarmObsidianTimeline: React.FC<WarmObsidianTimelineProps> = ({
               aria-label="Pan earlier"
               className={`min-h-[36px] inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-medium disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer ${
                 isViolet
-                  ? 'bg-[#130E20] text-[#F2EBDD] hover:bg-[#231B38]'
+                  ? 'bg-[#12151B] text-[#F2EBDD] hover:bg-[#231B38]'
                   : 'border border-white/12 bg-white/5 text-[#F4EFE6]/85 hover:bg-white/10'
               }`}
             >
@@ -325,7 +325,7 @@ export const WarmObsidianTimeline: React.FC<WarmObsidianTimelineProps> = ({
               aria-label="Pan later"
               className={`min-h-[36px] inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-medium disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer ${
                 isViolet
-                  ? 'bg-[#130E20] text-[#F2EBDD] hover:bg-[#231B38]'
+                  ? 'bg-[#12151B] text-[#F2EBDD] hover:bg-[#231B38]'
                   : 'border border-white/12 bg-white/5 text-[#F4EFE6]/85 hover:bg-white/10'
               }`}
             >
@@ -336,7 +336,7 @@ export const WarmObsidianTimeline: React.FC<WarmObsidianTimelineProps> = ({
 
           {/* Independent Track Toggles */}
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className={`text-[11px] inline-flex items-center gap-1 mr-1 ${isViolet ? 'text-[#B3A8C5]' : 'text-[#F4EFE6]/50'}`}>
+            <span className={`text-[11px] inline-flex items-center gap-1 mr-1 ${isViolet ? 'text-[#A7A094]' : 'text-[#F4EFE6]/50'}`}>
               <Layers className="h-3 w-3" />
               Tracks:
             </span>
@@ -359,7 +359,7 @@ export const WarmObsidianTimeline: React.FC<WarmObsidianTimelineProps> = ({
                     isViolet
                       ? on
                         ? 'bg-[#E0BF7A]/16 text-[#FBE4B4] border border-[#E0BF7A]/40'
-                        : 'bg-[#110D1D] text-[#B3A8C5] hover:text-[#FAF7F2] border border-transparent'
+                        : 'bg-[#101318] text-[#A7A094] hover:text-[#FAF7F2] border border-transparent'
                       : `border focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
                           on
                             ? 'border-[#B8965A]/55 bg-[#B8965A]/15 text-[#F4EFE6]'
@@ -377,7 +377,7 @@ export const WarmObsidianTimeline: React.FC<WarmObsidianTimelineProps> = ({
 
       {/* Synchronised Interactive Scrubber Stage */}
       <div className="pt-4 space-y-3">
-        <div className={`flex items-center justify-end text-xs ${isViolet ? 'text-[#D4CBE0]' : 'text-[#F4EFE6]/85'}`}>
+        <div className={`flex items-center justify-end text-xs ${isViolet ? 'text-[#D9D2C5]' : 'text-[#F4EFE6]/85'}`}>
           <span className="tabular-nums font-medium">
             {currentMoment?.axisLabel} · {currentMoment?.dashaStack.md}–{currentMoment?.dashaStack.ad}–
             {currentMoment?.dashaStack.pd}
@@ -401,7 +401,7 @@ export const WarmObsidianTimeline: React.FC<WarmObsidianTimelineProps> = ({
           onPointerCancel={handlePointerUp}
           className={`relative select-none touch-none rounded-2xl px-2.5 sm:px-3.5 py-3.5 space-y-3.5 cursor-ew-resize focus:outline-none ${
             isViolet
-              ? 'bg-[#0D0A16] focus-visible:ring-2 focus-visible:ring-[#E0BF7A]'
+              ? 'bg-[#0E1115] focus-visible:ring-2 focus-visible:ring-[#E0BF7A]'
               : 'bg-[#1C1916]/75 border border-white/10 focus-visible:ring-2 focus-visible:ring-[#B8965A]'
           }`}
         >
@@ -510,7 +510,7 @@ export const WarmObsidianTimeline: React.FC<WarmObsidianTimelineProps> = ({
               </svg>
 
               {dataset.catalysts.map((cat) => {
-                const pinBorder = isViolet ? 'border-[#110D1D]' : 'border-[#1C1916]';
+                const pinBorder = isViolet ? 'border-[#101318]' : 'border-[#1C1916]';
                 const pinColor =
                   cat.polarity === 'support'
                     ? `${isViolet ? 'bg-[#6EE7B7]' : 'bg-[#52B788]'} ${pinBorder}`

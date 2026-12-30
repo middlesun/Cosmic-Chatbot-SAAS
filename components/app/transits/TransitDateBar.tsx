@@ -77,7 +77,7 @@ export const TransitDateBar: React.FC<TransitDateBarProps> = ({
     <div
       className={`inline-flex shrink-0 items-center gap-0.5 sm:gap-1 rounded-lg px-1 py-1 ${
         isViolet
-          ? 'border border-white/[0.08] bg-[#130E20]'
+          ? 'border border-white/[0.08] bg-[#12151B]'
           : 'border border-white/[0.14] bg-[#25221E]'
       }`}
     >
@@ -161,8 +161,8 @@ export const TransitDateBar: React.FC<TransitDateBarProps> = ({
     <div
       className={`rounded-2xl backdrop-blur-md space-y-2.5 xl:space-y-2 px-3 py-2.5 sm:px-4 ${
         isViolet
-          ? 'bg-[#161124] border border-white/[0.08]'
-          : 'border border-white/[0.13] bg-[#161124]/72'
+          ? 'bg-[#14181E] border border-white/[0.08]'
+          : 'border border-white/[0.13] bg-[#14181E]/72'
       }`}
     >
       {/* Mobile & Tablet (< xl): Intentional 3-row toolbar */}

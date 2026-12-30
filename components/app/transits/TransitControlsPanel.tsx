@@ -100,8 +100,8 @@ export const TransitControlsPanel: React.FC<TransitControlsPanelProps> = ({
       <div
         className={`rounded-2xl p-3.5 backdrop-blur-md space-y-2.5 ${
           isViolet
-            ? 'border border-white/[0.08] bg-[#161124]'
-            : 'border border-white/[0.13] bg-[#161124]/68'
+            ? 'border border-white/[0.08] bg-[#14181E]'
+            : 'border border-white/[0.13] bg-[#14181E]/68'
         }`}
       >
         <div className="flex items-center justify-between gap-2">
@@ -116,7 +116,7 @@ export const TransitControlsPanel: React.FC<TransitControlsPanelProps> = ({
         <div
           className={`grid grid-cols-2 gap-1 rounded-xl p-1 border ${
             isViolet
-              ? 'bg-[#110D1D] border-white/[0.06]'
+              ? 'bg-[#101318] border-white/[0.06]'
               : 'bg-black/25 border-white/[0.08]'
           }`}
         >
@@ -176,8 +176,8 @@ export const TransitControlsPanel: React.FC<TransitControlsPanelProps> = ({
       <div
         className={`rounded-2xl p-3.5 backdrop-blur-md space-y-3 ${
           isViolet
-            ? 'border border-white/[0.08] bg-[#161124]'
-            : 'border border-white/[0.13] bg-[#161124]/68'
+            ? 'border border-white/[0.08] bg-[#14181E]'
+            : 'border border-white/[0.13] bg-[#14181E]/68'
         }`}
       >
         <div className="flex items-center justify-between">
@@ -297,8 +297,8 @@ export const TransitControlsPanel: React.FC<TransitControlsPanelProps> = ({
       <div
         className={`rounded-2xl p-3.5 backdrop-blur-md space-y-3 ${
           isViolet
-            ? 'border border-white/[0.08] bg-[#161124]'
-            : 'border border-white/[0.13] bg-[#161124]/68'
+            ? 'border border-white/[0.08] bg-[#14181E]'
+            : 'border border-white/[0.13] bg-[#14181E]/68'
         }`}
       >
         <div className="flex items-center justify-between gap-2">
@@ -350,7 +350,7 @@ export const TransitControlsPanel: React.FC<TransitControlsPanelProps> = ({
                       key={item.code}
                       className={`rounded-xl px-2 py-2 text-center ${
                         isViolet
-                          ? 'border border-white/[0.06] bg-[#130E20]'
+                          ? 'border border-white/[0.06] bg-[#12151B]'
                           : 'border border-white/[0.1] bg-black/25'
                       }`}
                     >

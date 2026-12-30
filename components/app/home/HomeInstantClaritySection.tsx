@@ -5,37 +5,166 @@ import type {
   InstantClarityCatalogResponse,
   InstantClarityProductDTO,
 } from '../../instantClarity/types';
-import { getDossierCoverArtwork } from '../reports/dossierArtwork';
-import {
-  assignUniqueMediaAssets,
-  getMediaAssetUrl,
-  type MediaAssetTheme,
-} from '../../../lib/mediaAssetLibrary';
 import { formatFixedUsd } from '../../../lib/currency';
 import { HOME_CLARITY_BANNER_ART } from './homeConfig';
 import { HOME_BUTTON_STYLES, HomeProductPackageCard } from './HomeVisualPrimitives';
 
-function inferPackageThemes(pkg: InstantClarityProductDTO): MediaAssetTheme[] {
-  const haystack = `${pkg.topicSlug || ''} ${pkg.topicName || ''} ${pkg.slug || ''} ${pkg.name || ''}`.toLowerCase();
-  if (/marriage|married|spouse|wedding|love|romance|relationship|partner|union|reconcil/.test(haystack)) {
-    return ['twilight', 'moon', 'water', 'warmth', 'dusk', 'marriage', 'love'];
-  }
-  if (/child|parent|family|home|fertility/.test(haystack)) {
-    return ['forest', 'sunbeams', 'mist', 'dawn'];
-  }
-  if (/wealth|money|finance|prosper|invest|income|abundance/.test(haystack)) {
-    return ['wealth', 'sun', 'compass', 'fire', 'canyon'];
-  }
-  if (/career|leader|business|calling|job|profession|work|promotion|purpose/.test(haystack)) {
-    return ['mountain', 'dawn', 'compass', 'sun', 'canyon', 'career'];
-  }
-  if (/phase|stuck|second|change|transform|turning|eclipse|shadow|karma|transition|timing|time/.test(haystack)) {
-    return ['eclipse', 'stars', 'cosmos', 'moon', 'transition', 'time'];
-  }
-  if (/health|wellbeing|peace|calm|mind|burnout|stress/.test(haystack)) {
-    return ['calm', 'mist', 'water', 'forest', 'wellbeing'];
-  }
-  return ['celestial', 'manuscript', 'wisdom', 'stars', 'sky'];
+const PEXELS_CARD_QUERY = 'auto=compress&cs=tinysrgb&w=800&h=520&fit=crop';
+
+function buildPexelsCardUrl(photoId: string): string {
+  return `https://images.pexels.com/photos/${photoId}/pexels-photo-${photoId}.jpeg?${PEXELS_CARD_QUERY}`;
+}
+
+/**
+ * Curated per-package Pexels photo pools for Instant Clarity card thumbnails.
+ * Each package with curated photos randomly picks one image per page refresh.
+ * Packages without curated photos are intentionally left blank (empty array / omitted).
+ */
+const INSTANT_CLARITY_CURATED_PHOTO_IDS: Readonly<Record<string, readonly string[]>> = {
+  'marriage-prospects-timing': [
+    '3091637',
+    '11139762',
+    '5957314',
+    '10114294',
+    '27399481',
+    '6832189',
+    '6632216',
+    '13456842',
+    '11338220',
+    '13456846',
+  ],
+  'meet-your-future-spouse': [
+    '13427503',
+    '9241455',
+    '285938',
+    '14237026',
+  ],
+  'your-married-life': [
+    '36813224',
+    '27086303',
+    '27176133',
+  ],
+  'love-romantic-opportunities': [
+    '5263706',
+    '9961398',
+  ],
+  'understanding-relationship-patterns': [
+    '36813446',
+  ],
+  'reconciliation-unfinished-love': [
+    '5087593',
+  ],
+  'marriage-challenges-second-chances': [
+    '6642911',
+    '4101139',
+    '6542503',
+    '6643024',
+    '36812988',
+    '6669881',
+    '6669879',
+  ],
+  'life-after-marriage': [
+    '8111861',
+  ],
+  'marriage-compatibility': [
+    '4629906',
+    '4924894',
+    '4629905',
+  ],
+  'commitment-wedding-timing': [
+    '6408285',
+    '5184431',
+    '34187156',
+  ],
+  'parenthood-family-expansion': [
+    '6056871',
+    '21050251',
+    '6849279',
+    '9845941',
+    '36224580',
+  ],
+  'understanding-your-child-parenting-journey': [
+    '4127351',
+    '9345612',
+    '9127073',
+    '4815076',
+  ],
+  'ideal-career-professional-calling': [
+    '8828457',
+  ],
+  'career-growth-next-breakthrough': [
+    '906160',
+    '8936769',
+  ],
+  'should-i-change-my-job': [
+    '11911820',
+    '7223010',
+    '7643730',
+  ],
+  'why-is-my-career-stuck': [
+    '4226215',
+    '9063397',
+    '36713433',
+    '9063392',
+    '8086363',
+  ],
+  'job-vs-business-entrepreneurial-potential': [
+    '36714221',
+    '136351',
+  ],
+  'launching-growing-your-business': [
+    '39205124',
+    '36765665',
+    '39205067',
+  ],
+  'leadership-recognition-professional-status': [
+    '5717314',
+    '5717557',
+    '5717067',
+  ],
+  'career-life-arc': [
+    '15352928',
+    '39555932',
+  ],
+};
+
+const INSTANT_CLARITY_CURATED_BY_TITLE: Readonly<Record<string, readonly string[]>> = {
+  'marriage prospects & timing': INSTANT_CLARITY_CURATED_PHOTO_IDS['marriage-prospects-timing'],
+  'meet your future spouse': INSTANT_CLARITY_CURATED_PHOTO_IDS['meet-your-future-spouse'],
+  'your married life': INSTANT_CLARITY_CURATED_PHOTO_IDS['your-married-life'],
+  'love & romantic opportunities': INSTANT_CLARITY_CURATED_PHOTO_IDS['love-romantic-opportunities'],
+  'understanding your relationship patterns':
+    INSTANT_CLARITY_CURATED_PHOTO_IDS['understanding-relationship-patterns'],
+  'reconciliation & unfinished love':
+    INSTANT_CLARITY_CURATED_PHOTO_IDS['reconciliation-unfinished-love'],
+  'marriage challenges & second chances':
+    INSTANT_CLARITY_CURATED_PHOTO_IDS['marriage-challenges-second-chances'],
+  'life after marriage': INSTANT_CLARITY_CURATED_PHOTO_IDS['life-after-marriage'],
+  'marriage compatibility': INSTANT_CLARITY_CURATED_PHOTO_IDS['marriage-compatibility'],
+  'commitment & wedding timing': INSTANT_CLARITY_CURATED_PHOTO_IDS['commitment-wedding-timing'],
+  'parenthood & family expansion': INSTANT_CLARITY_CURATED_PHOTO_IDS['parenthood-family-expansion'],
+  'understanding your child & parenting journey':
+    INSTANT_CLARITY_CURATED_PHOTO_IDS['understanding-your-child-parenting-journey'],
+  'your ideal career & professional calling':
+    INSTANT_CLARITY_CURATED_PHOTO_IDS['ideal-career-professional-calling'],
+  'career growth & your next breakthrough':
+    INSTANT_CLARITY_CURATED_PHOTO_IDS['career-growth-next-breakthrough'],
+  'should i change my job?': INSTANT_CLARITY_CURATED_PHOTO_IDS['should-i-change-my-job'],
+  'why is my career stuck?': INSTANT_CLARITY_CURATED_PHOTO_IDS['why-is-my-career-stuck'],
+  'job vs business — your entrepreneurial potential':
+    INSTANT_CLARITY_CURATED_PHOTO_IDS['job-vs-business-entrepreneurial-potential'],
+  'launching & growing your business':
+    INSTANT_CLARITY_CURATED_PHOTO_IDS['launching-growing-your-business'],
+  'leadership, recognition & professional status':
+    INSTANT_CLARITY_CURATED_PHOTO_IDS['leadership-recognition-professional-status'],
+  'your career life arc': INSTANT_CLARITY_CURATED_PHOTO_IDS['career-life-arc'],
+};
+
+function getCuratedPhotoPool(pkg: InstantClarityProductDTO): readonly string[] {
+  const bySlug = pkg.slug ? INSTANT_CLARITY_CURATED_PHOTO_IDS[pkg.slug] : undefined;
+  if (bySlug) return bySlug;
+  const normalizedName = (pkg.name || '').trim().toLowerCase();
+  return INSTANT_CLARITY_CURATED_BY_TITLE[normalizedName] || [];
 }
 
 // Lazy-mount the existing UniversalConsultationForm only when user opens a package or custom mode
@@ -154,22 +283,45 @@ export const HomeInstantClaritySection: React.FC<HomeInstantClaritySectionProps>
     [catalog?.products]
   );
 
-  const filteredProducts = useMemo(() => {
-    if (activeTopicSlug === 'all') return products;
-    return products.filter((p) => p.topicSlug === activeTopicSlug);
-  }, [activeTopicSlug, products]);
+  // Fresh random seed per mount/refresh so both card order in "All" and curated photos rotate
+  const [refreshSeed] = useState<number>(() => Math.random());
 
-  // Assign a unique, mood-matched curated landscape photo to every package card lacking Admin artwork.
-  const packageMediaMap = useMemo(() => {
-    const entries = products
-      .filter((pkg) => !pkg.artworkUrl)
-      .map((pkg) => ({
-        key: pkg.id || pkg.slug,
-        themes: inferPackageThemes(pkg),
-      }));
-    if (entries.length === 0) return {};
-    return assignUniqueMediaAssets(entries, { orientation: 'landscape', usage: 'card' });
-  }, [products]);
+  const randomizedAllProducts = useMemo(() => {
+    const copy = [...products];
+    let state = Math.floor(refreshSeed * 0xffffffff) || 0x9e3779b9;
+    const nextRand = () => {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      return state / 0x100000000;
+    };
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(nextRand() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
+  }, [products, refreshSeed]);
+
+  const filteredProducts = useMemo(() => {
+    if (activeTopicSlug === 'all') return randomizedAllProducts;
+    return products.filter((p) => p.topicSlug === activeTopicSlug);
+  }, [activeTopicSlug, products, randomizedAllProducts]);
+
+  // Randomly select one curated photo per package on each page mount/refresh;
+  // packages without curated photos stay blank (null).
+  const packageImageMap = useMemo(() => {
+    const map: Record<string, string | null> = {};
+    for (const pkg of products) {
+      const key = pkg.id || pkg.slug;
+      const pool = getCuratedPhotoPool(pkg);
+      if (pool.length > 0) {
+        const idx = Math.floor(Math.random() * pool.length);
+        map[key] = buildPexelsCardUrl(pool[idx]);
+      } else {
+        map[key] = pkg.artworkUrl || null;
+      }
+    }
+    return map;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [products, refreshSeed]);
 
   const supportsCustom = Boolean(
     catalog?.customTemplateAvailable !== false && (catalog?.customPricing || isPreviewMode)
@@ -260,7 +412,7 @@ export const HomeInstantClaritySection: React.FC<HomeInstantClaritySectionProps>
             role="tab"
             aria-selected={activeTopicSlug === 'all'}
             onClick={() => setActiveTopicSlug('all')}
-            className={`shrink-0 h-8 px-3 text-[11.5px] sm:text-[12px] ${
+            className={`shrink-0 h-8 px-3 text-[11.5px] sm:text-[12px] transition-all duration-200 ease-out ${
               activeTopicSlug === 'all' ? HOME_BUTTON_STYLES.obsidian : HOME_BUTTON_STYLES.ivory
             }`}
           >
@@ -275,7 +427,7 @@ export const HomeInstantClaritySection: React.FC<HomeInstantClaritySectionProps>
                 role="tab"
                 aria-selected={isSelected}
                 onClick={() => setActiveTopicSlug(topic.slug)}
-                className={`shrink-0 h-8 px-3 text-[11.5px] sm:text-[12px] ${
+                className={`shrink-0 h-8 px-3 text-[11.5px] sm:text-[12px] transition-all duration-200 ease-out ${
                   isSelected ? HOME_BUTTON_STYLES.obsidian : HOME_BUTTON_STYLES.ivory
                 }`}
               >
@@ -286,39 +438,43 @@ export const HomeInstantClaritySection: React.FC<HomeInstantClaritySectionProps>
         </div>
       )}
 
-      {/* Responsive grid on desktop, horizontal snap strip on mobile */}
+      {/* 2 columns on mobile, 3 on tablet, 4 on desktop */}
       {loading ? (
-        <div className="flex gap-2.5 sm:gap-3.5 overflow-x-auto pb-1 no-scrollbar md:grid md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 md:overflow-visible">
-          {[0, 1, 2, 3, 4].map((idx) => (
+        <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5 md:grid-cols-3 lg:grid-cols-4">
+          {[0, 1, 2, 3].map((idx) => (
             <div
               key={idx}
-              className="shrink-0 w-[184px] sm:w-[216px] md:w-auto aspect-[4/3] overflow-hidden rounded-2xl border border-[#3D3830]/10 bg-[#EAE3D7] animate-pulse"
-            />
+              className="overflow-hidden rounded-2xl border border-[#3D3830]/10 bg-[#FDFBF7] animate-pulse"
+            >
+              <div className="aspect-[16/10] w-full bg-[#EAE3D7]" />
+              <div className="space-y-2.5 px-3 py-2.5 sm:px-3.5 sm:py-3">
+                <div className="h-3.5 w-4/5 rounded bg-[#EAE3D7]" />
+                <div className="h-3 w-1/3 rounded bg-[#F1ECE2]" />
+              </div>
+            </div>
           ))}
         </div>
       ) : filteredProducts.length > 0 ? (
-        <div className="flex gap-2.5 sm:gap-3.5 overflow-x-auto overscroll-x-contain pb-1 snap-x no-scrollbar md:grid md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 md:overflow-visible">
-          {filteredProducts.map((pkg) => {
-            const mediaAsset = !pkg.artworkUrl ? packageMediaMap[pkg.id || pkg.slug] : undefined;
-            const artUrl = pkg.artworkUrl
-              ? pkg.artworkUrl
-              : mediaAsset
-                ? getMediaAssetUrl(mediaAsset, 'card')
-                : getDossierCoverArtwork({
-                    category: pkg.topicName || pkg.topicSlug || 'general',
-                    reportName: pkg.name,
-                    seed: pkg.id,
-                  }).url;
+        <div
+          key={activeTopicSlug}
+          className="grid grid-cols-2 items-stretch gap-2.5 sm:gap-3.5 md:grid-cols-3 lg:grid-cols-4"
+        >
+          {filteredProducts.map((pkg, idx) => {
+            const artUrl = packageImageMap[pkg.id || pkg.slug] ?? null;
             const isSelected =
               panelOpen && activeMode === 'package' && selectedProductSlug === pkg.slug;
             return (
-              <div key={pkg.id} className="snap-start shrink-0 w-[184px] sm:w-[216px] md:w-auto min-w-0 flex">
+              <div
+                key={`${activeTopicSlug}:${pkg.id}`}
+                className="min-w-0 flex animate-cc-card-float"
+                style={{ animationDelay: `${Math.min(idx * 42, 420)}ms` }}
+              >
                 <HomeProductPackageCard
                   imageUrl={artUrl}
                   title={pkg.name}
                   priceLabel={formatFixedUsd(pkg.priceCredits)}
                   selected={isSelected}
-                  aspectClassName="aspect-[4/3]"
+                  aspectClassName="aspect-[16/10]"
                   ariaExpanded={isSelected}
                   ariaControls={hasMountedForm ? 'home-clarity-form-panel' : undefined}
                   onClick={() => handleTogglePackage(pkg)}

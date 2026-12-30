@@ -521,24 +521,29 @@ const CompanionsPage: React.FC = () => {
             <span className="text-xs text-[#6E665B]">Separate classical traditions</span>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {coreCouncilEntries.map((entry) => (
-              <ExperienceCard
+            {coreCouncilEntries.map((entry, idx) => (
+              <div
                 key={entry.id}
-                variant="chat"
-                title={entry.title}
-                subtitle={entry.subtitle}
-                traditionLabel={entry.tradition === 'vedic' ? 'Vedic Sidereal' : entry.tradition === 'western' ? 'Western Tropical' : null}
-                monogramPalette={entry.monogramPalette}
-                avatarUrl={entry.avatarUrl}
-                actionLabel="Open consultation"
-                isFavorite={isFavorite(entry.id)}
-                onToggleFavorite={(e) => {
-                  e.stopPropagation();
-                  toggleFavorite(entry);
-                }}
-                onOpen={() => handleStartCoreExpert(entry)}
-                compact
-              />
+                className="min-w-0 flex flex-col [&>*]:flex-1 animate-cc-card-float"
+                style={{ animationDelay: `${Math.min(idx * 42, 420)}ms` }}
+              >
+                <ExperienceCard
+                  variant="chat"
+                  title={entry.title}
+                  subtitle={entry.subtitle}
+                  traditionLabel={entry.tradition === 'vedic' ? 'Vedic Sidereal' : entry.tradition === 'western' ? 'Western Tropical' : null}
+                  monogramPalette={entry.monogramPalette}
+                  avatarUrl={entry.avatarUrl}
+                  actionLabel="Open consultation"
+                  isFavorite={isFavorite(entry.id)}
+                  onToggleFavorite={(e) => {
+                    e.stopPropagation();
+                    toggleFavorite(entry);
+                  }}
+                  onOpen={() => handleStartCoreExpert(entry)}
+                  compact
+                />
+              </div>
             ))}
           </div>
         </section>
@@ -612,8 +617,11 @@ const CompanionsPage: React.FC = () => {
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
-            {filteredCompanions.map((card) => {
+          <div
+            key={`${activeGroup}:${activeMood}:${activeSpecialization || 'all'}:${searchQuery.trim()}`}
+            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5"
+          >
+            {filteredCompanions.map((card, idx) => {
               const key = makeExperienceKey('chat', card.slug);
               const traditionLabel = inferCompanionTraditionLabel(card);
               const feelCue = card.how_conversations_feel
@@ -621,30 +629,35 @@ const CompanionsPage: React.FC = () => {
                   (card.how_conversations_feel.length > 125 ? '…' : '')
                 : null;
               return (
-                <ExperienceCard
-                  key={card.id || card.slug}
-                  variant="chat"
-                  title={card.name}
-                  subtitle={card.tagline || card.short_bio}
-                  feelCue={feelCue}
-                  eyebrow={card.card_subtitle || card.primary_expertise}
-                  traditionLabel={traditionLabel}
-                  isDraftPreview={Boolean(card.is_admin_preview && isAdmin)}
-                  avatarUrl={card.avatar_url}
-                  monogramPalette={card.monogram_palette}
-                  actionLabel={
-                    startingSlug === card.slug
-                      ? 'Opening…'
-                      : card.last_conversation_id
-                      ? 'Continue'
-                      : 'Start chat'
-                  }
-                  isFavorite={isFavorite(key)}
-                  onToggleFavorite={(e) => handleToggleCardFavorite(e, card)}
-                  onOpen={() => void handleStartPresetCompanion(card)}
-                  onPreview={() => setSheetCompanion(card)}
-                  previewLabel="Profile"
-                />
+                <div
+                  key={`${activeGroup}:${activeMood}:${activeSpecialization || 'all'}:${card.id || card.slug}`}
+                  className="min-w-0 flex flex-col [&>*]:flex-1 animate-cc-card-float"
+                  style={{ animationDelay: `${Math.min(idx * 42, 420)}ms` }}
+                >
+                  <ExperienceCard
+                    variant="chat"
+                    title={card.name}
+                    subtitle={card.tagline || card.short_bio}
+                    feelCue={feelCue}
+                    eyebrow={card.card_subtitle || card.primary_expertise}
+                    traditionLabel={traditionLabel}
+                    isDraftPreview={Boolean(card.is_admin_preview && isAdmin)}
+                    avatarUrl={card.avatar_url}
+                    monogramPalette={card.monogram_palette}
+                    actionLabel={
+                      startingSlug === card.slug
+                        ? 'Opening…'
+                        : card.last_conversation_id
+                        ? 'Continue'
+                        : 'Start chat'
+                    }
+                    isFavorite={isFavorite(key)}
+                    onToggleFavorite={(e) => handleToggleCardFavorite(e, card)}
+                    onOpen={() => void handleStartPresetCompanion(card)}
+                    onPreview={() => setSheetCompanion(card)}
+                    previewLabel="Profile"
+                  />
+                </div>
               );
             })}
           </div>

@@ -1,6 +1,6 @@
 import { getSupabaseImageUrl } from '../../../lib/supabaseAssets';
+import cosmicBackdropArt from '../../../src/assets/images/dasha_obsidian_brass_plate.jpg';
 
-const cosmicBackdropArt = getSupabaseImageUrl('dasha_cosmic_backdrop_1797510354830.jpg');
 const sunArt = getSupabaseImageUrl('graha_sun_1797510354747.jpg');
 const moonArt = getSupabaseImageUrl('graha_moon_1797510357583.jpg');
 const marsArt = getSupabaseImageUrl('graha_mars_1797510357182.jpg');

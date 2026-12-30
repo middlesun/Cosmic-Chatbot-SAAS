@@ -192,7 +192,7 @@ export const DashaPeriodInterpretationPanel: React.FC<
     <div
       className={`min-w-0 space-y-2.5 ${
         isViolet
-          ? 'rounded-2xl bg-[#110D1D]/72 border border-white/[0.08] p-3.5 sm:p-4'
+          ? 'rounded-2xl bg-[#101318]/72 border border-white/[0.08] p-3.5 sm:p-4'
           : 'rounded-2xl bg-[#F5EFE4]/65 border border-[#3D3830]/12 p-3.5 sm:p-4'
       } ${className}`}
     >
@@ -223,7 +223,7 @@ export const DashaPeriodInterpretationPanel: React.FC<
                   isViolet
                     ? isSelected
                       ? 'border-[#E0BF7A]/55 bg-[#261D3A] text-[#FAF7F2]'
-                      : 'border-white/[0.10] bg-white/[0.04] text-[#D4CBE0] hover:bg-white/[0.09] hover:text-[#FAF7F2]'
+                      : 'border-white/[0.10] bg-white/[0.04] text-[#D9D2C5] hover:bg-white/[0.09] hover:text-[#FAF7F2]'
                     : isSelected
                     ? 'border-[#3D3830] bg-[#25221E] text-[#F4EFE6]'
                     : 'border-[#3D3830]/14 bg-[#FAF7F2] text-[#3D3830] hover:bg-[#EFE7DA]'
@@ -350,7 +350,7 @@ export const CompactDashaTimelinePreview: React.FC<CompactDashaTimelinePreviewPr
     return (
       <div
         data-preview-slot={level}
-        className="rounded-2xl border border-white/[0.14] bg-[#130E21]/78 backdrop-blur-md p-4 sm:p-5 text-[#FAF7F2] space-y-2"
+        className="rounded-2xl border border-white/[0.14] bg-[#12151B]/78 backdrop-blur-md p-4 sm:p-5 text-[#FAF7F2] space-y-2"
       >
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#FBE4B4]">
@@ -391,7 +391,7 @@ export const CompactDashaTimelinePreview: React.FC<CompactDashaTimelinePreviewPr
     return (
       <div
         data-preview-slot="mahadasha"
-        className="rounded-2xl border border-white/[0.14] bg-[#130E21]/78 backdrop-blur-md p-4 sm:p-5 space-y-3.5 text-[#FAF7F2] min-w-0"
+        className="rounded-2xl border border-white/[0.14] bg-[#12151B]/78 backdrop-blur-md p-4 sm:p-5 space-y-3.5 text-[#FAF7F2] min-w-0"
       >
         <div className="flex flex-wrap items-start justify-between gap-2.5">
           <div className="space-y-0.5 min-w-0">
@@ -440,7 +440,7 @@ export const CompactDashaTimelinePreview: React.FC<CompactDashaTimelinePreviewPr
                 style={{ left: `${timelineModel.todayPct}%` }}
                 aria-hidden="true"
               >
-                <span className="rounded-md bg-[#FBE4B4] px-1.5 py-0.5 text-[10px] font-mono font-semibold text-[#1B152A] whitespace-nowrap shadow-xs">
+                <span className="rounded-md bg-[#FBE4B4] px-1.5 py-0.5 text-[10px] font-mono font-semibold text-[#171B21] whitespace-nowrap shadow-xs">
                   Today
                 </span>
                 <div className="w-0.5 flex-1 bg-[#FBE4B4]" />
@@ -637,7 +637,7 @@ export const CompactDashaTimelinePreview: React.FC<CompactDashaTimelinePreviewPr
   return (
     <div
       data-preview-slot={level}
-      className="rounded-2xl border border-white/[0.14] bg-[#130E21]/78 backdrop-blur-md p-4 sm:p-5 space-y-3.5 text-[#FAF7F2] min-w-0"
+      className="rounded-2xl border border-white/[0.14] bg-[#12151B]/78 backdrop-blur-md p-4 sm:p-5 space-y-3.5 text-[#FAF7F2] min-w-0"
     >
       <div className="flex flex-wrap items-start justify-between gap-2.5">
         <div className="space-y-0.5 min-w-0">
@@ -888,7 +888,7 @@ export const CompactActivePeriodDetailsDrawer: React.FC<
     return (
       <div
         data-details-slot="true"
-        className="rounded-2xl border border-white/[0.14] bg-[#130E21]/78 backdrop-blur-md p-4 sm:p-5 text-[#FAF7F2] space-y-2 min-w-0"
+        className="rounded-2xl border border-white/[0.14] bg-[#12151B]/78 backdrop-blur-md p-4 sm:p-5 text-[#FAF7F2] space-y-2 min-w-0"
       >
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#FBE4B4]">
@@ -934,7 +934,7 @@ export const CompactActivePeriodDetailsDrawer: React.FC<
   return (
     <div
       data-details-slot="true"
-      className="rounded-2xl border border-white/[0.14] bg-[#130E21]/78 backdrop-blur-md p-4 sm:p-5 space-y-4 text-[#FAF7F2] min-w-0"
+      className="rounded-2xl border border-white/[0.14] bg-[#12151B]/78 backdrop-blur-md p-4 sm:p-5 space-y-4 text-[#FAF7F2] min-w-0"
     >
       {/* Header Row */}
       <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-3.5 border-b border-white/[0.12] pb-4">

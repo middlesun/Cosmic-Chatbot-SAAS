@@ -151,7 +151,7 @@ export const AlmanacReadingPanels: React.FC<AlmanacReadingPanelsProps> = ({
       aria-label="Personal Astrological Almanac"
       className={
         isViolet
-          ? 'yt-violet rounded-2xl sm:rounded-3xl bg-[#1B152A] border border-white/[0.08] p-4 sm:p-6 lg:p-7 space-y-5 text-[#F2EBDD] shadow-[0_24px_60px_-32px_rgba(13,10,22,0.85)]'
+          ? 'yt-violet rounded-2xl sm:rounded-3xl bg-[#171B21] border border-white/[0.08] p-4 sm:p-6 lg:p-7 space-y-5 text-[#F2EBDD] shadow-[0_24px_60px_-32px_rgba(14,17,22,0.85)]'
           : 'rounded-2xl sm:rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] p-4 sm:p-6 lg:p-7 space-y-5 text-[#3D3830]'
       }
     >
@@ -181,7 +181,7 @@ export const AlmanacReadingPanels: React.FC<AlmanacReadingPanelsProps> = ({
           >
             Grounded Guidance for {activeLens.label}
           </h2>
-          <p className={`text-xs ${isViolet ? 'text-[#B3A8C5]' : 'text-[#5C5449]'}`}>
+          <p className={`text-xs ${isViolet ? 'text-[#A7A094]' : 'text-[#5C5449]'}`}>
             Synthesised on demand from your deterministic chart, {focusedDateIso} transits, and personal life context.
           </p>
         </div>
@@ -192,7 +192,7 @@ export const AlmanacReadingPanels: React.FC<AlmanacReadingPanelsProps> = ({
           aria-label="Almanac horizon selector"
           className={`inline-flex flex-wrap items-center gap-1 rounded-xl p-1 self-start lg:self-auto ${
             isViolet
-              ? 'bg-[#130E20] border border-white/[0.06]'
+              ? 'bg-[#12151B] border border-white/[0.06]'
               : 'bg-[#F1ECE3] border border-[#3D3830]/10'
           }`}
         >
@@ -209,7 +209,7 @@ export const AlmanacReadingPanels: React.FC<AlmanacReadingPanelsProps> = ({
                   isViolet
                     ? isActive
                       ? 'bg-gradient-to-b from-[#E0BF7A] to-[#BC954E] font-bold text-[#171224]'
-                      : 'font-semibold text-[#D4CBE0] hover:text-[#FAF7F2] hover:bg-white/[0.06]'
+                      : 'font-semibold text-[#D9D2C5] hover:text-[#FAF7F2] hover:bg-white/[0.06]'
                     : isActive
                     ? 'bg-[#4A453D] font-medium text-[#FAF7F2]'
                     : 'font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#EAE3D7]'
@@ -227,7 +227,7 @@ export const AlmanacReadingPanels: React.FC<AlmanacReadingPanelsProps> = ({
         <div
           className={`rounded-2xl p-4 sm:p-5 space-y-3 ${
             isViolet
-              ? 'bg-[#161124] border border-white/[0.06]'
+              ? 'bg-[#14181E] border border-white/[0.06]'
               : 'border border-[#3D3830]/12 bg-[#FAF7F2]'
           }`}
         >
@@ -243,14 +243,14 @@ export const AlmanacReadingPanels: React.FC<AlmanacReadingPanelsProps> = ({
               </div>
               <p
                 className={`text-sm leading-relaxed ${
-                  isViolet ? 'text-[#D4CBE0]' : 'text-[#5C5449]'
+                  isViolet ? 'text-[#D9D2C5]' : 'text-[#5C5449]'
                 }`}
               >
                 {currentMoment
                   ? `Deterministic rhythm for ${focusedDateIso}: ${currentMoment.plainHeadline} ${currentMoment.plainGuidance}`
                   : `Sign in with a saved birth profile to generate your personalised ${activeTabMeta.label.toLowerCase()} calibrated to your life context.`}
               </p>
-              <p className={`text-[11px] ${isViolet ? 'text-[#B3A8C5]' : 'text-[#8B8275]'}`}>
+              <p className={`text-[11px] ${isViolet ? 'text-[#A7A094]' : 'text-[#8B8275]'}`}>
                 Source: Deterministic preview fixture · No AI calls or credit changes occur in preview mode.
               </p>
             </div>
@@ -297,7 +297,7 @@ export const AlmanacReadingPanels: React.FC<AlmanacReadingPanelsProps> = ({
             <div
               className={`rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
                 isViolet
-                  ? 'bg-[#161124] border border-white/[0.06]'
+                  ? 'bg-[#14181E] border border-white/[0.06]'
                   : 'border border-[#3D3830]/10 bg-[#FAF7F2]'
               }`}
             >
@@ -314,7 +314,7 @@ export const AlmanacReadingPanels: React.FC<AlmanacReadingPanelsProps> = ({
                 </div>
                 <p
                   className={`text-xs sm:text-sm leading-relaxed ${
-                    isViolet ? 'text-[#D4CBE0]' : 'text-[#5C5449]'
+                    isViolet ? 'text-[#D9D2C5]' : 'text-[#5C5449]'
                   }`}
                 >
                   Reads your live Vimshottari stack, local sunrise/Hora cadence, and{' '}
@@ -323,7 +323,7 @@ export const AlmanacReadingPanels: React.FC<AlmanacReadingPanelsProps> = ({
                   </strong>{' '}
                   windows for <span className="tabular-nums font-medium">{focusedDateIso}</span>.
                 </p>
-                <p className={`text-[11px] ${isViolet ? 'text-[#B3A8C5]' : 'text-[#8B8275]'}`}>
+                <p className={`text-[11px] ${isViolet ? 'text-[#A7A094]' : 'text-[#8B8275]'}`}>
                   15 credits on fresh generation · Identical cached revisits are free · Practical safety &amp; real deadlines always take priority.
                 </p>
               </div>
@@ -353,7 +353,7 @@ export const AlmanacReadingPanels: React.FC<AlmanacReadingPanelsProps> = ({
               <div
                 className={`rounded-2xl p-4 sm:p-6 space-y-3.5 ${
                   isViolet
-                    ? 'bg-[#161124] border border-white/[0.06]'
+                    ? 'bg-[#14181E] border border-white/[0.06]'
                     : 'border border-[#3D3830]/10 bg-[#FAF7F2]'
                 }`}
               >
@@ -383,7 +383,7 @@ export const AlmanacReadingPanels: React.FC<AlmanacReadingPanelsProps> = ({
                     onClick={() => void handleGenerate(true)}
                     className={`min-h-[40px] inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
                       isViolet
-                        ? 'bg-[#130E20] border border-white/[0.1] hover:bg-white/[0.08] text-[#F2EBDD]'
+                        ? 'bg-[#12151B] border border-white/[0.1] hover:bg-white/[0.08] text-[#F2EBDD]'
                         : 'border border-[#3D3830]/15 bg-[#FDFBF7] hover:bg-[#F1ECE3] text-[#3D3830]'
                     }`}
                   >
@@ -399,7 +399,7 @@ export const AlmanacReadingPanels: React.FC<AlmanacReadingPanelsProps> = ({
                 </div>
 
                 {/* Unboxed inline source attribution */}
-                <p className={`text-[11px] ${isViolet ? 'text-[#B3A8C5]' : 'text-[#8B8275]'}`}>
+                <p className={`text-[11px] ${isViolet ? 'text-[#A7A094]' : 'text-[#8B8275]'}`}>
                   {activeReading.sourceAttribution.join(' · ')}
                   {activeReading.cacheHit ? ' · Cached revisit (0 credits)' : ` · ${activeReading.creditCharged} credits`}
                 </p>
@@ -415,7 +415,7 @@ export const AlmanacReadingPanels: React.FC<AlmanacReadingPanelsProps> = ({
                 <div
                   className={`rounded-xl px-4 py-3 space-y-1 ${
                     isViolet
-                      ? 'bg-[#130E20] border border-white/[0.06]'
+                      ? 'bg-[#12151B] border border-white/[0.06]'
                       : 'border border-[#3D3830]/10 bg-[#FDFBF7]'
                   }`}
                 >
@@ -428,7 +428,7 @@ export const AlmanacReadingPanels: React.FC<AlmanacReadingPanelsProps> = ({
                   </p>
                   <p
                     className={`text-xs sm:text-sm leading-relaxed ${
-                      isViolet ? 'text-[#D4CBE0]' : 'text-[#5C5449]'
+                      isViolet ? 'text-[#D9D2C5]' : 'text-[#5C5449]'
                     }`}
                   >
                     {activeReading.activeLensGuidance}
@@ -438,7 +438,7 @@ export const AlmanacReadingPanels: React.FC<AlmanacReadingPanelsProps> = ({
                 {/* Practical Precedence Note */}
                 <div
                   className={`flex items-start gap-2 text-xs pt-1 ${
-                    isViolet ? 'text-[#D4CBE0]' : 'text-[#5C5449]'
+                    isViolet ? 'text-[#D9D2C5]' : 'text-[#5C5449]'
                   }`}
                 >
                   <ShieldCheck
@@ -484,7 +484,7 @@ export const AlmanacReadingPanels: React.FC<AlmanacReadingPanelsProps> = ({
                     <div
                       className={`rounded-2xl p-4 sm:p-5 space-y-2 ${
                         isViolet
-                          ? 'bg-[#161124] border border-white/[0.06]'
+                          ? 'bg-[#14181E] border border-white/[0.06]'
                           : 'border border-[#3D3830]/10 bg-[#FAF7F2]'
                       }`}
                     >
@@ -521,7 +521,7 @@ export const AlmanacReadingPanels: React.FC<AlmanacReadingPanelsProps> = ({
                     <div
                       className={`rounded-2xl p-4 space-y-2.5 ${
                         isViolet
-                          ? 'bg-[#130E20] border border-[#6EE7B7]/20'
+                          ? 'bg-[#12151B] border border-[#6EE7B7]/20'
                           : 'border border-[#2D6A4F]/25 bg-[#FAF7F2]'
                       }`}
                     >
@@ -533,7 +533,7 @@ export const AlmanacReadingPanels: React.FC<AlmanacReadingPanelsProps> = ({
                         Supportive Windows
                       </h4>
                       {activeReading.supportiveWindows.length === 0 ? (
-                        <p className={`text-xs ${isViolet ? 'text-[#D4CBE0]' : 'text-[#5C5449]'}`}>
+                        <p className={`text-xs ${isViolet ? 'text-[#D9D2C5]' : 'text-[#5C5449]'}`}>
                           Steady baseline support; pace priorities calmly through active Horas.
                         </p>
                       ) : (
@@ -561,7 +561,7 @@ export const AlmanacReadingPanels: React.FC<AlmanacReadingPanelsProps> = ({
                               </div>
                               <p
                                 className={`text-xs leading-relaxed ${
-                                  isViolet ? 'text-[#D4CBE0]' : 'text-[#5C5449]'
+                                  isViolet ? 'text-[#D9D2C5]' : 'text-[#5C5449]'
                                 }`}
                               >
                                 {win.guidance}
@@ -587,7 +587,7 @@ export const AlmanacReadingPanels: React.FC<AlmanacReadingPanelsProps> = ({
                         Watchful &amp; Friction Windows
                       </h4>
                       {activeReading.watchfulWindows.length === 0 ? (
-                        <p className={`text-xs ${isViolet ? 'text-[#D4CBE0]' : 'text-[#5C5449]'}`}>
+                        <p className={`text-xs ${isViolet ? 'text-[#D9D2C5]' : 'text-[#5C5449]'}`}>
                           No heavy friction clusters flagged; remain mindful during daily Rahu Kaal.
                         </p>
                       ) : (
@@ -615,7 +615,7 @@ export const AlmanacReadingPanels: React.FC<AlmanacReadingPanelsProps> = ({
                               </div>
                               <p
                                 className={`text-xs leading-relaxed ${
-                                  isViolet ? 'text-[#D4CBE0]' : 'text-[#5C5449]'
+                                  isViolet ? 'text-[#D9D2C5]' : 'text-[#5C5449]'
                                 }`}
                               >
                                 {win.guidance}
@@ -631,7 +631,7 @@ export const AlmanacReadingPanels: React.FC<AlmanacReadingPanelsProps> = ({
                   <div
                     className={`rounded-2xl px-4 py-3 text-[11px] space-y-1 ${
                       isViolet
-                        ? 'bg-[#130E20] border border-white/[0.06] text-[#B3A8C5]'
+                        ? 'bg-[#12151B] border border-white/[0.06] text-[#A7A094]'
                         : 'border border-[#3D3830]/10 bg-[#F1ECE3]/60 text-[#5C5449]'
                     }`}
                   >

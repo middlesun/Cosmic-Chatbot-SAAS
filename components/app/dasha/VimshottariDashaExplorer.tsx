@@ -535,7 +535,7 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
     const askUrl = previewMode ? `${askUrlBase}&preview=1` : askUrlBase;
 
     const containerSurfaceStyle: React.CSSProperties = {
-      backgroundColor: '#1B152A',
+      backgroundColor: '#171B21',
       boxShadow: [
         'inset 0 1px 0 rgba(255, 248, 232, 0.24)',
         'inset 0 -18px 34px -22px rgba(8, 6, 14, 0.55)',
@@ -558,7 +558,7 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
       ) : (
         <div
           data-preview-slot={level}
-          className="rounded-2xl border border-white/[0.14] bg-[#130E21]/78 backdrop-blur-md p-4 sm:p-5 text-[#FAF7F2]"
+          className="rounded-2xl border border-white/[0.14] bg-[#12151B]/78 backdrop-blur-md p-4 sm:p-5 text-[#FAF7F2]"
         >
           {loadingLazyChart ? (
             <div className="flex items-center gap-3 text-sm text-[#FAF7F2]/80">
@@ -591,17 +591,17 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
         }
         style={containerSurfaceStyle}
       >
-        {/* Bespoke midnight-indigo & deep purple painted cosmic surface */}
+        {/* Bespoke smoked obsidian plaster & antique brass horizon painting */}
         <img
           src={DASHA_COSMIC_BACKDROP_ART}
           alt=""
           aria-hidden="true"
           referrerPolicy="no-referrer"
-          className="pointer-events-none select-none absolute inset-0 h-full w-full object-cover object-center scale-[1.14]"
+          className="pointer-events-none select-none absolute inset-0 h-full w-full object-cover object-bottom scale-[1.03]"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#110D1D]/42 via-[#110D1D]/22 to-[#0D0A16]/54"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#11151B]/58 via-[#12161C]/36 to-[#0E1116]/72"
         />
 
         <div
@@ -838,7 +838,7 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
             ) : (
               <div
                 data-details-slot="true"
-                className="rounded-2xl border border-white/[0.14] bg-[#130E21]/78 backdrop-blur-md p-4 sm:p-5 text-[#FAF7F2]"
+                className="rounded-2xl border border-white/[0.14] bg-[#12151B]/78 backdrop-blur-md p-4 sm:p-5 text-[#FAF7F2]"
               >
                 {loadingLazyChart ? (
                   <div className="flex items-center gap-3 text-sm text-[#FAF7F2]/80">
@@ -1575,7 +1575,7 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
         aria-label="Selected Life Period Insight"
         className={
           themeVariant === 'violet'
-            ? 'rounded-3xl border border-white/[0.08] bg-[#1B152A] p-5 sm:p-7 space-y-5 text-[#FAF7F2] shadow-[0_24px_60px_-32px_rgba(13,10,22,0.85)]'
+            ? 'rounded-3xl border border-white/[0.08] bg-[#171B21] p-5 sm:p-7 space-y-5 text-[#FAF7F2] shadow-[0_24px_60px_-32px_rgba(14,17,22,0.85)]'
             : 'rounded-3xl border border-[#3D3830]/15 bg-[#FDFBF7] p-5 sm:p-7 space-y-5'
         }
       >
@@ -1643,7 +1643,7 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
             {focusedNode && (
               <p
                 className={`text-base ${
-                  themeVariant === 'violet' ? 'text-[#D4CBE0]' : 'text-[#5C5449]'
+                  themeVariant === 'violet' ? 'text-[#D9D2C5]' : 'text-[#5C5449]'
                 }`}
               >
                 Window:{' '}
@@ -1768,7 +1768,7 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
                 key={`${role}-${insight.planet}`}
                 className={
                   themeVariant === 'violet'
-                    ? 'rounded-2xl border border-white/[0.08] bg-[#130E21]/88 p-4 space-y-2.5 min-w-0'
+                    ? 'rounded-2xl border border-white/[0.08] bg-[#12151B]/88 p-4 space-y-2.5 min-w-0'
                     : 'rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2] p-4 space-y-2.5 min-w-0'
                 }
               >
@@ -1811,7 +1811,7 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
 
                 <div
                   className={`space-y-1 text-sm ${
-                    themeVariant === 'violet' ? 'text-[#D4CBE0]' : 'text-[#5C5449]'
+                    themeVariant === 'violet' ? 'text-[#D9D2C5]' : 'text-[#5C5449]'
                   }`}
                 >
                   {insight.sign && (
@@ -1870,7 +1870,7 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
                 <p
                   className={`pt-2 border-t text-sm leading-relaxed ${
                     themeVariant === 'violet'
-                      ? 'border-white/[0.08] text-[#D4CBE0]'
+                      ? 'border-white/[0.08] text-[#D9D2C5]'
                       : 'border-[#3D3830]/10 text-[#5C5449]'
                   }`}
                 >

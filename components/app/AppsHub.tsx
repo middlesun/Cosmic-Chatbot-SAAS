@@ -17,6 +17,15 @@ import {
   type ExperienceEntry,
 } from '../../lib/experienceDirectory';
 import { getSupabaseImageUrl } from '../../lib/supabaseAssets';
+import { buildPexelsGradientUrl } from './home/HomeVisualPrimitives';
+
+const PREVIEW_TIMING_GRADIENT_BG: Record<string, string> = {
+  'daily-horoscope': buildPexelsGradientUrl('7135053', 640, 400),
+  'weekly-horoscope': buildPexelsGradientUrl('7135005', 640, 400),
+  'monthly-horoscope': buildPexelsGradientUrl('7134990', 640, 400),
+  'current-transits': buildPexelsGradientUrl('7134986', 640, 400),
+  'dasha-analysis': buildPexelsGradientUrl('7135012', 640, 400),
+};
 
 const FLAGSHIP_ARTWORK: Record<string, string> = {
   'instant-clarity': getSupabaseImageUrl('dash_v7_reports_1797505822668.jpg'),
@@ -329,7 +338,7 @@ const AppsHub: React.FC = () => {
       </section>
 
       {showCuratedShelves ? (
-        <div className="space-y-9 sm:space-y-11">
+        <div key="curated-all" className="space-y-9 sm:space-y-11">
           {/* 1. Flagship Editorial Shelf: Instant Clarity & Life Portrait */}
           <section className="space-y-3.5">
             <div className="flex items-baseline justify-between gap-2">
@@ -340,12 +349,16 @@ const AppsHub: React.FC = () => {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-5">
-              {flagshipEntries.map((entry) => {
+              {flagshipEntries.map((entry, idx) => {
                 const fav = isFavorite(entry.id);
                 const bgUrl = FLAGSHIP_ARTWORK[entry.slug];
                 return (
-                  <article
+                  <div
                     key={entry.id}
+                    className="min-w-0 flex flex-col [&>*]:flex-1 animate-cc-card-float"
+                    style={{ animationDelay: `${Math.min(idx * 42, 420)}ms` }}
+                  >
+                  <article
                     className="group relative flex flex-col justify-between overflow-hidden rounded-[24px] border border-[rgba(61,56,48,0.14)] bg-[#1B2129] text-[#F4EFE6] min-h-[196px] sm:min-h-[224px] p-5 sm:p-6 shadow-[0_14px_34px_-18px_rgba(21,25,30,0.45)] transition-transform duration-200 hover:-translate-y-0.5"
                   >
                     <button
@@ -410,6 +423,7 @@ const AppsHub: React.FC = () => {
                       <ArrowRight className="h-4 w-4 shrink-0 text-[#E6D3B3] transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
                     </div>
                   </article>
+                  </div>
                 );
               })}
             </div>
@@ -424,23 +438,28 @@ const AppsHub: React.FC = () => {
               <span className="text-xs text-[#6E665B]">Live cycles &amp; windows</span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5">
-              {timingEntries.map((entry) => (
-                <ExperienceCard
+              {timingEntries.map((entry, idx) => (
+                <div
                   key={entry.id}
-                  variant="app"
-                  title={entry.title}
-                  subtitle={entry.subtitle}
-                  iconKey={entry.iconKey}
-                  monogramPalette={entry.monogramPalette}
-                  actionLabel="Open"
-                  isFavorite={isFavorite(entry.id)}
-                  onToggleFavorite={(e) => {
-                    e.stopPropagation();
-                    toggleFavorite(entry);
-                  }}
-                  onOpen={() => handleOpenEntry(entry)}
-                  compact
-                />
+                  className="min-w-0 flex flex-col [&>*]:flex-1 animate-cc-card-float"
+                  style={{ animationDelay: `${Math.min((idx + 2) * 42, 420)}ms` }}
+                >
+                  <ExperienceCard
+                    variant="app"
+                    title={entry.title}
+                    subtitle={entry.subtitle}
+                    iconKey={entry.iconKey}
+                    monogramPalette={entry.monogramPalette}
+                    actionLabel="Open"
+                    isFavorite={isFavorite(entry.id)}
+                    onToggleFavorite={(e) => {
+                      e.stopPropagation();
+                      toggleFavorite(entry);
+                    }}
+                    onOpen={() => handleOpenEntry(entry)}
+                    compact
+                  />
+                </div>
               ))}
             </div>
           </section>
@@ -457,27 +476,33 @@ const AppsHub: React.FC = () => {
                 </span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-3.5">
-                {group.entries.map((entry) => {
+                {group.entries.map((entry, idx) => {
                   const meta = getMiniAppMeta(entry);
                   return (
-                    <ExperienceCard
+                    <div
                       key={entry.id}
-                      variant="app"
-                      title={entry.title}
-                      subtitle={entry.subtitle}
-                      metaLabel={meta.metaLabel}
-                      iconKey={entry.iconKey}
-                      iconUrl={meta.iconUrl}
-                      monogramPalette={entry.monogramPalette}
-                      actionLabel="Open app"
-                      isFavorite={isFavorite(entry.id)}
-                      onToggleFavorite={(e) => {
-                        e.stopPropagation();
-                        toggleFavorite(entry);
-                      }}
-                      onOpen={() => handleOpenEntry(entry)}
-                      compact
-                    />
+                      className="min-w-0 flex flex-col [&>*]:flex-1 animate-cc-card-float"
+                      style={{ animationDelay: `${Math.min(idx * 42, 420)}ms` }}
+                    >
+                      <ExperienceCard
+                        variant="app"
+                        title={entry.title}
+                        subtitle={entry.subtitle}
+                        metaLabel={meta.metaLabel}
+                        iconKey={entry.iconKey}
+                        iconUrl={meta.iconUrl}
+                        monogramPalette={entry.monogramPalette}
+                        actionLabel="Open app"
+                        isFavorite={isFavorite(entry.id)}
+                        onToggleFavorite={(e) => {
+                          e.stopPropagation();
+                          toggleFavorite(entry);
+                        }}
+                        onOpen={() => handleOpenEntry(entry)}
+                        compact
+                        cardBackgroundUrl={PREVIEW_TIMING_GRADIENT_BG[entry.slug] || null}
+                      />
+                    </div>
                   );
                 })}
               </div>
@@ -493,12 +518,16 @@ const AppsHub: React.FC = () => {
               <span className="text-xs text-[#6E665B]">Study your placements plainly</span>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-5">
-              {learnEntries.map((entry) => {
+              {learnEntries.map((entry, idx) => {
                 const fav = isFavorite(entry.id);
                 const bgUrl = LEARN_ARTWORK[entry.slug];
                 return (
-                  <article
+                  <div
                     key={entry.id}
+                    className="min-w-0 flex flex-col [&>*]:flex-1 animate-cc-card-float"
+                    style={{ animationDelay: `${Math.min((idx + 2) * 42, 420)}ms` }}
+                  >
+                  <article
                     className="group relative overflow-hidden rounded-[22px] border border-[rgba(61,56,48,0.12)] bg-[#FFFFFF] p-5 sm:p-5.5 flex flex-col justify-between gap-3 shadow-[0_1px_2px_rgba(61,56,48,0.05),0_6px_18px_-12px_rgba(61,56,48,0.12)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[rgba(139,115,85,0.42)]"
                   >
                     <button
@@ -554,6 +583,7 @@ const AppsHub: React.FC = () => {
                       </button>
                     </div>
                   </article>
+                  </div>
                 );
               })}
             </div>
@@ -614,28 +644,37 @@ const AppsHub: React.FC = () => {
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
-              {filteredEntries.map((entry) => {
+            <div
+              key={`${activeCategory}:${searchQuery.trim()}`}
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5"
+            >
+              {filteredEntries.map((entry, idx) => {
                 const meta = getMiniAppMeta(entry);
                 return (
-                  <ExperienceCard
-                    key={entry.id}
-                    variant="app"
-                    title={entry.title}
-                    subtitle={entry.subtitle}
-                    metaLabel={meta.metaLabel}
-                    iconKey={entry.iconKey}
-                    iconUrl={meta.iconUrl}
-                    monogramPalette={entry.monogramPalette}
-                    actionLabel="Open"
-                    isFavorite={isFavorite(entry.id)}
-                    onToggleFavorite={(e) => {
-                      e.stopPropagation();
-                      toggleFavorite(entry);
-                    }}
-                    onOpen={() => handleOpenEntry(entry)}
-                    compact
-                  />
+                  <div
+                    key={`${activeCategory}:${entry.id}`}
+                    className="min-w-0 flex flex-col [&>*]:flex-1 animate-cc-card-float"
+                    style={{ animationDelay: `${Math.min(idx * 42, 420)}ms` }}
+                  >
+                    <ExperienceCard
+                      variant="app"
+                      title={entry.title}
+                      subtitle={entry.subtitle}
+                      metaLabel={meta.metaLabel}
+                      iconKey={entry.iconKey}
+                      iconUrl={meta.iconUrl}
+                      monogramPalette={entry.monogramPalette}
+                      actionLabel="Open"
+                      isFavorite={isFavorite(entry.id)}
+                      onToggleFavorite={(e) => {
+                        e.stopPropagation();
+                        toggleFavorite(entry);
+                      }}
+                      onOpen={() => handleOpenEntry(entry)}
+                      compact
+                      cardBackgroundUrl={PREVIEW_TIMING_GRADIENT_BG[entry.slug] || null}
+                    />
+                  </div>
                 );
               })}
             </div>

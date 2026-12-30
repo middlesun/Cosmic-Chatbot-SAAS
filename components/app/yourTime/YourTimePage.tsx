@@ -253,7 +253,7 @@ export const YourTimePage: React.FC = () => {
         {/* Sticky Single-Row Celestial Violet 5-Tab Navigation Bar */}
         <nav
           aria-label="Your Time views"
-          className="yt-violet sticky top-2 z-30 rounded-2xl bg-[#161124] border border-white/[0.08] p-1.5 shadow-[0_14px_34px_-18px_rgba(13,10,22,0.72)]"
+          className="yt-violet sticky top-2 z-30 rounded-2xl bg-[#14181E] border border-white/[0.08] p-1.5 shadow-[0_14px_34px_-18px_rgba(14,17,22,0.72)]"
         >
           <div
             role="tablist"
@@ -280,7 +280,7 @@ export const YourTimePage: React.FC = () => {
                   className={`min-h-[44px] shrink-0 sm:flex-1 rounded-xl px-4 sm:px-5 py-2.5 text-xs sm:text-[13px] whitespace-nowrap transition-all duration-150 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E0BF7A]/70 ${
                     isSelected
                       ? 'bg-gradient-to-b from-[#E0BF7A] to-[#BC954E] font-bold text-[#171224] shadow-[inset_0_1px_0_rgba(255,250,235,0.65)]'
-                      : 'font-semibold text-[#D4CBE0] hover:text-[#FAF7F2] hover:bg-white/[0.06]'
+                      : 'font-semibold text-[#D9D2C5] hover:text-[#FAF7F2] hover:bg-white/[0.06]'
                   }`}
                 >
                   {tab.label}
@@ -292,7 +292,7 @@ export const YourTimePage: React.FC = () => {
 
         {/* Dismissible Deliberate Cross-Tab Handoff Banner */}
         {activeBanner && (
-          <div className="yt-violet rounded-xl bg-[#1B152A] border border-[#E0BF7A]/25 px-4 py-2.5 flex items-center justify-between gap-3 text-xs text-[#F2EBDD]">
+          <div className="yt-violet rounded-xl bg-[#171B21] border border-[#E0BF7A]/25 px-4 py-2.5 flex items-center justify-between gap-3 text-xs text-[#F2EBDD]">
             <div className="flex flex-wrap items-center gap-1.5 min-w-0">
               <Sparkles className="h-3.5 w-3.5 text-[#E0BF7A] shrink-0" aria-hidden="true" />
               <span>
@@ -322,7 +322,7 @@ export const YourTimePage: React.FC = () => {
               type="button"
               onClick={() => setHandoffBanner(null)}
               aria-label="Dismiss handoff notice"
-              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#D4CBE0] hover:text-[#FAF7F2] hover:bg-white/[0.08] transition-colors cursor-pointer"
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#D9D2C5] hover:text-[#FAF7F2] hover:bg-white/[0.08] transition-colors cursor-pointer"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -357,9 +357,9 @@ export const YourTimePage: React.FC = () => {
             >
               <React.Suspense
                 fallback={
-                  <div className="yt-violet rounded-2xl sm:rounded-3xl bg-[#1B152A] p-8 sm:p-10 text-center space-y-2 shadow-[0_24px_60px_-28px_rgba(13,10,22,0.85)]">
+                  <div className="yt-violet rounded-2xl sm:rounded-3xl bg-[#171B21] p-8 sm:p-10 text-center space-y-2 shadow-[0_24px_60px_-28px_rgba(14,17,22,0.85)]">
                     <p className="text-base font-bold text-[#FAF7F2]">Loading Overview…</p>
-                    <p className="text-xs text-[#D4CBE0]">
+                    <p className="text-xs text-[#D9D2C5]">
                       Preparing your life chapters and planetary backdrop.
                     </p>
                   </div>
@@ -407,9 +407,9 @@ export const YourTimePage: React.FC = () => {
             >
               <React.Suspense
                 fallback={
-                  <div className="yt-violet rounded-2xl sm:rounded-3xl bg-[#1B152A] p-8 sm:p-10 text-center space-y-2 shadow-[0_24px_60px_-28px_rgba(13,10,22,0.85)]">
+                  <div className="yt-violet rounded-2xl sm:rounded-3xl bg-[#171B21] p-8 sm:p-10 text-center space-y-2 shadow-[0_24px_60px_-28px_rgba(14,17,22,0.85)]">
                     <p className="text-base font-bold text-[#FAF7F2]">Loading Deep Timing…</p>
-                    <p className="text-xs text-[#D4CBE0]">
+                    <p className="text-xs text-[#D9D2C5]">
                       Preparing multi-clock periods, convergence windows, and timing evaluation.
                     </p>
                   </div>

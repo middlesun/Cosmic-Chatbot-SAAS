@@ -289,14 +289,14 @@ const DashaTrackerPage: React.FC<DashaTrackerPageProps> = ({
     if (isViolet) {
       return (
         <div className={embedded ? 'yt-violet py-4' : 'max-w-3xl mx-auto py-12 px-4 yt-violet'}>
-          <div className="rounded-2xl sm:rounded-3xl bg-[#1B152A] border border-white/[0.08] p-8 sm:p-10 text-center space-y-4 shadow-[0_24px_60px_-28px_rgba(13,10,22,0.85)]">
-            <div className="mx-auto h-12 w-12 rounded-2xl bg-[#130E20] border border-[#E0BF7A]/25 flex items-center justify-center text-[#E0BF7A]">
+          <div className="rounded-2xl sm:rounded-3xl bg-[#171B21] border border-white/[0.08] p-8 sm:p-10 text-center space-y-4 shadow-[0_24px_60px_-28px_rgba(14,17,22,0.85)]">
+            <div className="mx-auto h-12 w-12 rounded-2xl bg-[#12151B] border border-[#E0BF7A]/25 flex items-center justify-center text-[#E0BF7A]">
               <Clock className="h-6 w-6" />
             </div>
             <h2 className="text-2xl sm:text-3xl font-bold text-[#FAF7F2] tracking-tight">
               Add a Birth Profile to Unlock Life Chapters
             </h2>
-            <p className="text-sm sm:text-base text-[#D4CBE0] max-w-lg mx-auto leading-relaxed">
+            <p className="text-sm sm:text-base text-[#D9D2C5] max-w-lg mx-auto leading-relaxed">
               Explore your full Vimshottari Mahadasha, Antardasha, and Pratyantardasha timeline from birth through age 80+ with interactive life scrubbing.
             </p>
             <Link
@@ -386,7 +386,7 @@ const DashaTrackerPage: React.FC<DashaTrackerPageProps> = ({
               <button
                 type="button"
                 onClick={() => setReloadNonce((n) => n + 1)}
-                className="min-h-[36px] inline-flex items-center rounded-xl border border-[#FCA5A5]/40 bg-[#1B152A]/60 px-3.5 py-1.5 text-xs font-bold text-[#FAF7F2] hover:bg-[#1B152A]"
+                className="min-h-[36px] inline-flex items-center rounded-xl border border-[#FCA5A5]/40 bg-[#171B21]/60 px-3.5 py-1.5 text-xs font-bold text-[#FAF7F2] hover:bg-[#171B21]"
               >
                 Retry
               </button>
@@ -415,7 +415,7 @@ const DashaTrackerPage: React.FC<DashaTrackerPageProps> = ({
 
       {loadingDetail && (
         isViolet ? (
-          <div className="rounded-2xl bg-[#1B152A] border border-white/[0.08] px-5 py-4 flex items-center gap-3 text-sm text-[#F2EBDD]">
+          <div className="rounded-2xl bg-[#171B21] border border-white/[0.08] px-5 py-4 flex items-center gap-3 text-sm text-[#F2EBDD]">
             <RefreshCw className="h-4 w-4 animate-spin text-[#E0BF7A] shrink-0" />
             <span>Loading Vimshottari Dasha timeline…</span>
           </div>
@@ -434,11 +434,11 @@ const DashaTrackerPage: React.FC<DashaTrackerPageProps> = ({
 
       {!loadingDetail && loadedProfile && !chart && (
         isViolet ? (
-          <div className="rounded-2xl sm:rounded-3xl bg-[#1B152A] border border-white/[0.08] p-8 text-center space-y-3">
+          <div className="rounded-2xl sm:rounded-3xl bg-[#171B21] border border-white/[0.08] p-8 text-center space-y-3">
             <h2 className="text-2xl font-bold text-[#FAF7F2]">
               Chart Not Compiled Yet
             </h2>
-            <p className="text-sm sm:text-base text-[#D4CBE0] max-w-lg mx-auto leading-relaxed">
+            <p className="text-sm sm:text-base text-[#D9D2C5] max-w-lg mx-auto leading-relaxed">
               Open Birth Charts to compile {profileLabel}’s astronomical positions, or update their birth details.
             </p>
             <Link
@@ -481,7 +481,7 @@ const DashaTrackerPage: React.FC<DashaTrackerPageProps> = ({
           />
 
           {isViolet ? (
-            <div className="rounded-2xl sm:rounded-3xl bg-[#1B152A] border border-white/[0.08] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-[0_24px_60px_-32px_rgba(13,10,22,0.85)]">
+            <div className="rounded-2xl sm:rounded-3xl bg-[#171B21] border border-white/[0.08] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-[0_24px_60px_-32px_rgba(14,17,22,0.85)]">
               <div className="space-y-1">
                 <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#E0BF7A]">
                   Deep Timing Convergence

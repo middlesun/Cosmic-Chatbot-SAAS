@@ -117,7 +117,7 @@ export const TransitTablesPanel: React.FC<TransitTablesPanelProps> = ({
   };
 
   return (
-    <div className="rounded-2xl border border-white/[0.13] bg-[#161124]/70 backdrop-blur-md overflow-hidden">
+    <div className="rounded-2xl border border-white/[0.13] bg-[#14181E]/70 backdrop-blur-md overflow-hidden">
       {/* Header & view switcher */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-white/[0.1]">
         <div className="inline-flex rounded-xl bg-black/25 p-1 border border-white/[0.08]">

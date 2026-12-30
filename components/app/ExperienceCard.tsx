@@ -36,6 +36,8 @@ export interface ExperienceCardProps {
   tone?: 'light' | 'dark';
   /** Compact density for tight shelves */
   compact?: boolean;
+  /** Optional full-bleed background image URL (leaves all other card styling unchanged) */
+  cardBackgroundUrl?: string | null;
 }
 
 const ExperienceCard: React.FC<ExperienceCardProps> = ({
@@ -59,6 +61,7 @@ const ExperienceCard: React.FC<ExperienceCardProps> = ({
   previewLabel = 'About',
   tone = 'light',
   compact = false,
+  cardBackgroundUrl,
 }) => {
   const isDark = tone === 'dark';
   const isChat = variant === 'chat';
@@ -86,6 +89,18 @@ const ExperienceCard: React.FC<ExperienceCardProps> = ({
           : 'p-4 sm:p-4.5 gap-2.5 hover:-translate-y-0.5'
       } ${cardClasses}`}
     >
+      {cardBackgroundUrl && (
+        <img
+          src={cardBackgroundUrl}
+          alt=""
+          aria-hidden="true"
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          className="pointer-events-none select-none absolute inset-0 h-full w-full object-cover"
+        />
+      )}
+
       {/* App Store-style whole-card click target (no redundant "Open app" button) */}
       {!isChat && (
         <button

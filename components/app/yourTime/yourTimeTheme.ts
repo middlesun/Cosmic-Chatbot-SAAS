@@ -53,11 +53,11 @@ export const YOUR_TIME_TAB_DEFS: ReadonlyArray<{
 
 export const YT_COLORS = {
   canvas: '#FAF7F2',
-  base: '#1B152A',
-  elevated: '#161124',
-  inner: '#130E20',
-  recessed: '#110D1D',
-  bed: '#0D0A16',
+  base: '#171B21',
+  elevated: '#14181E',
+  inner: '#12151B',
+  recessed: '#101318',
+  bed: '#0E1115',
   brass: '#E0BF7A',
   brassBright: '#FBE4B4',
   brassDeep: '#BC954E',
@@ -65,8 +65,8 @@ export const YT_COLORS = {
   violet: '#A78BFA',
   textPrimary: '#FAF7F2',
   textWarm: '#F2EBDD',
-  textSecondary: '#D4CBE0',
-  textMuted: '#B3A8C5',
+  textSecondary: '#D9D2C5',
+  textMuted: '#A7A094',
   support: '#6EE7B7',
   supportTrack: 'rgba(110, 231, 183, 0.14)',
   constraint: '#FCA5A5',
@@ -79,16 +79,16 @@ export const YT_COLORS = {
 export const YT_CLASSES = {
   /** Base Celestial Violet instrument panel (tonal separation, no harsh white outline) */
   shellCard:
-    'rounded-2xl sm:rounded-3xl bg-[#1B152A] text-[#FAF7F2] shadow-[0_24px_60px_-24px_rgba(17,13,29,0.52)]',
+    'rounded-2xl sm:rounded-3xl bg-[#171B21] text-[#FAF7F2] shadow-[0_24px_60px_-24px_rgba(14,17,22,0.52)]',
   /** Secondary section surface seated inside a shell card */
   sectionCard:
-    'rounded-2xl bg-[#161124] text-[#FAF7F2]',
+    'rounded-2xl bg-[#14181E] text-[#FAF7F2]',
   /** Recessed inner metric / sub-card relying on tonal contrast instead of borders */
   innerCard:
-    'rounded-xl bg-[#130E20] text-[#FAF7F2]',
+    'rounded-xl bg-[#12151B] text-[#FAF7F2]',
   /** Deepest chart / timeline trough */
   bedSurface:
-    'rounded-2xl bg-[#0D0A16] text-[#FAF7F2]',
+    'rounded-2xl bg-[#0E1115] text-[#FAF7F2]',
   /** Subtle purposeful divider */
   divider: 'border-white/[0.08]',
   /** Eyebrow label */
@@ -96,23 +96,23 @@ export const YT_CLASSES = {
     'text-[11px] font-bold uppercase tracking-[0.14em] text-[#E0BF7A]',
   /** Section micro-heading */
   sectionHeading:
-    'text-xs font-bold uppercase tracking-[0.12em] text-[#D4CBE0]',
+    'text-xs font-bold uppercase tracking-[0.12em] text-[#D9D2C5]',
   /** Primary champagne brass action button */
   primaryBtn:
     'min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#E0BF7A] to-[#BC954E] px-4 py-2.5 text-xs sm:text-sm font-bold text-[#171224] shadow-[inset_0_1px_0_rgba(255,250,235,0.55)] hover:brightness-105 transition-all cursor-pointer disabled:opacity-50',
   /** Secondary tonal action button */
   secondaryBtn:
-    'min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#130E20] hover:bg-[#231B38] px-3.5 py-2 text-xs font-bold text-[#F2EBDD] transition-colors cursor-pointer disabled:opacity-40',
+    'min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#12151B] hover:bg-[#231B38] px-3.5 py-2 text-xs font-bold text-[#F2EBDD] transition-colors cursor-pointer disabled:opacity-40',
   /** Subtle brass-accented outline button (only for high-value actions) */
   brassOutlineBtn:
-    'min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#130E20] hover:bg-[#231B38] border border-[#E0BF7A]/35 px-4 py-2 text-xs font-bold text-[#FBE4B4] transition-colors cursor-pointer',
+    'min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#12151B] hover:bg-[#231B38] border border-[#E0BF7A]/35 px-4 py-2 text-xs font-bold text-[#FBE4B4] transition-colors cursor-pointer',
   /** Segmented control wrapper */
   segmentedTrack:
-    'inline-flex items-center gap-1 rounded-xl bg-[#110D1D] p-1',
+    'inline-flex items-center gap-1 rounded-xl bg-[#101318] p-1',
   /** Segmented control active pill */
   segmentedActive:
     'bg-[#E0BF7A] text-[#171224] font-bold',
   /** Segmented control inactive pill */
   segmentedInactive:
-    'text-[#D4CBE0] hover:text-[#FAF7F2] hover:bg-white/[0.06] font-semibold',
+    'text-[#D9D2C5] hover:text-[#FAF7F2] hover:bg-white/[0.06] font-semibold',
 } as const;

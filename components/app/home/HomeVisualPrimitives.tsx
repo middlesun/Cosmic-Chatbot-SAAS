@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 
@@ -244,7 +244,7 @@ export const HomeOverlayTile: React.FC<HomeOverlayTileProps> = ({
 };
 
 export interface HomeProductPackageCardProps {
-  imageUrl: string;
+  imageUrl?: string | null;
   title: string;
   priceLabel: string;
   selected?: boolean;
@@ -258,11 +258,10 @@ export interface HomeProductPackageCardProps {
 }
 
 /**
- * Canonical product / package card (`CC-COMP-003`, updated `UI-025`):
- * Full-bleed background artwork filling the entire card with no separate footer.
- * A smoked-obsidian directional bottom scrim (using inline `rgba(21,25,30,...)`
- * so Tailwind v3 CDN never drops opacity steps, never pure `#000000`) guarantees
- * crisp legibility for overlaid title and pricing across bright and dark art.
+ * Canonical product / package card (`CC-COMP-003` — Editorial Plate & Ivory Folio):
+ * Unobstructed full-color photograph plate on top (zero dark gradient overlay),
+ * paired with a warm-ivory metadata band below for crisp title legibility and
+ * razor-aligned pricing across rows.
  */
 export const HomeProductPackageCard: React.FC<HomeProductPackageCardProps> = ({
   imageUrl,
@@ -273,40 +272,54 @@ export const HomeProductPackageCard: React.FC<HomeProductPackageCardProps> = ({
   onClick,
   ariaExpanded,
   ariaControls,
-  aspectClassName = 'aspect-[4/3]',
+  aspectClassName = 'aspect-[16/10]',
   className = '',
   ariaLabel,
 }) => {
+  const hasImage = Boolean(imageUrl && imageUrl.trim());
   const inner = (
     <>
-      <img
-        src={imageUrl}
-        alt=""
-        aria-hidden="true"
-        loading="lazy"
-        decoding="async"
-        referrerPolicy="no-referrer"
-        className="absolute inset-0 h-full w-full object-cover object-center transition-transform duration-500 group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_top,rgba(21,25,30,0.9)_0%,rgba(21,25,30,0.56)_44%,rgba(21,25,30,0.1)_76%,rgba(21,25,30,0)_100%)]"
-      />
-      <div className="relative z-10 mt-auto flex flex-col gap-1 p-3 sm:p-3.5 text-left min-w-0">
-        <p className="text-[13px] sm:text-[13.5px] font-semibold tracking-[-0.014em] text-[#FAF7F2] leading-[1.2] line-clamp-2 drop-shadow-[0_1px_3px_rgba(21,25,30,0.88)]">
+      <div className={`relative w-full ${aspectClassName} shrink-0 overflow-hidden bg-[#F1ECE2]`}>
+        {hasImage && (
+          <img
+            src={imageUrl as string}
+            alt=""
+            aria-hidden="true"
+            loading="lazy"
+            decoding="async"
+            referrerPolicy="no-referrer"
+            className="h-full w-full object-cover object-[50%_28%] transition-transform duration-500 ease-out group-hover:scale-[1.04] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+          />
+        )}
+      </div>
+      <div className="flex flex-1 flex-col justify-between gap-2 border-t border-[#3D3830]/[0.08] bg-[#FDFBF7] px-3 py-2.5 sm:px-3.5 sm:py-3 text-left min-w-0">
+        <p
+          title={title}
+          className="truncate text-[12.5px] sm:text-[13.5px] font-semibold tracking-[-0.015em] text-[#2D2923] leading-[1.3]"
+        >
           {title}
         </p>
-        <p className="font-mono tabular-nums text-[11.5px] sm:text-[12px] font-semibold text-[#F2DFB8] leading-tight drop-shadow-[0_1px_2px_rgba(21,25,30,0.88)]">
-          {priceLabel}
-        </p>
+        <div className="flex items-center justify-between gap-2 border-t border-[#3D3830]/[0.08] pt-2">
+          <span className="font-mono tabular-nums text-[12px] sm:text-[12.5px] font-semibold tracking-[-0.01em] text-[#6A5736] leading-none">
+            {priceLabel}
+          </span>
+          <ArrowRight
+            className={`h-3.5 w-3.5 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5 motion-reduce:transition-none motion-reduce:group-hover:translate-x-0 ${
+              selected
+                ? 'text-[#6A5736]'
+                : 'text-[#8B7355]/70 group-hover:text-[#6A5736]'
+            }`}
+            aria-hidden="true"
+          />
+        </div>
       </div>
     </>
   );
 
-  const sharedClasses = `group relative flex w-full ${aspectClassName} flex-col justify-end overflow-hidden rounded-2xl border bg-[#1B2129] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_14px_28px_-16px_rgba(21,25,30,0.44)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] min-w-0 ${
+  const sharedClasses = `group flex h-full w-full flex-col overflow-hidden rounded-2xl border bg-[#FDFBF7] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_14px_30px_-18px_rgba(45,41,35,0.28)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] min-w-0 ${
     selected
-      ? 'border-[#B8965A] ring-2 ring-[#B8965A]/70 shadow-[0_14px_28px_-16px_rgba(184,150,90,0.48)]'
-      : 'border-[#3D3830]/14 hover:border-[#B8965A]/55 shadow-[0_4px_14px_-10px_rgba(21,25,30,0.28)]'
+      ? 'border-[#B8965A] ring-2 ring-[#B8965A]/55 shadow-[0_14px_30px_-18px_rgba(184,150,90,0.42)]'
+      : 'border-[#3D3830]/[0.12] hover:border-[#B8965A]/60 shadow-[0_4px_16px_-12px_rgba(45,41,35,0.18)]'
   } ${className}`;
 
   if (to) {
@@ -328,5 +341,336 @@ export const HomeProductPackageCard: React.FC<HomeProductPackageCardProps> = ({
     >
       {inner}
     </button>
+  );
+};
+
+export const SOFT_GRADIENT_PHOTO_IDS = [
+  '7135053',
+  '7135005',
+  '7134990',
+  '7134986',
+  '7135012',
+  '7135010',
+  '7135014',
+  '7130543',
+  '7130499',
+  '7130540',
+  '7130498',
+] as const;
+
+export function buildPexelsGradientUrl(id: string, width = 320, height = 320): string {
+  return `https://images.pexels.com/photos/${id}/pexels-photo-${id}.jpeg?auto=compress&cs=tinysrgb&w=${width}&h=${height}&fit=crop`;
+}
+
+interface MineralPaletteToken {
+  surface: string;
+  glow: string;
+  rim: string;
+}
+
+const MINERAL_ICON_PALETTES: Readonly<Record<string, MineralPaletteToken>> = {
+  // Timing & cycles — Midnight Indigo-Slate
+  daily_timing: {
+    surface: 'linear-gradient(155deg, #242C3A 0%, #151B24 100%)',
+    glow: 'radial-gradient(circle at 50% 48%, rgba(212, 193, 151, 0.20) 0%, rgba(128, 148, 178, 0.06) 42%, transparent 72%)',
+    rim: 'rgba(186, 172, 144, 0.24)',
+  },
+  // Love & bonds — Smoked Plum-Umber
+  love: {
+    surface: 'linear-gradient(155deg, #352328 0%, #1F1417 100%)',
+    glow: 'radial-gradient(circle at 50% 48%, rgba(224, 194, 154, 0.21) 0%, rgba(182, 128, 134, 0.07) 42%, transparent 72%)',
+    rim: 'rgba(206, 176, 148, 0.24)',
+  },
+  // Career & wealth — Deep Antique Pine
+  money_career: {
+    surface: 'linear-gradient(155deg, #212E2A 0%, #131B18 100%)',
+    glow: 'radial-gradient(circle at 50% 48%, rgba(216, 196, 150, 0.20) 0%, rgba(114, 156, 142, 0.07) 42%, transparent 72%)',
+    rim: 'rgba(184, 178, 148, 0.24)',
+  },
+  // Mind & reflection — Warm Espresso-Bronze
+  mind_wellness: {
+    surface: 'linear-gradient(155deg, #332920 0%, #1E1812 100%)',
+    glow: 'radial-gradient(circle at 50% 48%, rgba(228, 204, 154, 0.24) 0%, rgba(184, 146, 98, 0.07) 42%, transparent 72%)',
+    rim: 'rgba(210, 188, 146, 0.26)',
+  },
+  // Chart & foundation — Obsidian Slate
+  self_chart: {
+    surface: 'linear-gradient(155deg, #232831 0%, #14181E 100%)',
+    glow: 'radial-gradient(circle at 50% 48%, rgba(220, 200, 158, 0.21) 0%, rgba(154, 162, 176, 0.05) 42%, transparent 72%)',
+    rim: 'rgba(204, 187, 152, 0.24)',
+  },
+};
+
+const MINERAL_GRAIN_URI =
+  "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Cfilter id='m'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.95' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.94  0 0 0 0 0.89  0 0 0 0 0.78  0 0 0 0.08 0'/%3E%3C/filter%3E%3Crect width='96' height='96' filter='url(%23m)'/%3E%3C/svg%3E\")";
+
+/**
+ * Bespoke monoline + single solid brass-accent astronomical emblems.
+ * Replaces generic SaaS Lucide icons (Hash, Briefcase, ShieldCheck, RefreshCw)
+ * for core Homepage apps while falling back cleanly for any future app slugs.
+ */
+function renderBespokeObservatoryEmblem(slug?: string): React.ReactNode | null {
+  if (!slug) return null;
+  const s = slug.toLowerCase();
+  const baseProps = {
+    viewBox: '0 0 32 32',
+    width: 28,
+    height: 28,
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 1.65,
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
+    'aria-hidden': true as const,
+    className: 'h-6 w-6 sm:h-[29px] sm:w-[29px]',
+  };
+
+  // Numerology — Sacred geometric triangle inside hairline circle + apex node
+  if (s.includes('numerology')) {
+    return (
+      <svg {...baseProps}>
+        <circle cx="16" cy="16" r="10.2" opacity="0.46" />
+        <path d="M16 7.5L24.2 21.8H7.8L16 7.5Z" />
+        <circle cx="16" cy="16.9" r="1.8" fill="currentColor" stroke="none" />
+      </svg>
+    );
+  }
+  // Breakup Closure — Open horizon circle + quiet parting crescent
+  if (s.includes('breakup') || s.includes('closure')) {
+    return (
+      <svg {...baseProps}>
+        <path d="M18.6 7.2a9 9 0 1 0 6.2 14.3" opacity="0.48" />
+        <path d="M14.5 9.2a6.8 6.8 0 0 0 0 13.6 5.6 5.6 0 0 1 0-13.6Z" />
+        <circle cx="22.8" cy="10.6" r="1.5" fill="currentColor" stroke="none" />
+      </svg>
+    );
+  }
+  // Compatibility / Chart Matching — Overlapping vesica eclipse arcs + shared central star
+  if (s.includes('compat') || s.includes('matching') || s.includes('synastry')) {
+    return (
+      <svg {...baseProps}>
+        <circle cx="12.6" cy="16" r="6.8" />
+        <circle cx="19.4" cy="16" r="6.8" opacity="0.62" />
+        <circle cx="16" cy="16" r="1.7" fill="currentColor" stroke="none" />
+      </svg>
+    );
+  }
+  // Love Forecast — Tilted crescent moon cradling a Venus star
+  if (s.includes('love')) {
+    return (
+      <svg {...baseProps}>
+        <path d="M19.8 7.6a8.8 8.8 0 1 0 4.6 14.9 7.1 7.1 0 0 1-9.9-9.9 8.7 8.7 0 0 1 5.3-5Z" />
+        <path d="M21.4 10.6v4M19.4 12.6h4" strokeWidth="1.4" opacity="0.85" />
+        <circle cx="21.4" cy="12.6" r="1.15" fill="currentColor" stroke="none" />
+      </svg>
+    );
+  }
+  // Dasha Analysis — Orbital hourglass / dual chapter rings + current-node bead
+  if (s.includes('dasha')) {
+    return (
+      <svg {...baseProps}>
+        <path d="M9.6 7.4h12.8M9.6 24.6h12.8" opacity="0.58" />
+        <path d="M10.8 7.4c0 4.2 5.2 5.8 5.2 8.6s-5.2 4.4-5.2 8.6" />
+        <path d="M21.2 7.4c0 4.2-5.2 5.8-5.2 8.6s5.2 4.4 5.2 8.6" />
+        <circle cx="16" cy="16" r="1.7" fill="currentColor" stroke="none" />
+      </svg>
+    );
+  }
+  // Career Navigator / Wealth / Salary — Brass astrolabe zenith needle + north star
+  if (s.includes('career') || s.includes('salary') || s.includes('wealth')) {
+    return (
+      <svg {...baseProps}>
+        <circle cx="16" cy="16" r="9.6" opacity="0.46" />
+        <path d="M16 6.2L18.4 16L16 25.8L13.6 16L16 6.2Z" />
+        <path d="M9.6 16H22.4" opacity="0.5" />
+        <circle cx="16" cy="16" r="1.7" fill="currentColor" stroke="none" />
+      </svg>
+    );
+  }
+  // Pattern Decoder / Relationship Patterns — Lissajous harmonic loop + dual anchor nodes
+  if (s.includes('pattern')) {
+    return (
+      <svg {...baseProps}>
+        <path d="M6.8 16c0-4.2 4.4-5.8 9.2 0s9.2 4.2 9.2 0-4.4-5.8-9.2 0-9.2 4.2-9.2 0Z" />
+        <circle cx="11.2" cy="16" r="1.45" fill="currentColor" stroke="none" />
+        <circle cx="20.8" cy="16" r="1.45" fill="currentColor" stroke="none" opacity="0.72" />
+      </svg>
+    );
+  }
+  // Soul Compass / Cosmic Archetype / Affirmations — 4-point polar star + meridian ring
+  if (s.includes('soul') || s.includes('compass') || s.includes('archetype') || s.includes('affirmation')) {
+    return (
+      <svg {...baseProps}>
+        <circle cx="16" cy="16" r="8.6" opacity="0.42" />
+        <path d="M16 5.6L18.1 13.9L26.4 16L18.1 18.1L16 26.4L13.9 18.1L5.6 16L13.9 13.9L16 5.6Z" />
+        <circle cx="16" cy="16" r="1.5" fill="currentColor" stroke="none" />
+      </svg>
+    );
+  }
+  // Birth Chart Breakdown — Subtle North Indian diamond-in-square lattice
+  if (s.includes('breakdown') || s.includes('chart')) {
+    return (
+      <svg {...baseProps}>
+        <rect x="7" y="7" width="18" height="18" rx="1.6" opacity="0.52" />
+        <path d="M16 7L25 16L16 25L7 16L16 7Z" />
+        <path d="M7 7L25 25M25 7L7 25" opacity="0.34" />
+        <circle cx="16" cy="16" r="1.6" fill="currentColor" stroke="none" />
+      </svg>
+    );
+  }
+  // Time Tracker / Transits / Daily / Weekly / Monthly — Ephemeris dial + transit bead
+  if (s.includes('time') || s.includes('transit') || s.includes('horoscope')) {
+    return (
+      <svg {...baseProps}>
+        <circle cx="16" cy="16" r="10.2" opacity="0.46" />
+        <circle cx="16" cy="16" r="5.6" opacity="0.72" />
+        <path d="M16 5.8V9.2M16 22.8V26.2" opacity="0.5" />
+        <circle cx="23.2" cy="8.9" r="1.8" fill="currentColor" stroke="none" />
+      </svg>
+    );
+  }
+  // Dream Interpreter / Planet Strength
+  if (s.includes('dream') || s.includes('planet') || s.includes('jupiter')) {
+    return (
+      <svg {...baseProps}>
+        <ellipse cx="16" cy="16" rx="11.2" ry="4.4" transform="rotate(-24 16 16)" opacity="0.58" />
+        <circle cx="16" cy="16" r="5.2" />
+        <circle cx="24.2" cy="12" r="1.4" fill="currentColor" stroke="none" />
+      </svg>
+    );
+  }
+  return null;
+}
+
+export interface HomeAppStoreCardProps {
+  slug?: string;
+  title: string;
+  category?: string;
+  destination: string;
+  icon: React.ReactNode;
+  statusNode?: React.ReactNode;
+  onNavigate: () => void;
+}
+
+export const HomeAppStoreCard: React.FC<HomeAppStoreCardProps> = ({
+  slug,
+  title,
+  category,
+  destination,
+  icon,
+  statusNode,
+  onNavigate,
+}) => {
+  const palette =
+    (category && MINERAL_ICON_PALETTES[category]) ||
+    (slug?.includes('love') || slug?.includes('breakup') || slug?.includes('compat') || slug?.includes('matching')
+      ? MINERAL_ICON_PALETTES.love
+      : slug?.includes('career') || slug?.includes('salary') || slug?.includes('wealth')
+      ? MINERAL_ICON_PALETTES.money_career
+      : slug?.includes('dasha') || slug?.includes('time') || slug?.includes('transit') || slug?.includes('horoscope')
+      ? MINERAL_ICON_PALETTES.daily_timing
+      : slug?.includes('soul') || slug?.includes('affirmation') || slug?.includes('dream') || slug?.includes('pattern')
+      ? MINERAL_ICON_PALETTES.mind_wellness
+      : MINERAL_ICON_PALETTES.self_chart);
+  const bespokeEmblem = renderBespokeObservatoryEmblem(slug);
+
+  return (
+    <Link
+      to={destination}
+      onClick={onNavigate}
+      className="group flex items-center gap-3 sm:gap-3.5 min-w-0 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
+    >
+      {/* Deep Mineral & Brass satin medallion: muted museum pigment + soft internal glow + brass emblem */}
+      <span
+        className="relative flex h-12 w-12 sm:h-[58px] sm:w-[58px] shrink-0 items-center justify-center overflow-hidden rounded-[14px] sm:rounded-[16px] transition-transform duration-200 ease-out group-hover:scale-[1.04]"
+        style={{
+          backgroundImage: `${MINERAL_GRAIN_URI}, ${palette.surface}`,
+          backgroundSize: '96px 96px, 100% 100%',
+          boxShadow: `0 10px 20px -10px rgba(14, 17, 22, 0.58), 0 2px 6px -2px rgba(14, 17, 22, 0.28), inset 0 1px 0 rgba(244, 236, 220, 0.22), inset 0 -2px 5px rgba(8, 10, 14, 0.48), inset 0 0 0 1px ${palette.rim}`,
+        }}
+      >
+        {/* Whisper inner radial backlight glow behind the brass emblem */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 opacity-90 transition-opacity duration-300 group-hover:opacity-100"
+          style={{ backgroundImage: palette.glow }}
+        />
+        {/* Subtle satin diagonal light falloff (luxury watch-dial finish, not plastic gloss) */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{
+            backgroundImage:
+              'linear-gradient(135deg, rgba(250, 245, 234, 0.11) 0%, rgba(250, 245, 234, 0.02) 44%, rgba(10, 12, 16, 0.18) 100%)',
+          }}
+        />
+        <span className="relative z-10 flex items-center justify-center text-[#E6D4AE] drop-shadow-[0_1px_4px_rgba(8,10,14,0.65)] transition-transform duration-200 group-hover:scale-[1.05]">
+          {bespokeEmblem || icon}
+        </span>
+      </span>
+
+      {/* Bold App Title only */}
+      <span className="min-w-0 flex-1 flex flex-col justify-center gap-0.5">
+        <span
+          title={title}
+          className="text-[13.5px] sm:text-[15px] font-bold tracking-[-0.015em] text-[#231F1A] leading-[1.22] line-clamp-2 transition-colors duration-200 group-hover:text-[#7A5E32]"
+        >
+          {title}
+        </span>
+        {statusNode}
+      </span>
+    </Link>
+  );
+};
+
+export interface HomeScrollRevealProps {
+  children: React.ReactNode;
+  className?: string;
+  delayMs?: number;
+  /** Skip IntersectionObserver for above-the-fold sections so they animate immediately on load */
+  immediate?: boolean;
+}
+
+export const HomeScrollReveal: React.FC<HomeScrollRevealProps> = ({
+  children,
+  className = '',
+  delayMs = 0,
+  immediate = false,
+}) => {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [visible, setVisible] = useState<boolean>(() => {
+    if (immediate) return true;
+    if (typeof window === 'undefined') return true;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return true;
+    return typeof IntersectionObserver === 'undefined';
+  });
+
+  useEffect(() => {
+    if (visible || !ref.current || typeof IntersectionObserver === 'undefined') {
+      if (!visible) setVisible(true);
+      return;
+    }
+    const el = ref.current;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisible(true);
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.04, rootMargin: '0px 0px -24px 0px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [visible]);
+
+  return (
+    <div
+      ref={ref}
+      className={`${className} ${visible ? 'animate-cc-card-float' : 'opacity-0 translate-y-5'}`}
+      style={visible && delayMs > 0 ? { animationDelay: `${delayMs}ms` } : undefined}
+    >
+      {children}
+    </div>
   );
 };

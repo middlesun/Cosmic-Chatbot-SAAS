@@ -34,7 +34,7 @@ import LifeContextModal from './LifeContextModal';
 import { VimshottariDashaExplorer } from './dasha/VimshottariDashaExplorer';
 import { getUserProfileDisplayLabel } from './chatUtilities';
 import { PREVIEW_CHART_JSON } from './previewFixtures';
-import { PREVIEW_HOME_SUMMARY } from './miniAppsClientData';
+import { PREVIEW_HOME_SUMMARY, renderMiniAppIcon } from './miniAppsClientData';
 import type { HomeSummaryResponse } from './miniAppsTypes';
 import type {
   InstantClarityCatalogResponse,
@@ -52,7 +52,9 @@ import type { LifePortraitExplorationKey } from '../../lib/lifePortraitTypes';
 import { ExplorationPainterlyCard } from './lifePortrait/ExplorationPainterlyCard';
 import {
   HOME_BUTTON_STYLES,
+  HomeAppStoreCard,
   HomeOverlayTile,
+  HomeScrollReveal,
   HomeSectionHeading,
 } from './home/HomeVisualPrimitives';
 import { LearnMoreAboutYourselfSection } from './home/LearnMoreAboutYourselfSection';
@@ -605,6 +607,7 @@ const AppDashboardHome: React.FC = () => {
   return (
     <div className="space-y-5 sm:space-y-7 pb-6 sm:pb-10 overflow-x-clip max-w-full">
       {/* ─── SECTION 1: COMPACT TACTILE TIMING TRACKERS ─── */}
+      <HomeScrollReveal immediate>
       <section aria-label="Timing trackers" className="space-y-2.5">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <div className="grid grid-cols-2 w-full sm:flex sm:w-auto sm:items-center gap-2 sm:gap-1.5 min-w-0 py-0.5">
@@ -760,8 +763,10 @@ const AppDashboardHome: React.FC = () => {
           </div>
         )}
       </section>
+      </HomeScrollReveal>
 
       {/* ─── SECTION 2: CONTINUE CONVERSATIONS, QUICK-ASK, GUIDES & EMOTIONAL DISCOVERY ─── */}
+      <HomeScrollReveal immediate delayMs={90}>
       <section aria-label="Your Council" className="space-y-6 sm:space-y-8">
         {/* 2A. Continue Conversations (up to 10 real threads: compact ivory cards) */}
         {(summaryLoading || recentThreads.length > 0) && (
@@ -970,264 +975,244 @@ const AppDashboardHome: React.FC = () => {
           onSelectClarityPackage={handleSelectClarityFromDiscovery}
         />
       </section>
+      </HomeScrollReveal>
 
       {/* ─── SECTION 3: LEARN MORE ABOUT YOURSELF (CHART-MATCHED TOPICS) ─── */}
-      <LearnMoreAboutYourselfSection
-        key={scopeKey}
-        profileId={effectivePrimaryProfile?.id}
-        profileLabel={activeProfileLabel || null}
-        savedProfilesCount={savedProfilesCount}
-        profilesLoading={Boolean(!isPreviewMode && (activeProfileCtx?.isLoading || summaryLoading))}
-        isPreviewMode={isPreviewMode}
-        getAccessToken={getAccessToken}
-      />
+      <HomeScrollReveal>
+        <LearnMoreAboutYourselfSection
+          key={scopeKey}
+          profileId={effectivePrimaryProfile?.id}
+          profileLabel={activeProfileLabel || null}
+          savedProfilesCount={savedProfilesCount}
+          profilesLoading={Boolean(!isPreviewMode && (activeProfileCtx?.isLoading || summaryLoading))}
+          isPreviewMode={isPreviewMode}
+          getAccessToken={getAccessToken}
+        />
+      </HomeScrollReveal>
 
       {/* ─── SECTION 4: UNDERSTAND YOUR TIME (INLINE MOBILE-OPTIMISED DASHA) ─── */}
-      <section aria-label="Understand your time" className="space-y-2.5">
-        <HomeSectionHeading
-          title="Understand your time"
-          actionLabel="Full Overview"
-          actionTo="/app/your-time"
-        />
-        {renderDashaBlock()}
-      </section>
+      <HomeScrollReveal>
+        <section aria-label="Understand your time" className="space-y-2.5">
+          <HomeSectionHeading
+            title="Understand your time"
+            actionLabel="Full Overview"
+            actionTo="/app/your-time"
+          />
+          {renderDashaBlock()}
+        </section>
+      </HomeScrollReveal>
 
       {/* ─── SECTION 5: EXPLORE YOUR BIRTH CHART (HEADING OUTSIDE, 4 FLAGSHIPS INSIDE OBSIDIAN CHAMBER) ─── */}
-      <section aria-label="Explore your birth chart" className="space-y-2.5">
-        <HomeSectionHeading
-          title="Explore your birth chart"
-          actionLabel="Manage charts"
-          actionTo="/app/profiles"
-        />
-        <div className="cc-obsidian-chamber rounded-2xl sm:rounded-3xl p-3.5 sm:p-5">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
-            {HOME_BIRTH_CHART_FLAGSHIPS.map((card) => (
-              <HomeOverlayTile
-                key={card.id}
-                imageUrl={card.imageUrl}
-                title={card.title}
-                to={card.to}
-                aspectClassName="aspect-[4/3]"
-                className="border-white/[0.10]"
-              />
-            ))}
+      <HomeScrollReveal>
+        <section aria-label="Explore your birth chart" className="space-y-2.5">
+          <HomeSectionHeading
+            title="Explore your birth chart"
+            actionLabel="Manage charts"
+            actionTo="/app/profiles"
+          />
+          <div className="cc-obsidian-chamber rounded-2xl sm:rounded-3xl p-3.5 sm:p-5">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
+              {HOME_BIRTH_CHART_FLAGSHIPS.map((card, idx) => (
+                <HomeScrollReveal key={card.id} delayMs={Math.min(idx * 45, 300)}>
+                  <HomeOverlayTile
+                    imageUrl={card.imageUrl}
+                    title={card.title}
+                    to={card.to}
+                    aspectClassName="aspect-[4/3]"
+                    className="border-white/[0.10]"
+                  />
+                </HomeScrollReveal>
+              ))}
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      </HomeScrollReveal>
 
       {/* ─── SECTION 6: EXPLORE YOUR CHART (8 OBSIDIAN & MATTE-BRASS TEXT PLATES) ─── */}
       <section aria-label="Explore your chart" className="space-y-2.5">
-        <HomeSectionHeading
-          title="Explore your chart"
-          actionLabel="Life Portrait"
-          actionTo="/app/life-portrait"
-        />
+        <HomeScrollReveal>
+          <HomeSectionHeading
+            title="Explore your chart"
+            actionLabel="Life Portrait"
+            actionTo="/app/life-portrait"
+          />
+        </HomeScrollReveal>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
-          {HOME_CHART_PLATES.map((plate) => {
+          {HOME_CHART_PLATES.map((plate, idx) => {
             const explorationKey = HOME_PLATE_EXPLORATION_KEYS[plate.id];
             return (
-              <Link
-                key={plate.id}
-                to={plate.to}
-                aria-label={plate.title}
-                className="group relative block aspect-[4/3] w-full overflow-hidden rounded-2xl border border-[#3D3830]/14 bg-[#0E1114] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#B8965A]/55 hover:shadow-[0_14px_28px_-16px_rgba(21,25,30,0.44)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
-              >
-                {explorationKey ? (
-                  <ExplorationPainterlyCard
-                    explorationKey={explorationKey}
-                    fontClassName="font-sans"
-                  />
-                ) : (
-                  <img
-                    src={plate.imageUrl}
-                    alt={plate.title}
-                    loading="lazy"
-                    decoding="async"
-                    referrerPolicy="no-referrer"
-                    className="h-full w-full object-cover"
-                  />
-                )}
-              </Link>
+              <HomeScrollReveal key={plate.id} delayMs={Math.min(idx * 42, 340)}>
+                <Link
+                  to={plate.to}
+                  aria-label={plate.title}
+                  className="group relative block aspect-[4/3] w-full overflow-hidden rounded-2xl border border-[#3D3830]/14 bg-[#0E1114] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#B8965A]/55 hover:shadow-[0_14px_28px_-16px_rgba(21,25,30,0.44)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
+                >
+                  {explorationKey ? (
+                    <ExplorationPainterlyCard
+                      explorationKey={explorationKey}
+                      fontClassName="font-sans"
+                    />
+                  ) : (
+                    <img
+                      src={plate.imageUrl}
+                      alt={plate.title}
+                      loading="lazy"
+                      decoding="async"
+                      referrerPolicy="no-referrer"
+                      className="h-full w-full object-cover"
+                    />
+                  )}
+                </Link>
+              </HomeScrollReveal>
             );
           })}
         </div>
       </section>
 
       {/* ─── SECTION 7: INSTANT CLARITY (INLINE FORM WITH PRESERVED MOUNT) ─── */}
-      <div id="home-instant-clarity" className="scroll-mt-6">
-        <HomeInstantClaritySection
-          key={scopeKey}
-          profileId={effectivePrimaryProfile?.id}
-          isPreviewMode={isPreviewMode}
-          onCatalogLoaded={setClarityCatalog}
-          externalSelection={clarityExternalSelection}
-        />
-      </div>
+      <HomeScrollReveal>
+        <div id="home-instant-clarity" className="scroll-mt-6">
+          <HomeInstantClaritySection
+            key={scopeKey}
+            profileId={effectivePrimaryProfile?.id}
+            isPreviewMode={isPreviewMode}
+            onCatalogLoaded={setClarityCatalog}
+            externalSelection={clarityExternalSelection}
+          />
+        </div>
+      </HomeScrollReveal>
 
       {/* ─── SECTION 8: ROTATING INTERACTIVE APPS ─── */}
       <section aria-label="Interactive Apps" className="space-y-2.5">
-        <HomeSectionHeading
-          title="Apps"
-          actionLabel="All Apps"
-          actionTo="/app/apps"
-        />
+        <HomeScrollReveal>
+          <HomeSectionHeading
+            title="Apps"
+            actionLabel="All Apps"
+            actionTo="/app/apps"
+          />
+        </HomeScrollReveal>
 
         {rotatedApps.length > 0 ? (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-2.5">
-            {rotatedApps.map((entry) => {
-              const fav = isFavorite(entry.id);
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-3.5 gap-y-4 sm:gap-x-5 sm:gap-y-5 py-1">
+            {rotatedApps.map((entry, idx) => {
               const activeRun =
                 appRuns.find(
                   (run) =>
                     run.appSlug === entry.slug && (run.status === 'running' || !run.viewed)
                 ) || null;
-              return (
-                <div
-                  key={entry.id}
-                  className={`group relative ${HOME_BUTTON_STYLES.functionalCard} p-3 sm:p-3.5 flex flex-col gap-2.5 hover:-translate-y-0.5 min-w-0`}
+              const statusNode = activeRun ? (
+                <span
+                  className={`inline-flex items-center gap-1 text-[10.5px] sm:text-[11px] font-semibold ${
+                    activeRun.status === 'error'
+                      ? 'text-[#7A3E36]'
+                      : activeRun.status === 'running'
+                      ? 'text-[#8B7355]'
+                      : 'text-[#2D6A4F]'
+                  }`}
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <Link
-                      to={entry.destination}
-                      onClick={() => recordVisit(entry)}
-                      className="shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BFA980] rounded-[11px]"
-                    >
-                      <span className={HOME_BUTTON_STYLES.appGlyphBadge}>
-                        {renderHomeAppGlyph(entry.iconKey, 'h-4 w-4')}
-                      </span>
-                    </Link>
-                    <button
-                      type="button"
-                      onClick={() => toggleFavorite(entry)}
-                      aria-label={
-                        fav
-                          ? `Remove ${entry.title} from favourites`
-                          : `Add ${entry.title} to favourites`
-                      }
-                      aria-pressed={fav}
-                      className={`${HOME_BUTTON_STYLES.cardStar} -mt-1.5 -mr-1.5 sm:-mt-0.5 sm:-mr-0.5 ${
-                        fav
-                          ? 'text-[#B8A680] hover:bg-[#F2ECE1]'
-                          : 'text-[#A09688] hover:text-[#2D2923] hover:bg-[#F2ECE1]'
-                      }`}
-                    >
-                      <Star
-                        className={`h-3.5 w-3.5 ${fav ? 'fill-[#B8A680]' : ''}`}
-                        aria-hidden="true"
-                      />
-                    </button>
-                  </div>
+                  {activeRun.status === 'running' && (
+                    <Loader2 className="h-2.5 w-2.5 animate-spin" aria-hidden="true" />
+                  )}
+                  <span>
+                    {activeRun.status === 'running'
+                      ? 'Running…'
+                      : activeRun.status === 'error'
+                      ? 'Needs attention'
+                      : 'Ready'}
+                  </span>
+                </span>
+              ) : null;
 
-                  <Link
-                    to={entry.destination}
-                    onClick={() => recordVisit(entry)}
-                    className="min-w-0 space-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BFA980] rounded-lg"
-                  >
-                    <p className="text-[13px] sm:text-[13.5px] font-bold text-[#2D2923] leading-snug line-clamp-1">
-                      {entry.title}
-                    </p>
-                    {activeRun ? (
-                      <p
-                        className={`inline-flex items-center gap-1 text-[10.5px] sm:text-[11px] font-semibold ${
-                          activeRun.status === 'error'
-                            ? 'text-[#7A3E36]'
-                            : activeRun.status === 'running'
-                            ? 'text-[#8B7355]'
-                            : 'text-[#2D6A4F]'
-                        }`}
-                      >
-                        {activeRun.status === 'running' && (
-                          <Loader2 className="h-2.5 w-2.5 animate-spin" aria-hidden="true" />
-                        )}
-                        <span>
-                          {activeRun.status === 'running'
-                            ? 'Running…'
-                            : activeRun.status === 'error'
-                            ? 'Needs attention'
-                            : 'Ready'}
-                        </span>
-                      </p>
-                    ) : (
-                      entry.subtitle && (
-                        <p className="text-[11px] sm:text-[11.5px] text-[#6E665B] line-clamp-2 leading-snug">
-                          {entry.subtitle}
-                        </p>
-                      )
-                    )}
-                  </Link>
-                </div>
+              return (
+                <HomeScrollReveal key={entry.id} delayMs={Math.min(idx * 42, 420)}>
+                  <HomeAppStoreCard
+                    slug={entry.slug}
+                    title={entry.title}
+                    category={entry.category}
+                    destination={entry.destination}
+                    icon={renderMiniAppIcon(entry.iconKey || 'compass', 'h-6 w-6 sm:h-7 sm:w-7')}
+                    statusNode={statusNode}
+                    onNavigate={() => recordVisit(entry)}
+                  />
+                </HomeScrollReveal>
               );
             })}
           </div>
         ) : (
-          <HomeOverlayTile
-            imageUrl={HOME_APPS_ART}
-            title="Apps"
-            to="/app/apps"
-            aspectClassName="aspect-[21/7]"
-          />
+          <HomeScrollReveal>
+            <HomeOverlayTile
+              imageUrl={HOME_APPS_ART}
+              title="Apps"
+              to="/app/apps"
+              aspectClassName="aspect-[21/7]"
+            />
+          </HomeScrollReveal>
         )}
       </section>
 
       {/* ─── SECTION 9: YOUR FAVOURITES ─── */}
       {favouriteEntries.length > 0 && (
-        <section aria-label="Your favourites" className="space-y-2.5">
-          <HomeSectionHeading
-            title="Your favourites"
-            actionLabel="View all"
-            actionTo="/app/favourites"
-          />
-          <div className="flex items-stretch gap-2 overflow-x-auto overscroll-x-contain pb-1 no-scrollbar md:grid md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 md:overflow-visible">
-            {favouriteEntries.map((entry) => {
-              const isChat = entry.type === 'chat';
-              return (
-                <div
-                  key={entry.id}
-                  className="shrink-0 w-[164px] sm:w-[192px] md:w-auto flex items-center gap-1.5 rounded-2xl border border-[#3D3830]/12 bg-gradient-to-b from-[#FFFFFF] to-[#FAF6EE] px-2.5 py-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_3px_10px_-8px_rgba(21,25,30,0.2)] transition-colors hover:border-[#B8965A]/50 min-w-0"
-                >
-                  <Link
-                    to={entry.destination}
-                    onClick={() => recordVisit(entry)}
-                    className="flex items-center gap-2 min-w-0 flex-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] rounded-xl"
+        <HomeScrollReveal>
+          <section aria-label="Your favourites" className="space-y-2.5">
+            <HomeSectionHeading
+              title="Your favourites"
+              actionLabel="View all"
+              actionTo="/app/favourites"
+            />
+            <div className="flex items-stretch gap-2 overflow-x-auto overscroll-x-contain pb-1 no-scrollbar md:grid md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 md:overflow-visible">
+              {favouriteEntries.map((entry, idx) => {
+                const isChat = entry.type === 'chat';
+                return (
+                  <div
+                    key={entry.id}
+                    className="shrink-0 w-[164px] sm:w-[192px] md:w-auto flex items-center gap-1.5 rounded-2xl border border-[#3D3830]/12 bg-gradient-to-b from-[#FFFFFF] to-[#FAF6EE] px-2.5 py-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_3px_10px_-8px_rgba(21,25,30,0.2)] transition-colors hover:border-[#B8965A]/50 min-w-0 animate-cc-card-float"
+                    style={{ animationDelay: `${Math.min(idx * 42, 340)}ms` }}
                   >
-                    {isChat ? (
-                      <CompanionAvatar
-                        name={entry.title}
-                        avatarUrl={entry.avatarUrl}
-                        palette={entry.monogramPalette || undefined}
-                        size="sm"
-                        shape="circle"
-                      />
-                    ) : (
-                      <span className={HOME_BUTTON_STYLES.appGlyphBadge}>
-                        {renderHomeAppGlyph(entry.iconKey, 'h-4 w-4')}
-                      </span>
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[12px] sm:text-[12.5px] font-bold text-[#2D2923]">
-                        {entry.title}
-                      </p>
-                      <p className="truncate text-[10px] sm:text-[10.5px] text-[#6B6256]">
-                        {isChat ? 'Guide' : 'App'}
-                      </p>
-                    </div>
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => toggleFavorite(entry)}
-                    aria-label={`Remove ${entry.title} from favourites`}
-                    className={`${HOME_BUTTON_STYLES.cardStar} text-[#B8965A] hover:bg-[#F4EFE6]`}
-                  >
-                    <Star className="h-3 w-3 fill-[#B8965A]" aria-hidden="true" />
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        </section>
+                    <Link
+                      to={entry.destination}
+                      onClick={() => recordVisit(entry)}
+                      className="flex items-center gap-2 min-w-0 flex-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] rounded-xl"
+                    >
+                      {isChat ? (
+                        <CompanionAvatar
+                          name={entry.title}
+                          avatarUrl={entry.avatarUrl}
+                          palette={entry.monogramPalette || undefined}
+                          size="sm"
+                          shape="circle"
+                        />
+                      ) : (
+                        <span className={HOME_BUTTON_STYLES.appGlyphBadge}>
+                          {renderHomeAppGlyph(entry.iconKey, 'h-4 w-4')}
+                        </span>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[12px] sm:text-[12.5px] font-bold text-[#2D2923]">
+                          {entry.title}
+                        </p>
+                        <p className="truncate text-[10px] sm:text-[10.5px] text-[#6B6256]">
+                          {isChat ? 'Guide' : 'App'}
+                        </p>
+                      </div>
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => toggleFavorite(entry)}
+                      aria-label={`Remove ${entry.title} from favourites`}
+                      className={`${HOME_BUTTON_STYLES.cardStar} text-[#B8965A] hover:bg-[#F4EFE6]`}
+                    >
+                      <Star className="h-3 w-3 fill-[#B8965A]" aria-hidden="true" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        </HomeScrollReveal>
       )}
 
       {/* ─── SECTION 10: LIVING CONTEXT, PHILOSOPHY & COMPACT AVAILABLE FUNDS BAR ─── */}
+      <HomeScrollReveal>
       <section aria-label="Context, philosophy, and wallet" className="space-y-3 sm:space-y-4">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4">
           {/* Living Context & Memory Inspector */}
@@ -1378,6 +1363,7 @@ const AppDashboardHome: React.FC = () => {
           )}
         </div>
       </section>
+      </HomeScrollReveal>
 
       <LifeContextModal
         isOpen={calibrationOpen}

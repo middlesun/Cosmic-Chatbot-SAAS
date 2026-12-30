@@ -629,11 +629,11 @@ const TransitTrackerPage: React.FC<TransitTrackerPageProps> = ({
       {/* Full 2-Column Purple Celestial Workspace matching Dasha Tracker */}
       <section
         aria-label="Interactive Transit Tracker workspace"
-        className={`relative rounded-2xl sm:rounded-3xl text-[#FAF7F2] font-['Plus_Jakarta_Sans',-apple-system,BlinkMacSystemFont,sans-serif] bg-[#1B152A] shadow-[0_24px_60px_-24px_rgba(17,13,29,0.55)] ${
+        className={`relative rounded-2xl sm:rounded-3xl text-[#FAF7F2] font-['Plus_Jakarta_Sans',-apple-system,BlinkMacSystemFont,sans-serif] bg-[#15191F] shadow-[0_24px_60px_-24px_rgba(14,17,22,0.55)] ${
           isViolet ? 'border border-white/[0.08]' : 'border border-white/[0.14]'
         }`}
       >
-        {/* Painted midnight-indigo & deep purple cosmic backdrop (isolated clip preserves lg:sticky sidebar) */}
+        {/* Smoked obsidian plaster & antique brass horizon backdrop (isolated clip preserves lg:sticky sidebar) */}
         <div
           aria-hidden="true"
           className="pointer-events-none select-none absolute inset-0 overflow-hidden rounded-2xl sm:rounded-3xl"
@@ -643,11 +643,11 @@ const TransitTrackerPage: React.FC<TransitTrackerPageProps> = ({
             alt=""
             aria-hidden="true"
             referrerPolicy="no-referrer"
-            className="h-full w-full object-cover object-center scale-[1.12]"
+            className="h-full w-full object-cover object-bottom scale-[1.03]"
           />
           <div
             aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-b from-[#110D1D]/48 via-[#110D1D]/28 to-[#0D0A16]/68"
+            className="absolute inset-0 bg-gradient-to-b from-[#12161C]/58 via-[#12161C]/36 to-[#0E1116]/76"
           />
         </div>
 
@@ -657,7 +657,7 @@ const TransitTrackerPage: React.FC<TransitTrackerPageProps> = ({
             <button
               type="button"
               onClick={() => setMobileControlsOpen(true)}
-              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-white/[0.16] bg-[#161124]/80 px-3 text-[11px] font-bold text-[#FBE4B4]"
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-white/[0.16] bg-[#14181E]/80 px-3 text-[11px] font-bold text-[#FBE4B4]"
             >
               <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Controls</span>
@@ -668,7 +668,7 @@ const TransitTrackerPage: React.FC<TransitTrackerPageProps> = ({
               className={`h-9 shrink-0 rounded-xl border px-3 text-[11px] font-bold ${
                 prefs.showAspects
                   ? 'bg-gradient-to-b from-[#E0BF7A] to-[#BC954E] text-[#231B11] border-[#F3D79B]/60'
-                  : 'bg-[#161124]/75 text-[#FAF7F2]/85 border-white/[0.14]'
+                  : 'bg-[#14181E]/75 text-[#FAF7F2]/85 border-white/[0.14]'
               }`}
             >
               Aspects
@@ -679,7 +679,7 @@ const TransitTrackerPage: React.FC<TransitTrackerPageProps> = ({
               className={`h-9 shrink-0 rounded-xl border px-3 text-[11px] font-bold ${
                 prefs.showDegrees
                   ? 'bg-gradient-to-b from-[#E0BF7A] to-[#BC954E] text-[#231B11] border-[#F3D79B]/60'
-                  : 'bg-[#161124]/75 text-[#FAF7F2]/85 border-white/[0.14]'
+                  : 'bg-[#14181E]/75 text-[#FAF7F2]/85 border-white/[0.14]'
               }`}
             >
               Degrees
@@ -690,7 +690,7 @@ const TransitTrackerPage: React.FC<TransitTrackerPageProps> = ({
               className={`h-9 shrink-0 rounded-xl border px-3 text-[11px] font-bold ${
                 prefs.showDaysLeft
                   ? 'bg-gradient-to-b from-[#E0BF7A] to-[#BC954E] text-[#231B11] border-[#F3D79B]/60'
-                  : 'bg-[#161124]/75 text-[#FAF7F2]/85 border-white/[0.14]'
+                  : 'bg-[#14181E]/75 text-[#FAF7F2]/85 border-white/[0.14]'
               }`}
             >
               Days
@@ -701,7 +701,7 @@ const TransitTrackerPage: React.FC<TransitTrackerPageProps> = ({
               className={`inline-flex h-9 shrink-0 items-center gap-1 rounded-xl border px-3 text-[11px] font-bold ${
                 prefs.isRealTime
                   ? 'bg-gradient-to-b from-[#E0BF7A] to-[#BC954E] text-[#231B11] border-[#F3D79B]/60'
-                  : 'bg-[#161124]/75 text-[#FAF7F2]/85 border-white/[0.14]'
+                  : 'bg-[#14181E]/75 text-[#FAF7F2]/85 border-white/[0.14]'
               }`}
             >
               <Radio className="h-3 w-3" aria-hidden="true" />
@@ -715,7 +715,7 @@ const TransitTrackerPage: React.FC<TransitTrackerPageProps> = ({
               className={`h-9 shrink-0 rounded-xl border px-3 text-[11px] font-bold ${
                 prefs.showDashaHighlights
                   ? 'bg-gradient-to-b from-[#E0BF7A] to-[#BC954E] text-[#231B11] border-[#F3D79B]/60'
-                  : 'bg-[#161124]/75 text-[#FAF7F2]/85 border-white/[0.14]'
+                  : 'bg-[#14181E]/75 text-[#FAF7F2]/85 border-white/[0.14]'
               }`}
             >
               Dasha
@@ -798,7 +798,7 @@ const TransitTrackerPage: React.FC<TransitTrackerPageProps> = ({
                 </div>
               )}
 
-              <div className="rounded-2xl border border-white/[0.12] bg-[#130E20]/55 p-2.5 sm:p-4 backdrop-blur-sm">
+              <div className="rounded-2xl border border-white/[0.12] bg-[#12151B]/55 p-2.5 sm:p-4 backdrop-blur-sm">
                 {planets.length === 0 && isLoadingSnapshot ? (
                   <div className="aspect-[3012.5/2343.75] flex items-center justify-center text-sm text-[#C8C0B4]">
                     Computing sidereal transit positions…
@@ -960,7 +960,7 @@ const TransitTrackerPage: React.FC<TransitTrackerPageProps> = ({
       {mobileControlsOpen && (
         <div
           className={`fixed inset-0 z-50 lg:hidden flex items-end backdrop-blur-sm ${
-            isViolet ? 'yt-violet bg-[#0D0A16]/75' : 'bg-black/65'
+            isViolet ? 'yt-violet bg-[#0E1115]/75' : 'bg-black/65'
           }`}
           onClick={() => setMobileControlsOpen(false)}
         >
@@ -1021,7 +1021,7 @@ const TransitTrackerPage: React.FC<TransitTrackerPageProps> = ({
       {inspectorOpen && hasSelection && (
         <div
           className={`fixed inset-0 z-50 lg:hidden flex items-end backdrop-blur-sm ${
-            isViolet ? 'yt-violet bg-[#0D0A16]/75' : 'bg-black/60'
+            isViolet ? 'yt-violet bg-[#0E1115]/75' : 'bg-black/60'
           }`}
           onClick={handleCloseInspector}
           role="dialog"
@@ -1035,7 +1035,7 @@ const TransitTrackerPage: React.FC<TransitTrackerPageProps> = ({
           }
         >
           <div
-            className="w-full max-h-[84vh] overflow-y-auto rounded-t-3xl border-t border-white/[0.16] bg-[#161124]/[0.95] p-3"
+            className="w-full max-h-[84vh] overflow-y-auto rounded-t-3xl border-t border-white/[0.16] bg-[#14181E]/[0.95] p-3"
             onClick={(e) => e.stopPropagation()}
           >
             <TransitInspectorPanel

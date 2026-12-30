@@ -153,15 +153,16 @@ export const ObsidianBrassTextPlate: React.FC<ObsidianBrassTextPlateProps> = ({
       className={`relative h-full w-full overflow-hidden bg-[#0E1114] select-none ${className}`}
       style={{ containerType: 'inline-size' }}
     >
-      {/* Deep Smoked Slate-Obsidian Radial Glass Background (never pure #000000) */}
+      {/* Deep Smoked Slate-Obsidian Plaster & Radial Glass Background (never pure #000000) */}
       <div
         aria-hidden="true"
         className="absolute inset-0"
         style={{
-          background:
-            'radial-gradient(ellipse 78% 72% at 50% 44%, #14191F 0%, #101418 58%, #0E1114 100%)',
+          backgroundImage: `${GOLD_BRUSH_GRAIN_URI}, radial-gradient(ellipse 82% 74% at 50% 42%, #191E25 0%, #12161B 60%, #0E1115 100%)`,
+          backgroundSize: '180px 180px, 100% 100%',
+          backgroundBlendMode: 'overlay, normal',
           boxShadow:
-            'inset 0 1px 0 rgba(236, 231, 222, 0.11), inset 0 0 0 1px rgba(236, 231, 222, 0.05)',
+            'inset 0 1px 0 rgba(236, 231, 222, 0.13), inset 0 0 0 1px rgba(204, 187, 152, 0.08)',
         }}
       />
 
@@ -181,7 +182,7 @@ export const ObsidianBrassTextPlate: React.FC<ObsidianBrassTextPlateProps> = ({
         className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 ease-out motion-reduce:transition-none group-hover:opacity-100"
         style={{
           background:
-            'radial-gradient(ellipse 64% 56% at 50% 50%, rgba(204, 187, 152, 0.10) 0%, transparent 72%)',
+            'radial-gradient(ellipse 68% 58% at 50% 50%, rgba(204, 187, 152, 0.14) 0%, transparent 72%)',
         }}
       />
 

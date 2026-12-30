@@ -1,6 +1,6 @@
 # CosmicCouncil Design Code (`DESIGN_CODE.md`)
 
-> **Status:** `AUTHORITATIVE_DESIGN_SPEC` | **Owner:** Product & UI Governance | **Updated:** `2026-12-29`  
+> **Status:** `AUTHORITATIVE_DESIGN_SPEC` | **Owner:** Product & UI Governance | **Updated:** `2026-12-30`  
 > **Companion Artifacts:** `/AGENTS.md` §5 (binding mandate) · `/app/admin/design-system` (Design Control Centre & Approval Studio) · `/docs/design-governance.json` (versioned approval snapshot — only `approved` items are enforceable standards; `needs_confirmation`, `proposed`, and `unreviewed` items require founder review) · `/DESIGN_CHANGE_REGISTER.md` (historical decision log) · `/index.html` & `/components/app/ui/primitives.tsx` (CSS tokens & canonical primitives).
 
 ---
@@ -216,6 +216,13 @@
 - **Exceptions:** Tiny inline text footnote/dismiss links documented explicitly.
 - **Verification:** `STATIC` (`img-alt-missing`, `icon-button-aria`) + `BROWSER` (touch target & focus checks).
 
+### `CC-INT-005` · Editorial Motion & Staggered Scroll Reveals
+- **Principle:** Category switches, filtered views, and dashboard sections use a single calm, compositor-only upward float entrance (`ccCardFloatUp`: `translate3d(0, 22px, 0) scale(0.975)` → `translate3d(0, 0, 0) scale(1)`, `0.56s cubic-bezier(0.22, 1, 0.36, 1) both`). Stagger sibling cards by `42ms` (capped at `420ms`) so grids ripple into place swiftly without sluggishness. Animate outer wrappers rather than inner interactive cards so `hover:-translate-y-0.5` remains responsive.
+- **Responsive:** Identical curve and stagger cap on mobile and desktop. Above-the-fold sections set `immediate` so they animate right on page load with no blank flash; below-the-fold sections reveal once via `IntersectionObserver` (`threshold: 0.04`, `rootMargin: '0px 0px -24px 0px'`).
+- **Implementation:** `@keyframes ccCardFloatUp` / `.animate-cc-card-float` in `/index.html`, `HomeScrollReveal` in `/components/app/home/HomeVisualPrimitives.tsx`, applied across `AppDashboardHome.tsx` (Sections 1–10), `HomeInstantClaritySection.tsx` (keyed by `activeTopicSlug`), `AppsHub.tsx` (keyed by `activeCategory:searchQuery`), and `CompanionsPage.tsx` (keyed by `activeGroup:activeMood:activeSpecialization:searchQuery` — never re-triggered by favourite toggles).
+- **Exceptions:** Always disabled automatically under `@media (prefers-reduced-motion: reduce)` and defaults to `visible = true` when `IntersectionObserver` is unavailable.
+- **Verification:** `STATIC` (`prefers-reduced-motion` guard in `/index.html`) + `VISUAL`.
+
 ---
 
 ## Division VI — Composition Standards
@@ -289,5 +296,7 @@
 | `UI-022` | `Core Astrologers` cards wrapped eyebrow to 2 lines and left right half of mobile footer empty | `CC-COMP-001`, `CC-COMP-003` | Removed redundant `ASTROLOGERS ·` eyebrow + made single-button mobile CTA `w-full justify-center` (`sm:w-auto`) and paired CTAs `grid-cols-2` in `ExperienceCard.tsx` | `FIXED` (Companions) |
 | `UI-023` | `Apps` masthead had wordy title/description pushing filters down and stacked profile switcher below on mobile | `CC-COMP-002` | Compact single-row header (`Apps` left, profile switcher top-right `align="right"` on mobile & desktop, description removed) in `AppsHub.tsx` | `FIXED` (Apps) |
 | `UI-024` | Video-backed obsidian plate Play hint was too sharp (`10×11` raw triangle) and crowded card corner (`top-2 right-2`) | `CC-VIS-004` | Replaced with rounded-corner `14×14` equilateral play glyph inset cleanly at `top-3 right-3` in `ExplorationPainterlyCard.tsx` | `FIXED` (Home / Plates) |
-| `UI-025` | Instant Clarity package cards used white/ivory footer strip below image; founder requested full-bleed image cards | `CC-COMP-003` | Updated `HomeProductPackageCard` to full-bleed `aspect-[4/3]` photo with smoked-obsidian `linear-gradient` bottom scrim (`rgba(21,25,30,...)`), `#FAF7F2` title, `#F2DFB8` price, no footer | `FIXED` (Home) |
+| `UI-025` | Instant Clarity package cards used white/ivory footer strip below image; founder requested full-bleed image cards | `CC-COMP-003` | Updated `HomeProductPackageCard` to full-bleed `aspect-[4/3]` photo with smoked-obsidian `linear-gradient` bottom scrim (`rgba(21,25,30,...)`), `#FAF7F2` title, `#F2DFB8` price, no footer | `SUPERSEDED` by `UI-026` |
+| `UI-026` | Dark gradient overlay obscured photography and wrapped titles unevenly to 1–2 lines across Instant Clarity package cards | `CC-COMP-003`, `CC-COMPOS-002` | Switched `HomeProductPackageCard` to unobstructed `aspect-[16/10]` photo plate + `#FDFBF7` ivory folio with single-line `truncate` title, tabular bronze price & `ArrowRight`; `grid-cols-2 md:grid-cols-3 lg:grid-cols-4`; curated per-package Pexels pools & randomized `All` tab order per refresh | `FIXED` (Home) |
+| `UI-027` | Repetitive compass glyphs and heavy card chrome in Home **Apps** row | `CC-COMP-003`, `CC-INT-005` | Borderless `HomeAppStoreCard` rounded-square DP (soft pastel Pexels gradients + plain white icon, no inner border) beside bold title only; `renderMiniAppIcon` icons; optional `cardBackgroundUrl` preview prop on `ExperienceCard` for the 5 Timing cards on `/app/apps` | `FIXED` (Home) / `PREVIEW` (Apps) |
 

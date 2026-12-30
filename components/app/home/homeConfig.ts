@@ -1,4 +1,8 @@
 import { getSupabaseAssetUrl, getSupabaseImageUrl } from '../../../lib/supabaseAssets';
+import flagshipLifePortraitPlate from '../../../src/assets/images/flagship_life_portrait_plate.jpg';
+import flagshipChartIntelligencePlate from '../../../src/assets/images/flagship_chart_intelligence_plate.jpg';
+import flagshipChartInsightsPlate from '../../../src/assets/images/flagship_chart_insights_plate.jpg';
+import flagshipBirthChartsPlate from '../../../src/assets/images/flagship_birth_charts_clean_1798651860571.jpg';
 
 export type CouncilTraditionId = 'vedic' | 'western' | 'tarot' | 'numerology';
 
@@ -218,7 +222,7 @@ export const HOME_BIRTH_CHART_FLAGSHIPS: readonly HomeFlagshipCard[] = [
     title: 'Life Portrait',
     subtitle: 'Plain-English narrative of your birth chart',
     to: '/app/life-portrait',
-    imageUrl: getSupabaseImageUrl('dash_v7_portrait_1797505027053.jpg'),
+    imageUrl: flagshipLifePortraitPlate,
   },
   {
     id: 'chart-intelligence',
@@ -226,7 +230,7 @@ export const HOME_BIRTH_CHART_FLAGSHIPS: readonly HomeFlagshipCard[] = [
     title: 'Chart Intelligence',
     subtitle: 'Structured planetary, house & timing evidence',
     to: '/app/intelligence/overview/chart-intelligence-overview',
-    imageUrl: getSupabaseImageUrl('dash_v7_intelligence_1797505821394.jpg'),
+    imageUrl: flagshipChartIntelligencePlate,
   },
   {
     id: 'chart-insights',
@@ -234,7 +238,7 @@ export const HOME_BIRTH_CHART_FLAGSHIPS: readonly HomeFlagshipCard[] = [
     title: 'Chart Insights',
     subtitle: 'Strengths, combinations & active chapters',
     to: '/app/insights',
-    imageUrl: getSupabaseImageUrl('dash_v7_insights_1797505027618.jpg'),
+    imageUrl: flagshipChartInsightsPlate,
   },
   {
     id: 'birth-charts',
@@ -242,7 +246,7 @@ export const HOME_BIRTH_CHART_FLAGSHIPS: readonly HomeFlagshipCard[] = [
     title: 'Birth Charts',
     subtitle: 'Manage your charts, family & synastry',
     to: '/app/profiles',
-    imageUrl: getSupabaseImageUrl('dash_v7_charts_1797505028635.jpg'),
+    imageUrl: flagshipBirthChartsPlate,
   },
 ];
 

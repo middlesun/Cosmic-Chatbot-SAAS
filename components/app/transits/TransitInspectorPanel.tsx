@@ -63,7 +63,7 @@ export const TransitInspectorPanel: React.FC<TransitInspectorPanelProps> = ({
         : null;
 
     return (
-      <div className="rounded-2xl sm:rounded-3xl border border-white/[0.14] bg-[#161124]/[0.95] shadow-[0_24px_56px_-16px_rgba(6,4,14,0.88)] overflow-hidden text-[#FAF7F2]">
+      <div className="rounded-2xl sm:rounded-3xl border border-white/[0.14] bg-[#14181E]/[0.95] shadow-[0_24px_56px_-16px_rgba(6,4,14,0.88)] overflow-hidden text-[#FAF7F2]">
         {/* Signature Dasha-Tracker painted Graha artwork header */}
         <div
           className="relative p-4 min-h-[132px] flex flex-col justify-between overflow-hidden border-b border-white/[0.12]"
@@ -319,7 +319,7 @@ export const TransitInspectorPanel: React.FC<TransitInspectorPanelProps> = ({
     const theme = HOUSE_THEMES[selectedHouse];
 
     return (
-      <div className="rounded-2xl sm:rounded-3xl border border-white/[0.14] bg-[#161124]/[0.95] shadow-[0_24px_56px_-16px_rgba(6,4,14,0.88)] overflow-hidden text-[#FAF7F2]">
+      <div className="rounded-2xl sm:rounded-3xl border border-white/[0.14] bg-[#14181E]/[0.95] shadow-[0_24px_56px_-16px_rgba(6,4,14,0.88)] overflow-hidden text-[#FAF7F2]">
         <div className="relative p-4 border-b border-white/[0.12] bg-gradient-to-br from-[#2B2046] via-[#1E1733] to-[#140F22]">
           <div className="flex items-start justify-between gap-2">
             <div>
@@ -431,7 +431,7 @@ export const TransitInspectorPanel: React.FC<TransitInspectorPanelProps> = ({
   }
 
   return (
-    <div className="rounded-2xl border border-dashed border-white/[0.18] bg-[#161124]/56 p-5 text-center space-y-3 backdrop-blur-md">
+    <div className="rounded-2xl border border-dashed border-white/[0.18] bg-[#14181E]/56 p-5 text-center space-y-3 backdrop-blur-md">
       <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl border border-[#E0BF7A]/30 bg-[#E0BF7A]/12 text-[#FBE4B4]">
         <Orbit className="h-5 w-5" aria-hidden="true" />
       </div>

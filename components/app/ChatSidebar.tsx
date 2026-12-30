@@ -38,6 +38,7 @@ import CompanionAvatar from './CompanionAvatar';
 import AstrologerAvatar, { resolveCouncilExpertAvatarUrl } from './AstrologerAvatar';
 import CustomSelect from './CustomSelect';
 import Tooltip from './Tooltip';
+import { SidebarCollapseRegion } from './navigation/SidebarNavTree';
 import { useSidebarTheme } from '../../lib/sidebarTheme';
 
 interface ChatSidebarProps {
@@ -1066,31 +1067,35 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
           )}
 
           {/* Root Recent 5 Chats + Profile-Grouped Folders & Companions Library */}
-          <div className={embeddedInWorkspaceSidebar ? 'space-y-2.5 pt-1' : 'flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 py-3 space-y-3'}>
+          <div
+            className={`cc-sidebar-panel-enter ${
+              embeddedInWorkspaceSidebar
+                ? 'space-y-2.5 pt-1'
+                : 'flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 py-3 space-y-3'
+            }`}
+          >
             {/* Last 5 Recent Chats in Root */}
             {recentConversations.length > 0 && (
               <div className="space-y-1">
                 <button
                   type="button"
                   onClick={() => toggleFolder('recent')}
-                  className={`flex items-center gap-1.5 w-full px-1.5 py-0.5 text-left text-[11px] font-semibold uppercase tracking-[0.08em] cursor-pointer ${
+                  className={`cc-sidebar-row flex items-center gap-1.5 w-full rounded-lg px-1.5 py-1 text-left text-[10.5px] font-semibold uppercase tracking-[0.12em] cursor-pointer ${
                     isDark
-                      ? 'text-[#9AA2AC] hover:text-[#ECE7DE]'
+                      ? 'text-[#7D776D] hover:text-[#EAE3D7]'
                       : 'text-[#8B8275] hover:text-[#3D3830]'
                   }`}
                 >
-                  {isFolderOpen('recent') ? (
-                    <ChevronDown className="h-3 w-3 shrink-0" />
-                  ) : (
-                    <ChevronRight className="h-3 w-3 shrink-0" />
-                  )}
+                  <ChevronRight
+                    className={`h-3 w-3 shrink-0 transition-transform duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                      isFolderOpen('recent') ? 'rotate-90' : 'rotate-0'
+                    }`}
+                  />
                   <span>Recent</span>
                 </button>
-                {isFolderOpen('recent') && (
-                  <div className="space-y-1">
-                    {recentConversations.map((conv) => renderConversationRow(conv, 'recent-'))}
-                  </div>
-                )}
+                <SidebarCollapseRegion isExpanded={isFolderOpen('recent')} innerClassName="space-y-1 pt-0.5">
+                  {recentConversations.map((conv) => renderConversationRow(conv, 'recent-'))}
+                </SidebarCollapseRegion>
               </div>
             )}
 
@@ -1107,17 +1112,17 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                   <button
                     type="button"
                     onClick={() => toggleFolder('companions')}
-                    className={`flex items-center gap-1.5 text-left min-w-0 flex-1 py-1 text-xs font-bold cursor-pointer ${
+                    className={`cc-sidebar-row flex items-center gap-1.5 text-left min-w-0 flex-1 py-1 text-[12.5px] font-bold cursor-pointer ${
                       isDark
-                        ? 'text-[#ECE7DE] hover:text-[#D6BF94]'
+                        ? 'text-[#EAE3D7] hover:text-[#D6BF94]'
                         : 'text-[#3D3830] hover:text-[#5C5449]'
                     }`}
                   >
-                    {isFolderOpen('companions') ? (
-                      <ChevronDown className={`h-3.5 w-3.5 shrink-0 ${isDark ? 'text-[#9AA2AC]' : 'text-[#5C5449]'}`} />
-                    ) : (
-                      <ChevronRight className={`h-3.5 w-3.5 shrink-0 ${isDark ? 'text-[#9AA2AC]' : 'text-[#5C5449]'}`} />
-                    )}
+                    <ChevronRight
+                      className={`h-3.5 w-3.5 shrink-0 transition-transform duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                        isFolderOpen('companions') ? 'rotate-90' : 'rotate-0'
+                      } ${isDark ? 'text-[#8C867C]' : 'text-[#5C5449]'}`}
+                    />
                     <HeartHandshake className={`h-3.5 w-3.5 shrink-0 ${isDark ? 'text-[#CBB894]' : 'text-[#8B7355]'}`} />
                     <span className="truncate">{COMPANION_LABEL_PLURAL}</span>
                   </button>
@@ -1140,8 +1145,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                   </Tooltip>
                 </div>
 
-                {isFolderOpen('companions') && (
-                  <div className="space-y-2 pl-1">
+                <SidebarCollapseRegion isExpanded={isFolderOpen('companions')} innerClassName="space-y-2 pl-1 pt-0.5">
                     {groupedConversations.companions.length === 0 ? (
                       <div className="px-2.5 py-2 space-y-2">
                         <p className={`text-[11px] ${isDark ? 'text-[#9AA2AC]' : 'text-[#8B8275]'}`}>
@@ -1262,25 +1266,24 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                                   ) : null}
                                 </div>
                               </div>
-                              {isOpen ? (
-                                <ChevronDown className={`h-3 w-3 shrink-0 ${isDark ? 'text-[#9AA2AC]' : 'text-[#8B8275]'}`} />
-                              ) : (
-                                <ChevronRight className={`h-3 w-3 shrink-0 ${isDark ? 'text-[#9AA2AC]' : 'text-[#8B8275]'}`} />
-                              )}
+                              <ChevronRight
+                                className={`h-3 w-3 shrink-0 transition-transform duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                                  isOpen ? 'rotate-90' : 'rotate-0'
+                                } ${isDark ? 'text-[#8C867C]' : 'text-[#8B8275]'}`}
+                              />
                             </button>
-                            {isOpen && (
-                              <div
-                                className={`space-y-1 pl-2.5 ml-3 border-l ${
-                                  isDark ? 'border-[rgba(236,231,222,0.06)]' : 'border-[#3D3830]/10'
-                                }`}
-                              >
-                                {group.items.map((conv) =>
-                                  renderConversationRow(conv, 'folder-comp-', {
-                                    inPersonGroup: true,
-                                  })
-                                )}
-                              </div>
-                            )}
+                            <SidebarCollapseRegion
+                              isExpanded={isOpen}
+                              innerClassName={`space-y-1 pl-2.5 ml-3 border-l pt-0.5 ${
+                                isDark ? 'border-[rgba(236,231,222,0.06)]' : 'border-[#3D3830]/10'
+                              }`}
+                            >
+                              {group.items.map((conv) =>
+                                renderConversationRow(conv, 'folder-comp-', {
+                                  inPersonGroup: true,
+                                })
+                              )}
+                            </SidebarCollapseRegion>
                           </div>
                         );
                       });
@@ -1303,8 +1306,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                         <span>Browse all {COMPANION_LABEL_PLURAL.toLowerCase()}</span>
                       </button>
                     )}
-                  </div>
-                )}
+                </SidebarCollapseRegion>
               </div>
             )}
 
@@ -1378,17 +1380,17 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                         <button
                           type="button"
                           onClick={() => toggleFolder(profile.id)}
-                          className={`flex items-center gap-1.5 text-left min-w-0 flex-1 py-1 text-xs font-bold cursor-pointer ${
+                          className={`cc-sidebar-row flex items-center gap-1.5 text-left min-w-0 flex-1 py-1 text-[13px] font-bold cursor-pointer ${
                             isDark
-                              ? 'text-[#ECE7DE] hover:text-[#D6BF94]'
+                              ? 'text-[#EAE3D7] hover:text-[#D6BF94]'
                               : 'text-[#3D3830] hover:text-[#5C5449]'
                           }`}
                         >
-                          {open ? (
-                            <ChevronDown className={`h-3.5 w-3.5 shrink-0 ${isDark ? 'text-[#9AA2AC]' : 'text-[#5C5449]'}`} />
-                          ) : (
-                            <ChevronRight className={`h-3.5 w-3.5 shrink-0 ${isDark ? 'text-[#9AA2AC]' : 'text-[#5C5449]'}`} />
-                          )}
+                          <ChevronRight
+                            className={`h-3.5 w-3.5 shrink-0 transition-transform duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                              open ? 'rotate-90' : 'rotate-0'
+                            } ${isDark ? 'text-[#8C867C]' : 'text-[#5C5449]'}`}
+                          />
                           <span className="truncate">{displayLabel}</span>
                         </button>
                         <button
@@ -1408,17 +1410,15 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                         </button>
                       </div>
 
-                      {open && (
-                        <div className="space-y-1 pl-1">
-                          {items.length === 0 ? (
-                            <p className={`px-3 py-1.5 text-[11px] ${isDark ? 'text-[#9AA2AC]' : 'text-[#8B8275]'}`}>
-                              No consultations yet.
-                            </p>
-                          ) : (
-                            items.map((conv) => renderConversationRow(conv, `folder-prof-${profile.id}-`))
-                          )}
-                        </div>
-                      )}
+                      <SidebarCollapseRegion isExpanded={open} innerClassName="space-y-1 pl-1 pt-0.5">
+                        {items.length === 0 ? (
+                          <p className={`px-3 py-1.5 text-[11px] ${isDark ? 'text-[#9AA2AC]' : 'text-[#8B8275]'}`}>
+                            No consultations yet.
+                          </p>
+                        ) : (
+                          items.map((conv) => renderConversationRow(conv, `folder-prof-${profile.id}-`))
+                        )}
+                      </SidebarCollapseRegion>
                     </div>
                   );
                 })}
@@ -1435,17 +1435,17 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                     <button
                       type="button"
                       onClick={() => toggleFolder('general')}
-                      className={`flex items-center gap-1.5 text-left min-w-0 flex-1 py-1 text-xs font-bold cursor-pointer ${
+                      className={`cc-sidebar-row flex items-center gap-1.5 text-left min-w-0 flex-1 py-1 text-[13px] font-bold cursor-pointer ${
                         isDark
-                          ? 'text-[#ECE7DE] hover:text-[#D6BF94]'
+                          ? 'text-[#EAE3D7] hover:text-[#D6BF94]'
                           : 'text-[#3D3830] hover:text-[#5C5449]'
                       }`}
                     >
-                      {isFolderOpen('general') ? (
-                        <ChevronDown className={`h-3.5 w-3.5 shrink-0 ${isDark ? 'text-[#9AA2AC]' : 'text-[#5C5449]'}`} />
-                      ) : (
-                        <ChevronRight className={`h-3.5 w-3.5 shrink-0 ${isDark ? 'text-[#9AA2AC]' : 'text-[#5C5449]'}`} />
-                      )}
+                      <ChevronRight
+                        className={`h-3.5 w-3.5 shrink-0 transition-transform duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                          isFolderOpen('general') ? 'rotate-90' : 'rotate-0'
+                        } ${isDark ? 'text-[#8C867C]' : 'text-[#5C5449]'}`}
+                      />
                       <span className="truncate">General Conversations</span>
                     </button>
                     <button
@@ -1465,19 +1465,17 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                     </button>
                   </div>
 
-                  {isFolderOpen('general') && (
-                    <div className="space-y-1 pl-1">
-                      {groupedConversations.general.length === 0 ? (
-                        <p className={`px-3 py-1.5 text-[11px] ${isDark ? 'text-[#9AA2AC]' : 'text-[#8B8275]'}`}>
-                          Start a general conversation, reading, or Jyotish lesson.
-                        </p>
-                      ) : (
-                        groupedConversations.general.map((conv) =>
-                          renderConversationRow(conv, 'folder-gen-')
-                        )
-                      )}
-                    </div>
-                  )}
+                  <SidebarCollapseRegion isExpanded={isFolderOpen('general')} innerClassName="space-y-1 pl-1 pt-0.5">
+                    {groupedConversations.general.length === 0 ? (
+                      <p className={`px-3 py-1.5 text-[11px] ${isDark ? 'text-[#9AA2AC]' : 'text-[#8B8275]'}`}>
+                        Start a general conversation, reading, or Jyotish lesson.
+                      </p>
+                    ) : (
+                      groupedConversations.general.map((conv) =>
+                        renderConversationRow(conv, 'folder-gen-')
+                      )
+                    )}
+                  </SidebarCollapseRegion>
                 </div>
               </>
             )}

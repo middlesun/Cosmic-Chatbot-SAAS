@@ -614,7 +614,7 @@ const AppLayout: React.FC = () => {
       }}
     >
       <div
-        className={`relative bg-[#FAF7F2] text-[#3D3830] font-sans flex overflow-x-clip ${
+        className={`relative cc-paper-atmosphere text-[#3D3830] font-sans flex overflow-x-clip ${
           isFullBleedWorkspace ? 'h-[100dvh] overflow-hidden' : 'min-h-screen md:h-[100dvh] md:overflow-hidden'
         }`}
       >

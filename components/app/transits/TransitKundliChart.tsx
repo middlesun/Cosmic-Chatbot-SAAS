@@ -278,7 +278,7 @@ export const TransitKundliChart: React.FC<TransitKundliChartProps> = ({
       >
         <defs>
           <linearGradient id="cc-kundli-bg" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#1B152A" stopOpacity="0.88" />
+            <stop offset="0%" stopColor="#171B21" stopOpacity="0.88" />
             <stop offset="50%" stopColor="#151024" stopOpacity="0.92" />
             <stop offset="100%" stopColor="#100C1C" stopOpacity="0.95" />
           </linearGradient>
@@ -602,7 +602,7 @@ export const TransitKundliChart: React.FC<TransitKundliChartProps> = ({
                 <g transform={`translate(${orbR * 0.74}, ${orbR * 0.62})`}>
                   <circle
                     r={isMobile ? '28' : '22'}
-                    fill="#161124"
+                    fill="#14181E"
                     stroke={dignity.color}
                     strokeWidth="4"
                   />
