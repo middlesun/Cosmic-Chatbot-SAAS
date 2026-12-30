@@ -26,6 +26,9 @@ export interface ExperienceCardProps {
   iconUrl?: string | null;
   /** Primary action label */
   actionLabel: string;
+  /** Optional secondary chat action (e.g. "New Chat" beside "Continue Chat") */
+  secondaryActionLabel?: string;
+  onSecondaryAction?: () => void;
   isFavorite: boolean;
   onToggleFavorite: (e: React.MouseEvent) => void;
   onOpen: () => void;
@@ -54,6 +57,8 @@ const ExperienceCard: React.FC<ExperienceCardProps> = ({
   iconKey,
   iconUrl,
   actionLabel,
+  secondaryActionLabel,
+  onSecondaryAction,
   isFavorite,
   onToggleFavorite,
   onOpen,
@@ -274,7 +279,7 @@ const ExperienceCard: React.FC<ExperienceCardProps> = ({
       {isChat && (
         <div
           className={`relative z-10 ${
-            onPreview
+            onPreview || (secondaryActionLabel && onSecondaryAction)
               ? 'grid grid-cols-2 sm:flex sm:items-center sm:justify-between'
               : 'flex items-center sm:justify-between'
           } gap-2 pt-3 border-t ${
@@ -294,7 +299,19 @@ const ExperienceCard: React.FC<ExperienceCardProps> = ({
             <ArrowRight className="h-3.5 w-3.5 shrink-0 transition-transform group-hover:translate-x-0.5" />
           </button>
 
-          {onPreview && (
+          {secondaryActionLabel && onSecondaryAction ? (
+            <button
+              type="button"
+              onClick={onSecondaryAction}
+              className={`min-h-[38px] sm:min-h-[34px] w-full sm:w-auto inline-flex items-center justify-center gap-1 rounded-full px-3 sm:px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
+                isDark
+                  ? 'text-[#C8C0B4] hover:text-[#F4EFE6] hover:bg-[#332E27]'
+                  : 'cc-utility-pill text-[#3D3830] hover:text-[#1B1916]'
+              }`}
+            >
+              <span>{secondaryActionLabel}</span>
+            </button>
+          ) : onPreview ? (
             <button
               type="button"
               onClick={onPreview}
@@ -307,7 +324,7 @@ const ExperienceCard: React.FC<ExperienceCardProps> = ({
               <Info className="h-3.5 w-3.5 shrink-0" />
               <span>{previewLabel}</span>
             </button>
-          )}
+          ) : null}
         </div>
       )}
     </article>

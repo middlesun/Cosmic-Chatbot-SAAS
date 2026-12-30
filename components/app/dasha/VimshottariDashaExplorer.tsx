@@ -42,7 +42,6 @@ import {
   type VimshottariNode,
 } from '../../../lib/vimshottariHelpers';
 import {
-  DASHA_COSMIC_BACKDROP_ART,
   getGrahaArtwork,
   getGrahaArtworkClassName,
 } from '../art/grahaArtRegistry';
@@ -138,12 +137,12 @@ const CompactDashaLevelCard: React.FC<{
       aria-expanded={isActive}
       className={
         compactMobile
-          ? `w-full text-left cursor-pointer transition-all duration-200 relative overflow-hidden rounded-2xl border px-4 py-4 sm:px-5 sm:py-5 flex flex-col justify-between gap-3.5 min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBE4B4] ${
+          ? `w-full flex-1 h-full text-left cursor-pointer transition-all duration-200 relative overflow-hidden rounded-2xl border px-4 py-4 sm:px-5 sm:py-5 flex flex-col justify-between gap-3.5 min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBE4B4] ${
               isActive
                 ? 'border-[#FBE4B4]/75 ring-1 ring-[#FBE4B4]/75 shadow-[inset_0_1px_0_rgba(255,248,225,0.28),0_14px_30px_-10px_rgba(6,5,10,0.72)]'
                 : 'border-white/[0.16] hover:border-white/32 hover:-translate-y-0.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_12px_28px_-12px_rgba(6,5,10,0.62)]'
             }`
-          : `w-full text-left cursor-pointer transition-all duration-200 relative overflow-hidden rounded-2xl border px-4 py-4 sm:px-5 sm:py-5 flex flex-col justify-between gap-3.5 min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBE4B4] ${
+          : `w-full flex-1 h-full text-left cursor-pointer transition-all duration-200 relative overflow-hidden rounded-2xl border px-4 py-4 sm:px-5 sm:py-5 flex flex-col justify-between gap-3.5 min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBE4B4] ${
               isActive
                 ? 'border-[#FBE4B4]/75 ring-1 ring-[#FBE4B4]/75 shadow-[inset_0_1px_0_rgba(255,248,225,0.28),0_14px_30px_-10px_rgba(6,5,10,0.72)]'
                 : 'border-white/[0.16] hover:border-white/32 hover:-translate-y-0.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_12px_28px_-12px_rgba(6,5,10,0.62)]'
@@ -512,10 +511,10 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
     const periodCount = 1 + (ad ? 1 : 0) + (pd ? 1 : 0);
     const periodGridClass =
       periodCount === 3
-        ? 'grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-3.5'
+        ? 'grid grid-cols-1 md:grid-cols-3 items-stretch gap-3 sm:gap-3.5'
         : periodCount === 2
-        ? 'grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-3.5'
-        : 'grid grid-cols-1';
+        ? 'grid grid-cols-1 md:grid-cols-2 items-stretch gap-3 sm:gap-3.5'
+        : 'grid grid-cols-1 items-stretch';
 
     const previewSuffix = previewMode ? '?preview=1' : '';
     const insightsUrl = `/app/timing/dasha-tracker/${encodeURIComponent(
@@ -535,12 +534,13 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
     const askUrl = previewMode ? `${askUrlBase}&preview=1` : askUrlBase;
 
     const containerSurfaceStyle: React.CSSProperties = {
-      backgroundColor: '#171B21',
+      backgroundColor: '#0E1115',
+      backgroundImage: 'linear-gradient(155deg, #161A21 0%, #0E1115 54%, #090B0E 100%)',
       boxShadow: [
-        'inset 0 1px 0 rgba(255, 248, 232, 0.24)',
-        'inset 0 -18px 34px -22px rgba(8, 6, 14, 0.55)',
-        '0 22px 46px -18px rgba(32, 26, 20, 0.36)',
-        '0 6px 16px -6px rgba(32, 26, 20, 0.22)',
+        'inset 0 1px 0 rgba(255, 248, 232, 0.16)',
+        'inset 0 -18px 34px -22px rgba(6, 7, 10, 0.65)',
+        '0 22px 46px -18px rgba(20, 18, 15, 0.36)',
+        '0 6px 16px -6px rgba(20, 18, 15, 0.22)',
       ].join(', '),
     };
 
@@ -591,17 +591,10 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
         }
         style={containerSurfaceStyle}
       >
-        {/* Bespoke smoked obsidian plaster & antique brass horizon painting */}
-        <img
-          src={DASHA_COSMIC_BACKDROP_ART}
-          alt=""
-          aria-hidden="true"
-          referrerPolicy="no-referrer"
-          className="pointer-events-none select-none absolute inset-0 h-full w-full object-cover object-bottom scale-[1.03]"
-        />
+        {/* Subtle plain obsidian sheen */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#11151B]/58 via-[#12161C]/36 to-[#0E1116]/72"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/[0.03] via-transparent to-black/35"
         />
 
         <div
@@ -708,7 +701,7 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
 
           {/* 3 Active Planetary Period Plates — mobile uses inline accordion immediately beneath tapped card */}
           <div className={periodGridClass}>
-            <div className="space-y-3 min-w-0">
+            <div className="flex flex-col h-full gap-3 min-w-0">
               <CompactDashaLevelCard
                 label="Mahadasha (Major)"
                 sublabel="Multi-year life chapter"
@@ -723,7 +716,7 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
               )}
             </div>
             {ad && (
-              <div className="space-y-3 min-w-0">
+              <div className="flex flex-col h-full gap-3 min-w-0">
                 <CompactDashaLevelCard
                   label="Antardasha (Sub-period)"
                   sublabel={`Inside ${md.lord} chapter`}
@@ -739,7 +732,7 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
               </div>
             )}
             {pd && (
-              <div className="space-y-3 min-w-0">
+              <div className="flex flex-col h-full gap-3 min-w-0">
                 <CompactDashaLevelCard
                   label="Pratyantardasha (Phase)"
                   sublabel="Immediate seasonal focus"

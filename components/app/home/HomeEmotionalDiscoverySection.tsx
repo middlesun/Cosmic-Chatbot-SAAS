@@ -29,10 +29,22 @@ export const HomeEmotionalDiscoverySection: React.FC<HomeEmotionalDiscoverySecti
   onSelectClarityPackage,
 }) => {
   const [activeId, setActiveId] = useState<HomeEmotionalEntryConfig['id'] | null>(null);
+  const [renderedId, setRenderedId] = useState<HomeEmotionalEntryConfig['id'] | null>(null);
 
   useEffect(() => {
     setActiveId(null);
   }, [profileId]);
+
+  useEffect(() => {
+    if (activeId) {
+      setRenderedId(activeId);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setRenderedId(null);
+    }, 340);
+    return () => window.clearTimeout(timer);
+  }, [activeId]);
 
   useEffect(() => {
     if (!activeId) return;
@@ -50,10 +62,13 @@ export const HomeEmotionalDiscoverySection: React.FC<HomeEmotionalDiscoverySecti
     [companions, chatEntries]
   );
 
+  const displayEntryId = activeId ?? renderedId;
   const activeEntry = useMemo(
-    () => HOME_EMOTIONAL_ENTRIES.find((item) => item.id === activeId) || null,
-    [activeId]
+    () => HOME_EMOTIONAL_ENTRIES.find((item) => item.id === displayEntryId) || null,
+    [displayEntryId]
   );
+
+  const isPanelOpen = Boolean(activeId && activeEntry);
 
   const curated = useMemo(() => {
     if (!activeEntry) return null;
@@ -122,149 +137,163 @@ export const HomeEmotionalDiscoverySection: React.FC<HomeEmotionalDiscoverySecti
         })}
       </div>
 
-      {activeEntry && curated && (
-        <div
-          id="home-emotional-panel"
-          role="region"
-          aria-label={`Suggestions for ${activeEntry.title}`}
-          className="rounded-2xl sm:rounded-3xl border border-[#3D3830]/14 bg-[#FDFBF7] p-3.5 sm:p-5 space-y-3.5 shadow-[0_14px_32px_-22px_rgba(21,25,30,0.24)]"
-        >
-          <div className="flex flex-nowrap items-center justify-between gap-2 border-b border-[#3D3830]/10 pb-2.5">
-            <h3 className="font-sans text-[15px] sm:text-[18px] font-bold tracking-[-0.02em] text-[#2D2923] min-w-0 truncate">
-              {activeEntry.title}
-            </h3>
-            <button
-              type="button"
-              onClick={() => setActiveId(null)}
-              aria-label={`Close ${activeEntry.title} suggestions`}
-              className={HOME_BUTTON_STYLES.iconCircle}
+      <div
+        className={`grid transition-[grid-template-rows,opacity] duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+          isPanelOpen
+            ? 'grid-rows-[1fr] opacity-100'
+            : 'grid-rows-[0fr] opacity-0 pointer-events-none'
+        }`}
+        aria-hidden={!isPanelOpen}
+        {...(!isPanelOpen ? { inert: true as unknown as boolean } : {})}
+      >
+        <div className="overflow-hidden min-h-0">
+          {activeEntry && curated && (
+            <div
+              id="home-emotional-panel"
+              role="region"
+              aria-label={`Suggestions for ${activeEntry.title}`}
+              className={`rounded-2xl sm:rounded-3xl border border-[#3D3830]/14 bg-[#FDFBF7] p-3.5 sm:p-5 space-y-3.5 shadow-[0_14px_32px_-22px_rgba(21,25,30,0.24)] transition-transform duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                isPanelOpen ? 'translate-y-0' : '-translate-y-2'
+              }`}
             >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {/* Free / Exploratory Deep Links */}
-            <div className="space-y-2.5">
-              <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8B7355]">
-                <Compass className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Explore your chart &amp; timing</span>
-              </p>
-              <div className="space-y-2">
-                {curated.exploreLinks.map((link) => (
-                  <Link
-                    key={link.to}
-                    to={link.to}
-                    className="group flex items-center justify-between gap-2 rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] px-3.5 py-2.5 hover:border-[#B8965A]/55 transition-colors"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-[13.5px] font-semibold text-[#2D2923] truncate">
-                        {link.label}
-                      </p>
-                      <p className="text-[11.5px] text-[#6B6256] truncate">{link.subtitle}</p>
-                    </div>
-                    <ArrowRight
-                      className="h-3.5 w-3.5 text-[#8B8275] group-hover:text-[#2D2923] shrink-0"
-                      aria-hidden="true"
-                    />
-                  </Link>
-                ))}
+              <div className="flex flex-nowrap items-center justify-between gap-2 border-b border-[#3D3830]/10 pb-2.5">
+                <h3 className="font-sans text-[15px] sm:text-[18px] font-bold tracking-[-0.02em] text-[#2D2923] min-w-0 truncate">
+                  {activeEntry.title}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setActiveId(null)}
+                  aria-label={`Close ${activeEntry.title} suggestions`}
+                  className={HOME_BUTTON_STYLES.iconCircle}
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
               </div>
-            </div>
 
-            {/* Guides & Interactive Apps */}
-            <div className="space-y-2.5">
-              <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8B7355]">
-                <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Guides &amp; Apps</span>
-              </p>
-              <div className="space-y-2">
-                {curated.guides.map((guide) => (
-                  <Link
-                    key={guide.config.id}
-                    to={buildGuideHref(guide)}
-                    className="group flex items-center gap-3 rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] px-3 py-2.5 hover:border-[#B8965A]/55 transition-colors"
-                  >
-                    <img
-                      src={guide.avatarUrl}
-                      alt=""
-                      aria-hidden="true"
-                      loading="lazy"
-                      decoding="async"
-                      referrerPolicy="no-referrer"
-                      className="h-9 w-9 rounded-full object-cover object-top shrink-0"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[13.5px] font-semibold text-[#2D2923] truncate">
-                        {guide.displayName}
-                      </p>
-                      <p className="text-[11.5px] text-[#6B6256] truncate">
-                        {guide.config.shortLabel} Guide
-                      </p>
-                    </div>
-                    <ArrowRight className="h-3.5 w-3.5 text-[#8B8275] shrink-0" aria-hidden="true" />
-                  </Link>
-                ))}
-                {curated.apps.map((app) => (
-                  <Link
-                    key={app.id}
-                    to={app.destination}
-                    className="group flex items-center justify-between gap-2 rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] px-3.5 py-2.5 hover:border-[#B8965A]/55 transition-colors"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <LayoutGrid className="h-4 w-4 text-[#8B7355] shrink-0" aria-hidden="true" />
-                      <div className="min-w-0">
-                        <p className="text-[13.5px] font-semibold text-[#2D2923] truncate">
-                          {app.title}
-                        </p>
-                        {app.subtitle && (
-                          <p className="text-[11.5px] text-[#6B6256] truncate">
-                            {app.subtitle}
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {/* Free / Exploratory Deep Links */}
+                <div className="space-y-2.5">
+                  <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8B7355]">
+                    <Compass className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Explore your chart &amp; timing</span>
+                  </p>
+                  <div className="space-y-2">
+                    {curated.exploreLinks.map((link) => (
+                      <Link
+                        key={link.to}
+                        to={link.to}
+                        className="group flex items-center justify-between gap-2 rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] px-3.5 py-2.5 hover:border-[#B8965A]/55 transition-colors"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-[13.5px] font-semibold text-[#2D2923] truncate">
+                            {link.label}
                           </p>
-                        )}
-                      </div>
+                          <p className="text-[11.5px] text-[#6B6256] truncate">{link.subtitle}</p>
+                        </div>
+                        <ArrowRight
+                          className="h-3.5 w-3.5 text-[#8B8275] group-hover:text-[#2D2923] shrink-0"
+                          aria-hidden="true"
+                        />
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Guides & Interactive Apps */}
+                <div className="space-y-2.5">
+                  <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8B7355]">
+                    <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Guides &amp; Apps</span>
+                  </p>
+                  <div className="space-y-2">
+                    {curated.guides.map((guide) => (
+                      <Link
+                        key={guide.config.id}
+                        to={buildGuideHref(guide)}
+                        className="group flex items-center gap-3 rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] px-3 py-2.5 hover:border-[#B8965A]/55 transition-colors"
+                      >
+                        <img
+                          src={guide.avatarUrl}
+                          alt=""
+                          aria-hidden="true"
+                          loading="lazy"
+                          decoding="async"
+                          referrerPolicy="no-referrer"
+                          className="h-9 w-9 rounded-full object-cover object-top shrink-0"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[13.5px] font-semibold text-[#2D2923] truncate">
+                            {guide.displayName}
+                          </p>
+                          <p className="text-[11.5px] text-[#6B6256] truncate">
+                            {guide.config.shortLabel} Guide
+                          </p>
+                        </div>
+                        <ArrowRight className="h-3.5 w-3.5 text-[#8B8275] shrink-0" aria-hidden="true" />
+                      </Link>
+                    ))}
+                    {curated.apps.map((app) => (
+                      <Link
+                        key={app.id}
+                        to={app.destination}
+                        className="group flex items-center justify-between gap-2 rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] px-3.5 py-2.5 hover:border-[#B8965A]/55 transition-colors"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <LayoutGrid className="h-4 w-4 text-[#8B7355] shrink-0" aria-hidden="true" />
+                          <div className="min-w-0">
+                            <p className="text-[13.5px] font-semibold text-[#2D2923] truncate">
+                              {app.title}
+                            </p>
+                            {app.subtitle && (
+                              <p className="text-[11.5px] text-[#6B6256] truncate">
+                                {app.subtitle}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                        <ArrowRight className="h-3.5 w-3.5 text-[#8B8275] shrink-0" aria-hidden="true" />
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Optional Written Consultation (balanced, never pushy) */}
+                {curated.packages.length > 0 && (
+                  <div className="space-y-2.5">
+                    <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8B7355]">
+                      <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Optional deep reading</span>
+                    </p>
+                    <div className="space-y-2">
+                      {curated.packages.map((pkg) => (
+                        <button
+                          key={pkg.id}
+                          type="button"
+                          onClick={() => onSelectClarityPackage?.(pkg)}
+                          className="w-full text-left group flex items-center justify-between gap-2 rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] px-3.5 py-2.5 hover:border-[#B8965A]/55 transition-colors cursor-pointer"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-[13.5px] font-semibold text-[#2D2923] truncate">
+                              {pkg.name}
+                            </p>
+                            <p className="text-[11.5px] text-[#6B6256] line-clamp-1">
+                              {pkg.shortDescription || pkg.customerQuestion}
+                            </p>
+                          </div>
+                          <ArrowRight
+                            className="h-3.5 w-3.5 text-[#8B8275] group-hover:text-[#2D2923] shrink-0"
+                            aria-hidden="true"
+                          />
+                        </button>
+                      ))}
                     </div>
-                    <ArrowRight className="h-3.5 w-3.5 text-[#8B8275] shrink-0" aria-hidden="true" />
-                  </Link>
-                ))}
+                  </div>
+                )}
               </div>
             </div>
-
-            {/* Optional Written Consultation (balanced, never pushy) */}
-            {curated.packages.length > 0 && (
-              <div className="space-y-2.5">
-                <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8B7355]">
-                  <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Optional deep reading</span>
-                </p>
-                <div className="space-y-2">
-                  {curated.packages.map((pkg) => (
-                    <button
-                      key={pkg.id}
-                      type="button"
-                      onClick={() => onSelectClarityPackage?.(pkg)}
-                      className="w-full text-left group flex items-center justify-between gap-2 rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] px-3.5 py-2.5 hover:border-[#B8965A]/55 transition-colors cursor-pointer"
-                    >
-                      <div className="min-w-0">
-                        <p className="text-[13.5px] font-semibold text-[#2D2923] truncate">
-                          {pkg.name}
-                        </p>
-                        <p className="text-[11.5px] text-[#6B6256] line-clamp-1">
-                          {pkg.shortDescription || pkg.customerQuestion}
-                        </p>
-                      </div>
-                      <ArrowRight
-                        className="h-3.5 w-3.5 text-[#8B8275] group-hover:text-[#2D2923] shrink-0"
-                        aria-hidden="true"
-                      />
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
+          )}
         </div>
-      )}
+      </div>
     </section>
   );
 };

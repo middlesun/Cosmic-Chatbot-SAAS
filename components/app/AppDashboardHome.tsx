@@ -1,10 +1,12 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
   Brain,
   CalendarDays,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ChevronUp,
   Clock,
   Compass,
@@ -116,6 +118,7 @@ function renderHomeAppGlyph(iconKey: string | undefined, className = 'h-4 w-4') 
 }
 
 const AppDashboardHome: React.FC = () => {
+  const navigate = useNavigate();
   const {
     appUser,
     session,
@@ -171,10 +174,9 @@ const AppDashboardHome: React.FC = () => {
   const [calibrationTab, setCalibrationTab] = useState<'context' | 'memory'>('context');
 
   const [clarityCatalog, setClarityCatalog] = useState<InstantClarityCatalogResponse | null>(null);
-  const [clarityExternalSelection, setClarityExternalSelection] = useState<{
-    nonce: number;
-    product: InstantClarityProductDTO;
-  } | null>(null);
+  const chartPlatesRowRef = useRef<HTMLDivElement | null>(null);
+  const [canScrollChartsLeft, setCanScrollChartsLeft] = useState(false);
+  const [canScrollChartsRight, setCanScrollChartsRight] = useState(false);
 
   const [addFundsOpen, setAddFundsOpen] = useState(false);
   const [dailyReadingOpen, setDailyReadingOpen] = useState(false);
@@ -195,7 +197,6 @@ const AppDashboardHome: React.FC = () => {
     setActiveProfileDetail(null);
     setLoadingActiveProfileDetail(false);
     setClarityCatalog(null);
-    setClarityExternalSelection(null);
     setAddFundsOpen(false);
     setDailyReadingOpen(false);
     setCalibrationOpen(false);
@@ -471,13 +472,42 @@ const AppDashboardHome: React.FC = () => {
     setActiveTrackerTab((prev) => (prev === tab ? null : tab));
   }, []);
 
-  const handleSelectClarityFromDiscovery = useCallback((product: InstantClarityProductDTO) => {
-    setClarityExternalSelection({ nonce: Date.now(), product });
-    const el = document.getElementById('home-instant-clarity');
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
+  const updateChartPlatesScrollButtons = useCallback(() => {
+    const el = chartPlatesRowRef.current;
+    if (!el) return;
+    setCanScrollChartsLeft(el.scrollLeft > 4);
+    setCanScrollChartsRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
   }, []);
+
+  useEffect(() => {
+    updateChartPlatesScrollButtons();
+    const el = chartPlatesRowRef.current;
+    if (!el) return;
+    el.addEventListener('scroll', updateChartPlatesScrollButtons, { passive: true });
+    window.addEventListener('resize', updateChartPlatesScrollButtons);
+    const raf = window.requestAnimationFrame(updateChartPlatesScrollButtons);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      el.removeEventListener('scroll', updateChartPlatesScrollButtons);
+      window.removeEventListener('resize', updateChartPlatesScrollButtons);
+    };
+  }, [updateChartPlatesScrollButtons]);
+
+  const handleScrollChartPlates = useCallback((direction: 'prev' | 'next') => {
+    const el = chartPlatesRowRef.current;
+    if (!el) return;
+    const distance = Math.max(280, Math.round(el.clientWidth * 0.72));
+    el.scrollBy({ left: direction === 'next' ? distance : -distance, behavior: 'smooth' });
+  }, []);
+
+  const handleSelectClarityFromDiscovery = useCallback(
+    (product: InstantClarityProductDTO) => {
+      const params = new URLSearchParams({ tab: 'packages', product: product.slug });
+      if (product.topicSlug) params.set('topic', product.topicSlug);
+      navigate(`/app/reports?${params.toString()}`);
+    },
+    [navigate]
+  );
 
   const renderDashaBlock = (compactHeaderOnClose?: () => void) => {
     if (!effectivePrimaryProfile && !summaryLoading) {
@@ -1011,16 +1041,27 @@ const AppDashboardHome: React.FC = () => {
             actionTo="/app/profiles"
           />
           <div className="cc-obsidian-chamber rounded-2xl sm:rounded-3xl p-3.5 sm:p-5">
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
               {HOME_BIRTH_CHART_FLAGSHIPS.map((card, idx) => (
                 <HomeScrollReveal key={card.id} delayMs={Math.min(idx * 45, 300)}>
-                  <HomeOverlayTile
-                    imageUrl={card.imageUrl}
-                    title={card.title}
+                  <Link
                     to={card.to}
-                    aspectClassName="aspect-[4/3]"
-                    className="border-white/[0.10]"
-                  />
+                    className="group block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] rounded-2xl"
+                  >
+                    <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl border border-white/[0.10] bg-[#14171C] shadow-[0_10px_24px_-14px_rgba(0,0,0,0.55)] transition-all duration-300 ease-out group-hover:-translate-y-0.5 group-hover:border-[#CCBB98]/45 group-hover:shadow-[0_16px_30px_-14px_rgba(0,0,0,0.7)]">
+                      <img
+                        src={card.imageUrl}
+                        alt={card.title}
+                        loading="lazy"
+                        decoding="async"
+                        referrerPolicy="no-referrer"
+                        className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.035] motion-reduce:transition-none"
+                      />
+                    </div>
+                    <p className="mt-2.5 px-0.5 text-[13px] sm:text-[14px] font-semibold tracking-[-0.012em] text-[#F2ECE0] group-hover:text-[#DFC7A0] transition-colors truncate">
+                      {card.title}
+                    </p>
+                  </Link>
                 </HomeScrollReveal>
               ))}
             </div>
@@ -1028,7 +1069,7 @@ const AppDashboardHome: React.FC = () => {
         </section>
       </HomeScrollReveal>
 
-      {/* ─── SECTION 6: EXPLORE YOUR CHART (8 OBSIDIAN & MATTE-BRASS TEXT PLATES) ─── */}
+      {/* ─── SECTION 6: EXPLORE YOUR CHART (HORIZONTAL SCROLLABLE ROW, 5 CARDS ON DESKTOP) ─── */}
       <section aria-label="Explore your chart" className="space-y-2.5">
         <HomeScrollReveal>
           <HomeSectionHeading
@@ -1037,47 +1078,74 @@ const AppDashboardHome: React.FC = () => {
             actionTo="/app/life-portrait"
           />
         </HomeScrollReveal>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
-          {HOME_CHART_PLATES.map((plate, idx) => {
-            const explorationKey = HOME_PLATE_EXPLORATION_KEYS[plate.id];
-            return (
-              <HomeScrollReveal key={plate.id} delayMs={Math.min(idx * 42, 340)}>
-                <Link
-                  to={plate.to}
-                  aria-label={plate.title}
-                  className="group relative block aspect-[4/3] w-full overflow-hidden rounded-2xl border border-[#3D3830]/14 bg-[#0E1114] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#B8965A]/55 hover:shadow-[0_14px_28px_-16px_rgba(21,25,30,0.44)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
+        <div className="relative group/chart-plates-row">
+          {canScrollChartsLeft && (
+            <button
+              type="button"
+              onClick={() => handleScrollChartPlates('prev')}
+              aria-label="Previous chart views"
+              className="hidden md:inline-flex items-center justify-center absolute left-2 top-1/2 -translate-y-1/2 z-20 h-9 w-9 rounded-full border border-[#CBB894]/35 bg-[#12161C]/88 backdrop-blur-md text-[#F2ECE0] shadow-[0_8px_22px_-6px_rgba(0,0,0,0.52),inset_0_1px_0_rgba(244,236,220,0.12)] hover:bg-[#1C212A]/95 hover:border-[#DFC7A0]/65 hover:text-[#FAF7F2] hover:scale-105 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BFA980]"
+            >
+              <ChevronLeft className="h-4 w-4 stroke-[2]" aria-hidden="true" />
+            </button>
+          )}
+          <div
+            ref={chartPlatesRowRef}
+            className="flex flex-nowrap gap-2.5 sm:gap-3 overflow-x-auto overscroll-x-contain pb-1 pt-0.5 snap-x no-scrollbar scroll-smooth"
+          >
+            {HOME_CHART_PLATES.map((plate, idx) => {
+              const explorationKey = HOME_PLATE_EXPLORATION_KEYS[plate.id];
+              return (
+                <HomeScrollReveal
+                  key={plate.id}
+                  delayMs={Math.min(idx * 42, 340)}
+                  className="shrink-0 snap-start w-[152px] sm:w-[180px] md:w-[calc((100%-2.25rem)/4)] lg:w-[calc((100%-3rem)/5)]"
                 >
-                  {explorationKey ? (
-                    <ExplorationPainterlyCard
-                      explorationKey={explorationKey}
-                      fontClassName="font-sans"
-                    />
-                  ) : (
-                    <img
-                      src={plate.imageUrl}
-                      alt={plate.title}
-                      loading="lazy"
-                      decoding="async"
-                      referrerPolicy="no-referrer"
-                      className="h-full w-full object-cover"
-                    />
-                  )}
-                </Link>
-              </HomeScrollReveal>
-            );
-          })}
+                  <Link
+                    to={plate.to}
+                    aria-label={plate.title}
+                    className="group relative block aspect-[4/3] w-full overflow-hidden rounded-2xl border border-[#3D3830]/14 bg-[#0E1114] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#B8965A]/55 hover:shadow-[0_14px_28px_-16px_rgba(21,25,30,0.44)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
+                  >
+                    {explorationKey ? (
+                      <ExplorationPainterlyCard
+                        explorationKey={explorationKey}
+                        fontClassName="font-sans"
+                      />
+                    ) : (
+                      <img
+                        src={plate.imageUrl}
+                        alt={plate.title}
+                        loading="lazy"
+                        decoding="async"
+                        referrerPolicy="no-referrer"
+                        className="h-full w-full object-cover"
+                      />
+                    )}
+                  </Link>
+                </HomeScrollReveal>
+              );
+            })}
+          </div>
+          {canScrollChartsRight && (
+            <button
+              type="button"
+              onClick={() => handleScrollChartPlates('next')}
+              aria-label="Next chart views"
+              className="hidden md:inline-flex items-center justify-center absolute right-2 top-1/2 -translate-y-1/2 z-20 h-9 w-9 rounded-full border border-[#CBB894]/35 bg-[#12161C]/88 backdrop-blur-md text-[#F2ECE0] shadow-[0_8px_22px_-6px_rgba(0,0,0,0.52),inset_0_1px_0_rgba(244,236,220,0.12)] hover:bg-[#1C212A]/95 hover:border-[#DFC7A0]/65 hover:text-[#FAF7F2] hover:scale-105 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BFA980]"
+            >
+              <ChevronRight className="h-4 w-4 stroke-[2]" aria-hidden="true" />
+            </button>
+          )}
         </div>
       </section>
 
-      {/* ─── SECTION 7: INSTANT CLARITY (INLINE FORM WITH PRESERVED MOUNT) ─── */}
+      {/* ─── SECTION 7: INSTANT CLARITY (LINKS DIRECTLY TO DEDICATED PAGE WITH PACKAGE SELECTED) ─── */}
       <HomeScrollReveal>
         <div id="home-instant-clarity" className="scroll-mt-6">
           <HomeInstantClaritySection
             key={scopeKey}
-            profileId={effectivePrimaryProfile?.id}
             isPreviewMode={isPreviewMode}
             onCatalogLoaded={setClarityCatalog}
-            externalSelection={clarityExternalSelection}
           />
         </div>
       </HomeScrollReveal>

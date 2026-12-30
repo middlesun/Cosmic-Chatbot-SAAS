@@ -85,6 +85,7 @@ export interface LightConversationSummary {
   pillar: 'council' | 'companion' | 'clarity';
   profile_id: string | null;
   mode_type?: 'reading' | 'learn_astrology' | 'report_followup' | null;
+  expert_slug?: string | null;
   companion_slug?: string | null;
   companion_name?: string | null;
   updated_at: string;
@@ -251,6 +252,7 @@ export const WorkspaceDirectoryProvider: React.FC<{ children: React.ReactNode }>
           pillar: c.pillar || 'council',
           profile_id: c.profile_id || null,
           mode_type: c.mode_type || 'reading',
+          expert_slug: c.expert_slug || null,
           companion_slug: c.companion_slug || null,
           companion_name: c.companion_persona_json?.name || null,
           updated_at: c.updated_at,
@@ -374,6 +376,7 @@ export const WorkspaceDirectoryProvider: React.FC<{ children: React.ReactNode }>
                 pillar: c.pillar || 'council',
                 profile_id: c.profile_id || null,
                 mode_type: c.mode_type || 'reading',
+                expert_slug: c.expert_slug || null,
                 companion_slug: c.companion_slug || c.companion_persona_json?.slug || null,
                 companion_name: c.companion_persona_json?.name || null,
                 updated_at: c.updated_at || c.created_at,
@@ -668,6 +671,7 @@ export const WorkspaceDirectoryProvider: React.FC<{ children: React.ReactNode }>
           pillar: c.pillar || 'council',
           profile_id: c.profile_id || null,
           mode_type: c.mode_type || 'reading',
+          expert_slug: c.expert_slug || null,
           companion_slug: c.companion_slug || c.companion_persona_json?.slug || null,
           companion_name: c.companion_persona_json?.name || null,
           updated_at: c.updated_at || c.created_at,
@@ -683,6 +687,7 @@ export const WorkspaceDirectoryProvider: React.FC<{ children: React.ReactNode }>
           pillar: c.pillar || 'council',
           profile_id: c.profile_id || null,
           mode_type: c.mode_type || 'reading',
+          expert_slug: c.expert_slug || null,
           companion_slug: c.companion_slug || null,
           companion_name: c.companion_persona_json?.name || null,
           updated_at: c.updated_at,

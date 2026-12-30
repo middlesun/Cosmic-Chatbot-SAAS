@@ -1,12 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, Heart, Info, MessageCircle, Sparkles } from 'lucide-react';
 import { useAuth } from './AuthContext';
 import { useOptionalActiveProfile } from './ActiveProfileContext';
 import { useWorkspaceDirectory } from './WorkspaceDirectoryContext';
 import CompanionDiscoveryControls from './CompanionDiscoveryControls';
 import CompanionProfileSheet from './CompanionProfileSheet';
-import CompanionAvatar from './CompanionAvatar';
 import ExperienceCard from './ExperienceCard';
 import {
   COMPANION_LABEL_PLURAL,
@@ -18,50 +16,72 @@ import {
 } from './chatTypes';
 import {
   CONSULTANTS_ONLY_MODE,
+  DEFAULT_COMPANION_SPECIALIZATIONS,
 } from '../../lib/companionV2Schema';
 import {
   makeExperienceKey,
   searchExperienceDirectory,
   type ExperienceEntry,
 } from '../../lib/experienceDirectory';
-import { getSupabaseImageUrl } from '../../lib/supabaseAssets';
 
-const CHAT_HERO_WASH = getSupabaseImageUrl('dash_v7_chat_1797505027390.jpg');
-
-interface MoodChipDef {
+interface UnifiedFilterTagDef {
   id: string;
   label: string;
-  queryTerms: string[];
+  title?: string;
+  kind: 'all' | 'mood' | 'spec';
+  queryTerms?: string[];
+  specSlug?: string;
 }
 
-const CHAT_MOOD_CHIPS: MoodChipDef[] = [
-  { id: 'all', label: 'All Voices', queryTerms: [] },
+const UNIFIED_MOOD_TAGS: UnifiedFilterTagDef[] = [
+  { id: 'all', label: 'All', kind: 'all' },
   {
-    id: 'love',
+    id: 'mood:love',
     label: 'Love & Bonds',
+    kind: 'mood',
     queryTerms: ['love', 'relationship', 'marriage', 'partner', 'family', 'heart'],
   },
   {
-    id: 'career',
+    id: 'mood:career',
     label: 'Career & Money',
+    kind: 'mood',
     queryTerms: ['career', 'work', 'job', 'money', 'wealth', 'decision', 'direction'],
   },
   {
-    id: 'daily',
+    id: 'mood:daily',
     label: 'Daily Reflection',
+    kind: 'mood',
     queryTerms: ['daily', 'everyday', 'listener', 'comfort', 'calm', 'reflection', 'perspective'],
   },
   {
-    id: 'deep',
+    id: 'mood:deep',
     label: 'Deep Astrology',
+    kind: 'mood',
     queryTerms: ['vedic', 'western', 'astrology', 'dasha', 'timing', 'transit', 'chart', 'karma'],
   },
-  {
-    id: 'divination',
-    label: 'Tarot & Divination',
-    queryTerms: ['tarot', 'numerology', 'oracle', 'card', 'divination', 'intuition'],
-  },
 ];
+
+const UNIFIED_FILTER_TAGS: UnifiedFilterTagDef[] = (() => {
+  const seenLabels = new Set<string>(UNIFIED_MOOD_TAGS.map((t) => t.label.toLowerCase()));
+  const specTags: UnifiedFilterTagDef[] = DEFAULT_COMPANION_SPECIALIZATIONS
+    .filter((spec) => spec.is_active !== false && spec.group === 'spiritual_guides')
+    .sort((a, b) => a.sort_order - b.sort_order || a.label.localeCompare(b.label))
+    .filter((spec) => {
+      const norm = spec.label.toLowerCase();
+      if (seenLabels.has(norm)) return false;
+      seenLabels.add(norm);
+      return true;
+    })
+    .map((spec) => ({
+      id: `spec:${spec.slug}`,
+      label: spec.label,
+      title: spec.description || undefined,
+      kind: 'spec',
+      specSlug: spec.slug,
+    }));
+
+  return [...UNIFIED_MOOD_TAGS, ...specTags];
+})();
 
 function inferCompanionTraditionLabel(card: PublicCompanionCard): string | null {
   const vedic = Boolean(card.chart_access?.vedic);
@@ -84,6 +104,8 @@ const CompanionsPage: React.FC = () => {
   const {
     chatEntries,
     companions,
+    lightConversations,
+    chatBridge,
     isLoadingCatalog,
     isFavorite,
     toggleFavorite,
@@ -92,8 +114,7 @@ const CompanionsPage: React.FC = () => {
   } = useWorkspaceDirectory();
 
   const [activeGroup, setActiveGroup] = useState<CompanionDiscoveryTabId>('spiritual_guides');
-  const [activeSpecialization, setActiveSpecialization] = useState<string | null>(null);
-  const [activeMood, setActiveMood] = useState<string>('all');
+  const [activeUnifiedTag, setActiveUnifiedTag] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [sheetCompanion, setSheetCompanion] = useState<PublicCompanionCard | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -114,42 +135,40 @@ const CompanionsPage: React.FC = () => {
       .sort((a, b) => (a.sort_order ?? 999) - (b.sort_order ?? 999) || a.name.localeCompare(b.name));
   }, [companions, isAdmin]);
 
-  const coreCouncilEntries = useMemo(
-    () => chatEntries.filter((e) => Boolean(e.expertSlug)),
-    [chatEntries]
-  );
+  // Vedic & Western core astrologers pinned on top of the unified directory
+  const coreCouncilEntries = useMemo(() => {
+    const entries = chatEntries.filter((e) => Boolean(e.expertSlug));
+    const rank = (entry: ExperienceEntry) => {
+      if (entry.expertSlug === 'vedic_astrologer' || entry.tradition === 'vedic') return 0;
+      if (entry.expertSlug === 'western_astrologer' || entry.tradition === 'western') return 1;
+      return 2;
+    };
+    return [...entries].sort((a, b) => rank(a) - rank(b));
+  }, [chatEntries]);
 
-  // Spotlight hero picks the top featured published consultant (never a draft preview)
-  const spotlightCard = useMemo(() => {
-    const published = visibleCompanions.filter((c) => !c.is_admin_preview);
-    if (published.length === 0) return null;
-    return published.find((c) => c.sort_order === 0) || published[0];
-  }, [visibleCompanions]);
-
-  const spotlightEntry = useMemo<ExperienceEntry | null>(() => {
-    if (!spotlightCard) return null;
-    return (
-      chatEntries.find((e) => e.id === makeExperienceKey('chat', spotlightCard.slug)) || {
-        id: makeExperienceKey('chat', spotlightCard.slug),
-        slug: spotlightCard.slug,
-        type: 'chat',
-        title: spotlightCard.name,
-        subtitle: spotlightCard.card_subtitle || spotlightCard.tagline,
-        category: 'guides_companions',
-        categoryLabel: COMPANION_LABEL_SINGULAR,
-        tags: [],
-        aliases: [],
-        avatarUrl: spotlightCard.avatar_url,
-        monogramPalette: spotlightCard.monogram_palette,
-        destination: `/app/chat?companion=${encodeURIComponent(spotlightCard.slug)}`,
-        publishStatus: 'published',
-        featured: true,
-        companionCard: spotlightCard,
+  // Find latest previous conversation per core expert (strict expert_slug match for tradition isolation)
+  const latestConversationIdByExpert = useMemo(() => {
+    const map: Record<string, string> = {};
+    const source =
+      chatBridge && chatBridge.conversations.length > 0
+        ? chatBridge.conversations
+        : lightConversations;
+    const sorted = [...source].sort((a, b) => {
+      const ta = new Date(a.updated_at || 0).getTime();
+      const tb = new Date(b.updated_at || 0).getTime();
+      return tb - ta;
+    });
+    for (const conv of sorted) {
+      if (conv.pillar === 'clarity') continue;
+      const slug = conv.expert_slug;
+      if (slug && !map[slug]) {
+        map[slug] = conv.id;
       }
-    );
-  }, [spotlightCard, chatEntries]);
+    }
+    return map;
+  }, [chatBridge, lightConversations]);
 
-  // Combined alias-aware search + mood + specialization filter
+  // Combined alias-aware search + unified deduplicated tag filter
   const filteredCompanions = useMemo(() => {
     const q = searchQuery.trim();
     const aliasMatchedSlugs = q
@@ -158,24 +177,24 @@ const CompanionsPage: React.FC = () => {
         )
       : null;
 
-    const moodDef = CHAT_MOOD_CHIPS.find((m) => m.id === activeMood);
+    const tagDef = UNIFIED_FILTER_TAGS.find((t) => t.id === activeUnifiedTag);
 
     return visibleCompanions.filter((card) => {
       if (!CONSULTANTS_ONLY_MODE) {
         if (
           !matchesCompanionDiscoveryFilter(card, {
             groupTab: activeGroup,
-            specializationSlug: activeSpecialization,
+            specializationSlug: tagDef?.kind === 'spec' ? tagDef.specSlug || null : null,
             searchQuery: '',
           })
         ) {
           return false;
         }
-      } else if (activeSpecialization) {
+      } else if (tagDef?.kind === 'spec' && tagDef.specSlug) {
         if (
           !matchesCompanionDiscoveryFilter(card, {
             groupTab: 'spiritual_guides',
-            specializationSlug: activeSpecialization,
+            specializationSlug: tagDef.specSlug,
             searchQuery: '',
           })
         ) {
@@ -183,7 +202,7 @@ const CompanionsPage: React.FC = () => {
         }
       }
 
-      if (moodDef && moodDef.queryTerms.length > 0) {
+      if (tagDef?.kind === 'mood' && tagDef.queryTerms && tagDef.queryTerms.length > 0) {
         const haystack = [
           card.name,
           card.card_subtitle || '',
@@ -197,7 +216,7 @@ const CompanionsPage: React.FC = () => {
         ]
           .join(' ')
           .toLowerCase();
-        if (!moodDef.queryTerms.some((term) => haystack.includes(term))) {
+        if (!tagDef.queryTerms.some((term) => haystack.includes(term))) {
           return false;
         }
       }
@@ -212,16 +231,22 @@ const CompanionsPage: React.FC = () => {
 
       return true;
     });
-  }, [visibleCompanions, chatEntries, searchQuery, activeGroup, activeSpecialization, activeMood]);
+  }, [visibleCompanions, chatEntries, searchQuery, activeGroup, activeUnifiedTag]);
 
-  const handleStartCoreExpert = (entry: ExperienceEntry) => {
+  const handleContinueCoreExpert = (entry: ExperienceEntry, conversationId: string) => {
+    recordVisit(entry, conversationId);
+    navigate(`/app/chat/${encodeURIComponent(conversationId)}`);
+  };
+
+  const handleStartNewCoreExpert = (entry: ExperienceEntry) => {
     recordVisit(entry);
     queueChatLaunch({
       kind: 'expert',
       expertSlug: entry.expertSlug,
       profileId: activeProfileCtx?.activeProfileId || null,
     });
-    navigate(entry.destination);
+    const sep = entry.destination.includes('?') ? '&' : '?';
+    navigate(`${entry.destination}${sep}new=1`);
   };
 
   const handleStartPresetCompanion = async (
@@ -315,37 +340,15 @@ const CompanionsPage: React.FC = () => {
     });
   };
 
-  const showSpotlight = Boolean(
-    spotlightCard &&
-      spotlightEntry &&
-      !searchQuery.trim() &&
-      activeMood === 'all' &&
-      !activeSpecialization
-  );
-
-  const hasFilters = Boolean(searchQuery.trim() || activeMood !== 'all' || activeSpecialization);
+  const hasFilters = Boolean(searchQuery.trim() || activeUnifiedTag !== 'all');
 
   return (
-    <div className="space-y-6 sm:space-y-9 pb-8 min-w-0">
-      {/* Editorial Magazine Masthead */}
-      <header className="border-b border-[rgba(61,56,48,0.10)] pb-5 sm:pb-7 space-y-2.5">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8B7355]">
-          Explore Chat · The Observatory Council
-        </p>
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-          <div className="space-y-2 max-w-2xl">
-            <h1 className="font-sans text-2xl sm:text-3xl lg:text-[38px] font-bold text-[#2D2923] tracking-[-0.028em] leading-[1.1]">
-              Choose a voice for the question on your mind
-            </h1>
-            <p className="text-sm text-[#5C5449] leading-relaxed">
-              Thoughtful conversations grounded in distinct traditions and styles. Each {COMPANION_LABEL_SINGULAR.toLowerCase()} is AI software designed for reflection and perspective—without human lived experience.
-            </p>
-          </div>
-          <div className="flex items-center gap-2 shrink-0 text-xs font-medium text-[#6E665B]">
-            <span className="inline-flex h-2.5 w-2.5 rounded-full bg-[#B8965A]" aria-hidden="true" />
-            <span>{visibleCompanions.length + coreCouncilEntries.length} voices available</span>
-          </div>
-        </div>
+    <div className="space-y-5 sm:space-y-6 pb-8 min-w-0">
+      {/* Clean Minimal Masthead */}
+      <header className="border-b border-[rgba(61,56,48,0.10)] pb-4 sm:pb-5">
+        <h1 className="font-sans text-2xl sm:text-3xl lg:text-[34px] font-bold text-[#2D2923] tracking-[-0.028em] leading-[1.12]">
+          Guides &amp; Astrologers
+        </h1>
       </header>
 
       {errorMsg && (
@@ -364,220 +367,28 @@ const CompanionsPage: React.FC = () => {
         </div>
       )}
 
-      {/* Editorial Spotlight Hero */}
-      {showSpotlight && spotlightCard && spotlightEntry && (
-        <section
-          aria-label="Featured conversation voice"
-          className="relative overflow-hidden rounded-[26px] border border-[rgba(61,56,48,0.12)] bg-[#F7F1E5] p-5 sm:p-8 lg:p-9 shadow-[0_14px_34px_-18px_rgba(61,56,48,0.22)]"
-        >
-          {/* Subtle migrated artwork wash */}
-          <img
-            src={CHAT_HERO_WASH}
-            alt=""
-            aria-hidden="true"
-            className="pointer-events-none select-none absolute inset-0 h-full w-full object-cover opacity-[0.12]"
-            loading="lazy"
-          />
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute -right-20 -top-20 h-72 w-72 rounded-full blur-3xl opacity-[0.55]"
-            style={{ backgroundColor: spotlightCard.monogram_palette?.bg || '#EAE0CB' }}
-          />
-
-          <div className="relative z-10 grid grid-cols-1 lg:grid-cols-[auto_minmax(0,1fr)] gap-5 sm:gap-7 items-center">
-            <div className="flex items-start justify-between gap-3 lg:block">
-              <div className="flex items-center gap-4 min-w-0">
-                <div
-                  className="rounded-full p-1 inline-flex shrink-0"
-                  style={{
-                    boxShadow: `0 0 0 1px ${(spotlightCard.monogram_palette?.ring || '#B8965A')}55, 0 10px 26px -10px rgba(61,56,48,0.26)`,
-                    backgroundColor: '#FAF7F2',
-                  }}
-                >
-                  <CompanionAvatar
-                    name={spotlightCard.name}
-                    avatarUrl={spotlightCard.avatar_url}
-                    palette={spotlightCard.monogram_palette}
-                    size="xl"
-                    shape="circle"
-                  />
-                </div>
-                <div className="lg:hidden min-w-0 space-y-0.5">
-                  <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#8B7355]">
-                    Featured Voice
-                  </p>
-                  <h2 className="font-sans text-xl font-bold text-[#2D2923] leading-tight tracking-[-0.02em]">
-                    {spotlightCard.name}
-                  </h2>
-                  <p className="text-xs text-[#6E665B]">
-                    {spotlightCard.card_subtitle || spotlightCard.primary_expertise}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={(e) => handleToggleCardFavorite(e, spotlightCard)}
-                aria-pressed={isFavorite(spotlightEntry.id)}
-                aria-label={
-                  isFavorite(spotlightEntry.id)
-                    ? `Remove ${spotlightCard.name} from favourites`
-                    : `Pin ${spotlightCard.name} to favourites`
-                }
-                className={`lg:hidden shrink-0 inline-flex h-10 w-10 items-center justify-center rounded-full border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
-                  isFavorite(spotlightEntry.id)
-                    ? 'border-[rgba(194,109,92,0.45)] bg-[rgba(194,109,92,0.12)] text-[#B85A47]'
-                    : 'border-[rgba(61,56,48,0.14)] bg-[#FFFFFF] text-[#6E665B] hover:text-[#B85A47]'
-                }`}
-              >
-                <Heart
-                  className={`h-4 w-4 ${isFavorite(spotlightEntry.id) ? 'fill-current' : ''}`}
-                />
-              </button>
-            </div>
-
-            <div className="space-y-4 min-w-0">
-              <div className="hidden lg:flex items-center justify-between gap-3">
-                <div className="space-y-1">
-                  <p className="inline-flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#8B7355]">
-                    <Sparkles className="h-3.5 w-3.5" />
-                    <span>Featured Voice</span>
-                  </p>
-                  <div className="flex items-baseline gap-2.5 flex-wrap">
-                    <h2 className="font-sans text-2xl sm:text-[26px] font-bold text-[#2D2923] tracking-[-0.025em]">
-                      {spotlightCard.name}
-                    </h2>
-                    <span className="text-xs font-medium text-[#6E665B]">
-                      {spotlightCard.card_subtitle || spotlightCard.primary_expertise}
-                    </span>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={(e) => handleToggleCardFavorite(e, spotlightCard)}
-                  aria-pressed={isFavorite(spotlightEntry.id)}
-                  aria-label={
-                    isFavorite(spotlightEntry.id)
-                      ? `Remove ${spotlightCard.name} from favourites`
-                      : `Pin ${spotlightCard.name} to favourites`
-                  }
-                  className={`inline-flex h-10 w-10 items-center justify-center rounded-full border transition-colors cursor-pointer ${
-                    isFavorite(spotlightEntry.id)
-                      ? 'border-[rgba(194,109,92,0.45)] bg-[rgba(194,109,92,0.12)] text-[#B85A47]'
-                      : 'border-[rgba(61,56,48,0.14)] bg-[#FFFFFF] text-[#6E665B] hover:text-[#B85A47]'
-                  }`}
-                >
-                  <Heart
-                    className={`h-4 w-4 ${isFavorite(spotlightEntry.id) ? 'fill-current' : ''}`}
-                  />
-                </button>
-              </div>
-
-              <blockquote className="font-sans text-[16px] sm:text-[18px] font-medium text-[#2D2923] leading-snug max-w-2xl">
-                &ldquo;{spotlightCard.tagline}&rdquo;
-              </blockquote>
-
-              {spotlightCard.how_conversations_feel && (
-                <p className="text-[13px] text-[#5C5449] leading-relaxed max-w-2xl">
-                  {spotlightCard.how_conversations_feel}
-                </p>
-              )}
-
-              <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 sm:gap-2.5 pt-1 w-full sm:w-auto">
-                <button
-                  type="button"
-                  disabled={startingSlug === spotlightCard.slug}
-                  onClick={() => void handleStartPresetCompanion(spotlightCard)}
-                  className="cc-obsidian-btn min-h-[40px] w-full sm:w-auto inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-full disabled:opacity-60 px-2.5 sm:px-5 py-2 text-[11.5px] sm:text-xs font-semibold whitespace-nowrap transition-all active:translate-y-[0.5px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
-                >
-                  <MessageCircle className="hidden sm:block h-3.5 w-3.5 shrink-0" />
-                  <span>
-                    {spotlightCard.last_conversation_id
-                      ? `Continue with ${spotlightCard.name}`
-                      : `Chat with ${spotlightCard.name}`}
-                  </span>
-                  <ArrowRight className="h-3.5 w-3.5 shrink-0" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSheetCompanion(spotlightCard)}
-                  className="cc-utility-pill min-h-[40px] w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-full text-[#3D3830] px-2.5 sm:px-4 py-2 text-[11.5px] sm:text-xs font-semibold whitespace-nowrap transition-all active:translate-y-[0.5px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
-                >
-                  <Info className="h-3.5 w-3.5 text-[#8B7355] shrink-0" />
-                  <span>About {spotlightCard.name}</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* Core Council Astrologers Shelf (strict Vedic vs Western isolation) */}
-      {!hasFilters && coreCouncilEntries.length > 0 && (
-        <section className="space-y-3">
-          <div className="flex items-baseline justify-between gap-2">
-            <h2 className="font-sans text-[17px] sm:text-[20px] font-bold text-[#2D2923] tracking-[-0.022em]">
-              Core Astrologers
-            </h2>
-            <span className="text-xs text-[#6E665B]">Separate classical traditions</span>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {coreCouncilEntries.map((entry, idx) => (
-              <div
-                key={entry.id}
-                className="min-w-0 flex flex-col [&>*]:flex-1 animate-cc-card-float"
-                style={{ animationDelay: `${Math.min(idx * 42, 420)}ms` }}
-              >
-                <ExperienceCard
-                  variant="chat"
-                  title={entry.title}
-                  subtitle={entry.subtitle}
-                  traditionLabel={entry.tradition === 'vedic' ? 'Vedic Sidereal' : entry.tradition === 'western' ? 'Western Tropical' : null}
-                  monogramPalette={entry.monogramPalette}
-                  avatarUrl={entry.avatarUrl}
-                  actionLabel="Open consultation"
-                  isFavorite={isFavorite(entry.id)}
-                  onToggleFavorite={(e) => {
-                    e.stopPropagation();
-                    toggleFavorite(entry);
-                  }}
-                  onOpen={() => handleStartCoreExpert(entry)}
-                  compact
-                />
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Shared Discovery Filter Bar (mood chips + alias-aware search + specialization taxonomy) */}
-      <section className="rounded-[22px] border border-[rgba(61,56,48,0.10)] bg-[#F3EFE7] p-4 sm:p-5">
+      {/* Unified Search + Single Deduplicated Tag Toolbar */}
+      <section className="rounded-[20px] border border-[rgba(61,56,48,0.10)] bg-[#F3EFE7] px-3.5 py-3 sm:px-4 sm:py-3.5">
         <CompanionDiscoveryControls
           cards={visibleCompanions}
           activeGroup={activeGroup}
           onChangeGroup={setActiveGroup}
-          activeSpecialization={activeSpecialization}
-          onChangeSpecialization={setActiveSpecialization}
           searchQuery={searchQuery}
           onChangeSearchQuery={setSearchQuery}
-          moodChips={CHAT_MOOD_CHIPS.map((c) => ({ id: c.id, label: c.label }))}
-          activeMood={activeMood}
-          onChangeMood={setActiveMood}
+          unifiedTags={UNIFIED_FILTER_TAGS.map((t) => ({
+            id: t.id,
+            label: t.label,
+            title: t.title,
+          }))}
+          activeUnifiedTag={activeUnifiedTag}
+          onChangeUnifiedTag={setActiveUnifiedTag}
           singleRowFiltersOnMobile
         />
       </section>
 
-      {/* Editorial Portrait / Orb Grid */}
+      {/* Unified Directory Grid — Vedic & Western always pinned on top */}
       <section className="space-y-4">
-        <div className="flex items-baseline justify-between gap-2">
-          <h2 className="font-sans text-[17px] sm:text-[20px] font-bold text-[#2D2923] tracking-[-0.022em]">
-            {hasFilters ? `Matching ${COMPANION_LABEL_PLURAL}` : `All ${COMPANION_LABEL_PLURAL}`}
-          </h2>
-          <span className="font-mono text-xs tabular-nums text-[#6E665B]">
-            {filteredCompanions.length}
-          </span>
-        </div>
-
-        {isLoadingCatalog && visibleCompanions.length === 0 ? (
+        {isLoadingCatalog && visibleCompanions.length === 0 && coreCouncilEntries.length === 0 ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
             {[0, 1, 2].map((idx) => (
               <div
@@ -596,31 +407,57 @@ const CompanionsPage: React.FC = () => {
               </div>
             ))}
           </div>
-        ) : filteredCompanions.length === 0 ? (
-          <div className="rounded-[24px] border border-[rgba(61,56,48,0.12)] bg-[#FFFFFF] px-6 py-12 text-center space-y-3">
-            <h3 className="font-sans text-lg font-bold text-[#2D2923] tracking-[-0.02em]">
-              No matching voices found
-            </h3>
-            <p className="text-xs sm:text-sm text-[#5C5449] max-w-md mx-auto leading-relaxed">
-              Try a broader topic like &ldquo;love&rdquo;, &ldquo;career&rdquo;, or &ldquo;reflection&rdquo;, or clear your current filters.
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                setSearchQuery('');
-                setActiveMood('all');
-                setActiveSpecialization(null);
-              }}
-              className="cc-obsidian-btn min-h-[38px] rounded-full px-5 py-2 text-xs font-semibold transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
-            >
-              Reset filters
-            </button>
-          </div>
         ) : (
           <div
-            key={`${activeGroup}:${activeMood}:${activeSpecialization || 'all'}:${searchQuery.trim()}`}
+            key={`${activeGroup}:${activeUnifiedTag}:${searchQuery.trim()}`}
             className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5"
           >
+            {/* Vedic & Western main cards always pinned at the top of the directory */}
+            {coreCouncilEntries.map((entry, idx) => {
+              const previousConvId = entry.expertSlug
+                ? latestConversationIdByExpert[entry.expertSlug] || null
+                : null;
+              return (
+                <div
+                  key={entry.id}
+                  className="min-w-0 flex flex-col [&>*]:flex-1 animate-cc-card-float"
+                  style={{ animationDelay: `${Math.min(idx * 42, 420)}ms` }}
+                >
+                  <ExperienceCard
+                    variant="chat"
+                    title={entry.title}
+                    subtitle={entry.subtitle}
+                    traditionLabel={
+                      entry.tradition === 'vedic'
+                        ? 'Vedic Sidereal'
+                        : entry.tradition === 'western'
+                        ? 'Western Tropical'
+                        : null
+                    }
+                    monogramPalette={entry.monogramPalette}
+                    avatarUrl={entry.avatarUrl}
+                    actionLabel={previousConvId ? 'Continue Chat' : 'New Chat'}
+                    onOpen={() => {
+                      if (previousConvId) {
+                        handleContinueCoreExpert(entry, previousConvId);
+                      } else {
+                        handleStartNewCoreExpert(entry);
+                      }
+                    }}
+                    secondaryActionLabel={previousConvId ? 'New Chat' : undefined}
+                    onSecondaryAction={
+                      previousConvId ? () => handleStartNewCoreExpert(entry) : undefined
+                    }
+                    isFavorite={isFavorite(entry.id)}
+                    onToggleFavorite={(e) => {
+                      e.stopPropagation();
+                      toggleFavorite(entry);
+                    }}
+                  />
+                </div>
+              );
+            })}
+
             {filteredCompanions.map((card, idx) => {
               const key = makeExperienceKey('chat', card.slug);
               const traditionLabel = inferCompanionTraditionLabel(card);
@@ -630,9 +467,11 @@ const CompanionsPage: React.FC = () => {
                 : null;
               return (
                 <div
-                  key={`${activeGroup}:${activeMood}:${activeSpecialization || 'all'}:${card.id || card.slug}`}
+                  key={`${activeGroup}:${activeUnifiedTag}:${card.id || card.slug}`}
                   className="min-w-0 flex flex-col [&>*]:flex-1 animate-cc-card-float"
-                  style={{ animationDelay: `${Math.min(idx * 42, 420)}ms` }}
+                  style={{
+                    animationDelay: `${Math.min((coreCouncilEntries.length + idx) * 42, 420)}ms`,
+                  }}
                 >
                   <ExperienceCard
                     variant="chat"
@@ -660,6 +499,24 @@ const CompanionsPage: React.FC = () => {
                 </div>
               );
             })}
+          </div>
+        )}
+
+        {hasFilters && filteredCompanions.length === 0 && !isLoadingCatalog && (
+          <div className="rounded-[20px] border border-[rgba(61,56,48,0.10)] bg-[#FFFFFF] px-5 py-5 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs sm:text-sm text-[#5C5449]">
+              No additional guides matched your current filter. Try clearing the search or choosing All.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery('');
+                setActiveUnifiedTag('all');
+              }}
+              className="cc-obsidian-btn min-h-[34px] rounded-full px-4 py-1.5 text-xs font-semibold transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
+            >
+              Reset filters
+            </button>
           </div>
         )}
       </section>

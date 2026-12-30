@@ -794,7 +794,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
       >
         {/* Slim Option 1 Reading Bar (only visible when fully minimized) */}
         {isComposerMinimized && (
-          <div className="animate-cc-tab-panel motion-reduce:animate-none flex items-center h-[40px] rounded-2xl border border-[#3D3830]/[0.18] bg-[#FDFBF7]/98 backdrop-blur-sm shadow-[0_8px_24px_-10px_rgba(31,34,41,0.22)] overflow-hidden">
+          <div className="animate-cc-tab-panel motion-reduce:animate-none flex items-center h-[40px] rounded-2xl border border-[#3D3830]/[0.14] bg-[#FDFBF7]/98 backdrop-blur-sm shadow-[0_8px_24px_-10px_rgba(31,34,41,0.16)] overflow-hidden">
             <button
               type="button"
               onClick={() => onToggleComposerMinimized?.()}
@@ -824,7 +824,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
               type="button"
               onClick={() => onToggleComposerMinimized?.()}
               aria-label="Restore chat composer"
-              className="shrink-0 h-full min-w-[38px] w-10 border-l border-[#3D3830]/10 inline-flex items-center justify-center text-[#5C5449] hover:bg-[#F1ECE3]/75 hover:text-[#3D3830] active:bg-[#EAE3D7]/70 transition-colors cursor-pointer cc-focus-ring"
+              className="shrink-0 h-full min-w-[38px] w-10 border-l border-[#3D3830]/[0.08] inline-flex items-center justify-center text-[#665D50] hover:bg-[#F1ECE3]/75 hover:text-[#2E2A24] active:bg-[#EAE3D7]/70 transition-colors cursor-pointer cc-focus-ring"
             >
               <ChevronUp className="h-4 w-4" />
             </button>
@@ -1050,7 +1050,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
           </div>
         )}
 
-        {/* UNIFIED COMPOSER CARD WITH RECESSED SEGMENTED TOP TRAY */}
+        {/* UNIFIED COMPOSER CARD WITH SEAMLESS WARM TAB RAIL */}
         <div
           onDragOver={(e) => {
             if (composerDisabled) return;
@@ -1059,13 +1059,13 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
           }}
           onDragLeave={() => setIsDraggingOver(false)}
           onDrop={handleDrop}
-          className={`cc-exp-composer-dock relative rounded-2xl border shadow-[0_12px_36px_-14px_rgba(31,34,41,0.22)] transition-colors ${
+          className={`cc-exp-composer-dock relative rounded-2xl border transition-colors duration-200 ${
             isDraggingOver
-              ? 'border-[#B8965A] bg-[#FBF6EC]'
-              : 'border-[#3D3830]/[0.18] bg-[#FDFBF7] focus-within:border-[#3D3830]/35'
+              ? 'border-[#B8965A] bg-[#FBF6EC] shadow-[0_12px_32px_-14px_rgba(31,34,41,0.18)]'
+              : 'border-[#3D3830]/[0.14] bg-[#FDFBF7] shadow-[0_10px_30px_-14px_rgba(31,34,41,0.16)] focus-within:border-[#B8965A]/45'
           }`}
         >
-          {/* Recessed Segmented Tab Tray Flush Top Cap (Zero transparent gaps) */}
+          {/* Seamless Warm Tab Rail Flush Top Cap */}
           <ComposerTabStrip
             tabs={tabs}
             activeTabId={activeTabId}
@@ -1092,7 +1092,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
           />
 
           {/* Main Input Body */}
-          <div className="px-3 pt-2 pb-1.5 rounded-b-[15px]">
+          <div className="px-3.5 pt-2.5 pb-2 rounded-b-[15px]">
             {/* SMOOTH SLIDING ADAPTIVE EXPANDED PANEL (Council vs Companion vs Clarity) */}
             <div
               aria-hidden={!isExpanded}
@@ -1104,7 +1104,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
             >
               <div className="min-h-0 overflow-hidden">
                 {activePillar === 'council' ? (
-                  <div className="border-b border-[#3D3830]/10 pb-2.5 pt-0.5">
+                  <div className="border-b border-[#3D3830]/[0.08] pb-2.5 pt-0.5">
                     {/* Single Clean Row: Left = [ Discover | Expand | Refine ], Right = [ Settings ] */}
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       {enableQuickTools && (
@@ -1123,7 +1123,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                               onClick={() => void handleRunQuestionGenerator()}
                               className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-all ${
                                 areToolsActive
-                                  ? 'border-[#4A453D] bg-[#4A453D] text-[#FAF7F2] hover:bg-[#38342E] shadow-xs cursor-pointer'
+                                  ? 'border-[#6B5335] bg-[#6B5335] text-[#FAF7F2] hover:bg-[#5A442A] shadow-xs cursor-pointer'
                                   : 'border-[#3D3830]/10 bg-[#F1ECE3]/55 text-[#8B8275] opacity-50 cursor-not-allowed'
                               }`}
                             >
@@ -1150,7 +1150,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                               onClick={() => void handleRunInlineTool('prompt_expander')}
                               className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-all ${
                                 areToolsActive
-                                  ? 'border-[#4A453D] bg-[#4A453D] text-[#FAF7F2] hover:bg-[#38342E] shadow-xs cursor-pointer'
+                                  ? 'border-[#6B5335] bg-[#6B5335] text-[#FAF7F2] hover:bg-[#5A442A] shadow-xs cursor-pointer'
                                   : 'border-[#3D3830]/10 bg-[#F1ECE3]/55 text-[#8B8275] opacity-50 cursor-not-allowed'
                               }`}
                             >
@@ -1177,7 +1177,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                               onClick={() => void handleRunInlineTool('prompt_optimizer')}
                               className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-all ${
                                 areToolsActive
-                                  ? 'border-[#4A453D] bg-[#4A453D] text-[#FAF7F2] hover:bg-[#38342E] shadow-xs cursor-pointer'
+                                  ? 'border-[#6B5335] bg-[#6B5335] text-[#FAF7F2] hover:bg-[#5A442A] shadow-xs cursor-pointer'
                                   : 'border-[#3D3830]/10 bg-[#F1ECE3]/55 text-[#8B8275] opacity-50 cursor-not-allowed'
                               }`}
                             >
@@ -1198,7 +1198,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                             type="button"
                             onClick={onOpenSettings}
                             aria-label="Open Chat Settings"
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[#3D3830]/12 bg-[#FAF7F2] text-[#5C5449] hover:bg-[#F1ECE3] hover:text-[#3D3830] transition-colors cursor-pointer"
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#F1ECE3] text-[#5C5449] hover:bg-[#E6DFD2] hover:text-[#2C2720] transition-colors cursor-pointer"
                           >
                             <Settings2 className="h-3.5 w-3.5" />
                           </button>
@@ -1208,7 +1208,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                   </div>
                 ) : activePillar === 'companion' ? (
                   /* COMPANION ADAPTIVE CONTROL PANEL: Companion Bio + Match another, Memory, Settings */
-                  <div className="border-b border-[#3D3830]/10 pb-2.5 pt-0.5 space-y-2">
+                  <div className="border-b border-[#3D3830]/[0.08] pb-2.5 pt-0.5 space-y-2">
                     {activeCompanionPersona ? (
                       <button
                         type="button"
@@ -1270,7 +1270,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                             setIsExpanded(false);
                             onStartNewCompanion();
                           }}
-                          className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/12 bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1.5 rounded-full bg-[#F1ECE3] px-2.5 py-1 text-[11px] font-medium text-[#5C5449] hover:text-[#2C2720] hover:bg-[#E6DFD2] transition-colors cursor-pointer"
                         >
                           <RefreshCw className="h-3 w-3 text-[#8B7355]" />
                           <span>All companions</span>
@@ -1286,11 +1286,11 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                           aria-checked={useFullProfileMemory}
                           aria-label="Toggle companion conversation memory"
                           onClick={onToggleMemory}
-                          className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/12 bg-[#FAF7F2] px-2 py-1 text-[11px] text-[#3D3830] hover:border-[#3D3830]/25 transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1.5 rounded-full bg-[#F1ECE3] px-2 py-1 text-[11px] text-[#3D3830] hover:bg-[#E6DFD2] transition-colors cursor-pointer"
                         >
                           <span
                             className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full p-0.5 transition-colors duration-200 ${
-                              useFullProfileMemory ? 'bg-[#4A453D]' : 'bg-[#D6CEC0]'
+                              useFullProfileMemory ? 'bg-[#6B5335]' : 'bg-[#D6CEC0]'
                             }`}
                           >
                             <span
@@ -1308,7 +1308,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                           <button
                             type="button"
                             onClick={onOpenMemoryInspector}
-                            className="inline-flex items-center gap-1 rounded-full border border-[#3D3830]/12 bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-medium text-[#5C5449] hover:bg-[#F1ECE3] hover:text-[#3D3830] transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-1 rounded-full bg-[#F1ECE3] px-2.5 py-1 text-[11px] font-medium text-[#5C5449] hover:bg-[#E6DFD2] hover:text-[#2C2720] transition-colors cursor-pointer"
                           >
                             <span>Inspect</span>
                           </button>
@@ -1319,7 +1319,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                           type="button"
                           onClick={onOpenSettings}
                           aria-label="Open Chat Settings"
-                          className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[#3D3830]/12 bg-[#FAF7F2] text-[#5C5449] hover:bg-[#F1ECE3] hover:text-[#3D3830] transition-colors cursor-pointer"
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#F1ECE3] text-[#5C5449] hover:bg-[#E6DFD2] hover:text-[#2C2720] transition-colors cursor-pointer"
                         >
                           <Settings2 className="h-3.5 w-3.5" />
                         </button>
@@ -1328,7 +1328,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                   </div>
                 ) : (
                   /* CLARITY ADAPTIVE CONTROL PANEL: Info + Clear Clarity, Memory (default OFF), Settings */
-                  <div className="border-b border-[#3D3830]/10 pb-2.5 pt-0.5 flex flex-wrap items-center justify-between gap-2">
+                  <div className="border-b border-[#3D3830]/[0.08] pb-2.5 pt-0.5 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-start gap-2 min-w-0 flex-1">
                       <Lightbulb className="h-3.5 w-3.5 text-[#B8965A] mt-0.5 shrink-0" />
                       <p className="text-[11px] text-[#5C5449] leading-relaxed">
@@ -1344,7 +1344,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                             setIsExpanded(false);
                             onResetClarity();
                           }}
-                          className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/12 bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-medium text-[#5C5449] hover:text-[#3D3830] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1.5 rounded-full bg-[#F1ECE3] px-2.5 py-1 text-[11px] font-medium text-[#5C5449] hover:text-[#2C2720] hover:bg-[#E6DFD2] transition-colors cursor-pointer"
                         >
                           <RotateCcw className="h-3 w-3 text-[#8B7355]" />
                           <span>Clear Clarity</span>
@@ -1360,11 +1360,11 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                           aria-checked={useFullProfileMemory}
                           aria-label="Toggle Clarity memory"
                           onClick={onToggleMemory}
-                          className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/12 bg-[#FAF7F2] px-2 py-1 text-[11px] text-[#3D3830] hover:border-[#3D3830]/25 transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1.5 rounded-full bg-[#F1ECE3] px-2 py-1 text-[11px] text-[#3D3830] hover:bg-[#E6DFD2] transition-colors cursor-pointer"
                         >
                           <span
                             className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full p-0.5 transition-colors duration-200 ${
-                              useFullProfileMemory ? 'bg-[#4A453D]' : 'bg-[#D6CEC0]'
+                              useFullProfileMemory ? 'bg-[#6B5335]' : 'bg-[#D6CEC0]'
                             }`}
                           >
                             <span
@@ -1382,7 +1382,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                           type="button"
                           onClick={onOpenSettings}
                           aria-label="Open Chat Settings"
-                          className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[#3D3830]/12 bg-[#FAF7F2] text-[#5C5449] hover:bg-[#F1ECE3] hover:text-[#3D3830] transition-colors cursor-pointer"
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#F1ECE3] text-[#5C5449] hover:bg-[#E6DFD2] hover:text-[#2C2720] transition-colors cursor-pointer"
                         >
                           <Settings2 className="h-3.5 w-3.5" />
                         </button>
@@ -1467,7 +1467,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
             />
 
             {/* Bottom Row: Bottom-Left '+' Menu | Bottom-Right Voice + Send */}
-            <div className="flex items-center justify-between gap-2 pt-0.5">
+            <div className="flex items-center justify-between gap-2 pt-1">
               {/* Bottom-Left: '+' Menu + AI Drafting Tools Toggle */}
               <div className="flex items-center gap-1.5">
               <div ref={plusMenuRef} className="relative">
@@ -1484,10 +1484,10 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                   }}
                   aria-expanded={isPlusOpen}
                   aria-label="Add image, PDF, profile, saved prompt, or start new chat"
-                  className={`inline-flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-full border transition-all active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer ${
+                  className={`inline-flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-full transition-all active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer ${
                     isPlusOpen
-                      ? 'border-[#3D3830]/30 bg-[#4A453D] text-[#FAF7F2]'
-                      : 'border-[#3D3830]/12 bg-[#F1ECE3] text-[#3D3830] hover:bg-[#EAE3D7]'
+                      ? 'bg-[#6B5335] text-[#FAF7F2]'
+                      : 'bg-[#F1ECE3] text-[#4F483E] hover:bg-[#E6DFD2] hover:text-[#2C2720]'
                   }`}
                 >
                   <Plus
@@ -1913,10 +1913,10 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                   }}
                   aria-expanded={isExpanded}
                   aria-label={isExpanded ? 'Hide drafting tools' : 'Show drafting tools'}
-                  className={`inline-flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-full border transition-all active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer cc-focus-ring ${
+                  className={`inline-flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-full transition-all active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer cc-focus-ring ${
                     isExpanded
-                      ? 'border-[#B8965A]/55 bg-[#F7F1E5] text-[#3D3830]'
-                      : 'border-[#3D3830]/12 bg-[#F1ECE3] text-[#5C5449] hover:bg-[#EAE3D7] hover:text-[#3D3830]'
+                      ? 'bg-[#F4ECDC] text-[#3D3830] ring-1 ring-[#B8965A]/35'
+                      : 'bg-[#F1ECE3] text-[#5C5449] hover:bg-[#E6DFD2] hover:text-[#2C2720]'
                   }`}
                 >
                   <Wand2 className="h-3.5 w-3.5" />
@@ -1939,7 +1939,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                       className={`inline-flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-full active:scale-95 transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer ${
                         isListening
                           ? 'bg-[#7A3E36] text-[#FAF7F2] animate-pulse'
-                          : 'bg-[#F1ECE3] text-[#5C5449] hover:bg-[#EAE3D7] hover:text-[#3D3830]'
+                          : 'bg-[#F1ECE3] text-[#5C5449] hover:bg-[#E6DFD2] hover:text-[#2C2720]'
                       }`}
                     >
                       {isListening ? (
@@ -1977,10 +1977,10 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                       }
                     }}
                     aria-label="Send message"
-                    className={`inline-flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-full bg-[#4A453D] text-[#FAF7F2] transition-all cursor-pointer ${
+                    className={`inline-flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-full bg-gradient-to-b from-[#D2BD96] to-[#BFA67A] text-[#171512] shadow-[inset_0_1px_0_rgba(255,255,255,0.45)] hover:from-[#DECBA6] hover:to-[#C8B186] transition-all cursor-pointer ${
                       isPreviewMode && !composerDisabled
-                        ? 'opacity-45 hover:opacity-65'
-                        : 'hover:bg-[#38342E] active:scale-95 disabled:opacity-35 disabled:cursor-not-allowed'
+                        ? 'opacity-65 hover:opacity-90'
+                        : 'active:scale-95 disabled:opacity-35 disabled:saturate-[0.4] disabled:cursor-not-allowed'
                     }`}
                   >
                     <ArrowUp className="h-3.5 w-3.5" />

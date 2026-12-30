@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowUpRight,
-  BookOpen,
   Bookmark,
   CalendarDays,
   ChevronDown,
@@ -275,6 +274,15 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
     return items;
   }, [showAdminLink]);
 
+  const chatEntryBySlug = useMemo(() => {
+    const map = new Map<string, ExperienceEntry>();
+    for (const e of chatEntries) {
+      map.set(e.slug.toLowerCase(), e);
+      if (e.expertSlug) map.set(e.expertSlug.toLowerCase(), e);
+    }
+    return map;
+  }, [chatEntries]);
+
   const homeUniversalResults = useMemo(() => {
     const raw = homeQuery.trim();
     if (!raw) return null;
@@ -452,15 +460,6 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
     return searchExperienceDirectory(chatEntries, q, 'chat').chatMatches;
   }, [chatEntries, guideQuery]);
 
-  const chatEntryBySlug = useMemo(() => {
-    const map = new Map<string, ExperienceEntry>();
-    for (const e of chatEntries) {
-      map.set(e.slug.toLowerCase(), e);
-      if (e.expertSlug) map.set(e.expertSlug.toLowerCase(), e);
-    }
-    return map;
-  }, [chatEntries]);
-
   const pinnedFavouriteConversations = useMemo(() => {
     if (chatBridge) {
       return chatBridge.conversations
@@ -598,26 +597,26 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
   const mutedText = isDark ? 'text-[#8C867C]' : 'text-[#6E665B]';
   const sectionLabelClass = isDark ? 'text-[#726C63]' : 'text-[#7A7165]';
   const activeRowClass = isDark
-    ? 'cc-sidebar-row-active-dark font-bold'
+    ? 'cc-sidebar-row-active-dark font-semibold text-[#FAF7F2]'
     : 'bg-[#FFFFFF] text-[#2F2A22] font-bold border border-[rgba(61,56,48,0.14)] shadow-[0_1px_2px_rgba(61,56,48,0.06)]';
   const idleRowClass = isDark
-    ? 'text-[#B5AEA3] font-semibold hover:bg-[#191E26]/85 hover:text-[#F2ECE0]'
-    : 'text-[#4C453B] font-semibold border border-transparent hover:bg-[rgba(255,255,255,0.68)] hover:text-[#2F2A22]';
+    ? 'text-[#969087] font-medium hover:bg-white/[0.045] hover:text-[#DFD8CC]'
+    : 'text-[#5A5247] font-medium border border-transparent hover:bg-[rgba(255,255,255,0.68)] hover:text-[#2F2A22]';
   const trackBg = isDark
-    ? 'bg-[#0D1115]/90 border border-[rgba(236,231,222,0.045)]'
+    ? 'bg-black/35 border border-[rgba(204,187,152,0.08)]'
     : 'bg-[#E8E1D4] border border-[rgba(61,56,48,0.10)]';
   const primaryPillSelected = isDark
-    ? 'cc-brass-pill shadow-[inset_0_1px_0_rgba(255,250,240,0.42),0_4px_14px_-4px_rgba(196,168,118,0.34)]'
+    ? 'bg-gradient-to-b from-[#D2BD96] to-[#BFA67A] text-[#171512] border-0 shadow-none'
     : 'bg-[#FFFFFF] text-[#2F2A22] border border-[rgba(61,56,48,0.14)] shadow-[0_1px_2px_rgba(61,56,48,0.07)]';
   const secondaryPillSelected = isDark
-    ? 'cc-slate-glass-pill text-[#F2ECE0]'
+    ? 'bg-[#25272B] text-[#F2ECE0] border-0 shadow-none'
     : 'bg-[#FFFFFF] text-[#2F2A22] border border-[rgba(61,56,48,0.14)] shadow-[0_1px_2px_rgba(61,56,48,0.07)]';
   const pillIdle = isDark
-    ? 'text-[#9E988E] hover:text-[#F2ECE0]'
-    : 'text-[#5C5449] hover:text-[#2F2A22]';
+    ? 'text-[#969087] hover:text-[#EFEAE0] hover:bg-white/[0.04] border-0'
+    : 'text-[#5C5449] hover:text-[#2F2A22] border border-transparent';
   const searchInputClass = `w-full h-9 rounded-xl pl-9 pr-8 text-[13px] font-medium transition-[background-color,border-color,box-shadow,color] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none focus:outline-none ${
     isDark
-      ? 'bg-[#171C23] border border-[rgba(236,231,222,0.085)] text-[#F2ECE0] placeholder:text-[#847E74] focus:bg-[#191F27] focus:border-[#CBB894]/45 focus:ring-1 focus:ring-[#CBB894]/25'
+      ? 'bg-white/[0.04] border border-[rgba(204,187,152,0.10)] text-[#F2ECE0] placeholder:text-[#787268] focus:bg-white/[0.06] focus:border-[#CBB894]/40 focus:ring-1 focus:ring-[#CBB894]/20'
       : 'bg-[#FFFFFF] border border-[rgba(61,56,48,0.16)] text-[#2F2A22] placeholder:text-[#8B8275] shadow-[0_1px_2px_rgba(61,56,48,0.04)] focus:border-[#8B7355] focus:ring-1 focus:ring-[#8B7355]/25'
   }`;
   const footerAccountLabel = isPreviewMode
@@ -848,14 +847,18 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
   const handleSelectChatTab = () => {
     setIsSettingsTabOpen(false);
     setMode('chat');
+    setView('recent');
     if (isRailCollapsed) onToggleCollapse?.();
     onPreserveMobileDrawerOnNavigate?.();
-    navigate('/app/consultants');
+    if (!location.pathname.startsWith('/app/chat')) {
+      navigate('/app/chat');
+    }
   };
 
   const handleSelectAppsTab = () => {
     setIsSettingsTabOpen(false);
     setMode('apps');
+    setView('recent');
     if (isRailCollapsed) onToggleCollapse?.();
     onPreserveMobileDrawerOnNavigate?.();
     navigate('/app/apps');
@@ -871,7 +874,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
       active
         ? primaryPillSelected
         : isDark
-        ? 'bg-[#171C23] border border-[rgba(236,231,222,0.065)] text-[#8C867C] hover:bg-[#1E242E] hover:text-[#EAE3D7] hover:border-[rgba(204,187,152,0.14)]'
+        ? 'bg-white/[0.04] border-0 text-[#9A9388] hover:bg-white/[0.08] hover:text-[#FAF7F2]'
         : 'bg-[#FAF7F2] border border-[rgba(61,56,48,0.12)] text-[#5C5449] hover:bg-[#FFFFFF] hover:text-[#2F2A22]'
     }`;
 
@@ -1235,44 +1238,59 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
           </div>
         )}
 
-        {/* Mode-specific icon-only view tabs (always visible in both Chat and Apps so search never jumps) */}
+        {/* Mode-specific view tabs with compact labels smaller than top destination tabs */}
         {!isSettingsTabOpen && !isHomeActive && (
           <div
-            className={`flex items-center gap-1 rounded-xl p-1 ${trackBg}`}
+            className={`grid grid-cols-3 gap-1 rounded-xl p-1 ${trackBg}`}
             role="tablist"
             aria-label={sidebarState.mode === 'chat' ? 'Chat directory view' : 'Apps directory view'}
           >
             {(sidebarState.mode === 'chat'
               ? ([
-                  { id: 'recent', label: 'Conversations', Icon: MessagesSquare },
-                  { id: 'favourites', label: 'Favourites', Icon: Heart },
+                  { id: 'recent', label: 'Chats', Icon: MessagesSquare },
+                  { id: 'favourites', label: 'Favorites', Icon: Heart },
                   { id: 'all', label: 'Guides', Icon: Users },
                 ] as const)
               : ([
                   { id: 'recent', label: 'Recent', Icon: Clock },
-                  { id: 'favourites', label: 'Favourites', Icon: Heart },
+                  { id: 'favourites', label: 'Favorites', Icon: Heart },
                   { id: 'all', label: 'All', Icon: Layers },
                 ] as const)
             ).map(({ id, label, Icon }) => {
               const isSelected = activeView === id;
               return (
-                <Tooltip key={id} content={label} placement="bottom" className="flex-1">
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={isSelected}
-                    aria-label={label}
-                    onClick={() => setView(id)}
-                    className={`cc-sidebar-row w-full inline-flex items-center justify-center rounded-lg h-8 cursor-pointer ${
-                      isSelected ? secondaryPillSelected : pillIdle
-                    }`}
-                  >
-                    <Icon
-                      className="h-[16px] w-[16px] shrink-0"
-                      strokeWidth={isSelected ? 2.1 : 1.75}
-                    />
-                  </button>
-                </Tooltip>
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
+                  aria-label={label}
+                  onClick={() => {
+                    setView(id);
+                    if (sidebarState.mode === 'chat') {
+                      if (id === 'recent') {
+                        onPreserveMobileDrawerOnNavigate?.();
+                        if (!location.pathname.startsWith('/app/chat')) {
+                          navigate('/app/chat');
+                        }
+                      } else if (id === 'all') {
+                        onPreserveMobileDrawerOnNavigate?.();
+                        navigate('/app/consultants');
+                      }
+                    }
+                  }}
+                  className={`cc-sidebar-row w-full flex flex-col items-center justify-center gap-0.5 rounded-lg py-1.5 min-h-[42px] px-1 cursor-pointer ${
+                    isSelected ? secondaryPillSelected : pillIdle
+                  }`}
+                >
+                  <Icon
+                    className="h-[14px] w-[14px] shrink-0"
+                    strokeWidth={isSelected ? 2.1 : 1.75}
+                  />
+                  <span className="text-[9.5px] font-semibold leading-none tracking-[0.015em] whitespace-nowrap">
+                    {label}
+                  </span>
+                </button>
               );
             })}
           </div>
@@ -1735,7 +1753,17 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
                             }`}
                           />
                         )}
-                        <span className={`truncate text-[13px] flex-1 ${isActiveConv ? 'font-bold' : 'font-semibold'}`}>
+                        <span
+                          className={`truncate text-[13px] flex-1 ${
+                            isActiveConv
+                              ? isDark
+                                ? 'font-semibold text-[#FAF7F2]'
+                                : 'font-semibold text-[#2F2A22]'
+                              : isDark
+                              ? 'font-medium text-[#969087] group-hover:text-[#DFD8CC]'
+                              : 'font-medium text-[#5A5247]'
+                          }`}
+                        >
                           {conv.title}
                         </span>
                       </span>
@@ -1755,8 +1783,10 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
                         <button
                           type="button"
                           onClick={() => toggleSectionExpanded('recent-chat:top-recent', true)}
-                          className={`cc-sidebar-row w-full flex items-center gap-1.5 rounded-lg px-1.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] cursor-pointer ${sectionLabelClass} ${
-                            isDark ? 'hover:text-[#EAE3D7]' : 'hover:text-[#2F2A22]'
+                          className={`cc-sidebar-row w-full flex items-center gap-1.5 rounded-lg px-1.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] cursor-pointer ${
+                            isDark
+                              ? 'text-[#7A7268] hover:text-[#CBB894]'
+                              : 'text-[#7A7165] hover:text-[#2F2A22]'
                           }`}
                         >
                           <ChevronRight
@@ -1772,7 +1802,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
                       </section>
                     )}
 
-                    {/* Chart Folders directly — NO separate "Charts" wrapper heading */}
+                    {/* Chart Folders directly — warm brown folder headers for clear visual hierarchy */}
                     {profileEntries.map(([profileId, list]) => {
                       const folderKey = `recent-chat:profile:${profileId}`;
                       const folderOpen = isSectionOpen(folderKey, false);
@@ -1782,7 +1812,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
                           key={profileId}
                           className={`rounded-2xl p-2 space-y-1 ${
                             isDark
-                              ? 'bg-[#181D23]/75'
+                              ? 'bg-white/[0.025] border border-[rgba(204,187,152,0.08)]'
                               : 'border bg-[#EAE3D7]/60 border-[#3D3830]/10'
                           }`}
                         >
@@ -1790,16 +1820,16 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
                             <button
                               type="button"
                               onClick={() => toggleSectionExpanded(folderKey, false)}
-                              className={`cc-sidebar-row flex items-center gap-1.5 text-left min-w-0 flex-1 py-1 text-[13px] font-bold cursor-pointer ${
+                              className={`cc-sidebar-row flex items-center gap-1.5 text-left min-w-0 flex-1 py-1 text-[12.5px] font-semibold cursor-pointer ${
                                 isDark
-                                  ? 'text-[#EAE3D7] hover:text-[#D6BF94]'
-                                  : 'text-[#3D3830] hover:text-[#5C5449]'
+                                  ? 'text-[#C2A67E] hover:text-[#DFC7A0]'
+                                  : 'text-[#7A5E36] hover:text-[#3D3830]'
                               }`}
                             >
                               <ChevronRight
                                 className={`h-3.5 w-3.5 shrink-0 transition-transform duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
                                   folderOpen ? 'rotate-90' : 'rotate-0'
-                                } ${mutedText}`}
+                                } ${isDark ? 'text-[#8E7C63]' : 'text-[#8B7355]'}`}
                               />
                               <span className="truncate">{label}</span>
                             </button>
@@ -1811,8 +1841,10 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
                                 navigate(`/app/chat?profileId=${encodeURIComponent(profileId)}&new=1`);
                               }}
                               aria-label={`New chat for ${label}`}
-                              className={`p-1 rounded cursor-pointer ${mutedText} ${
-                                isDark ? 'hover:text-[#ECE7DE]' : 'hover:text-[#3D3830]'
+                              className={`p-1 rounded cursor-pointer ${
+                                isDark
+                                  ? 'text-[#7E7467] hover:text-[#DFC7A0]'
+                                  : 'text-[#8B8275] hover:text-[#3D3830]'
                               }`}
                             >
                               <MessageSquarePlus className="h-3.5 w-3.5" />
@@ -1829,23 +1861,22 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
                       <div
                         className={`rounded-2xl p-2 space-y-1 ${
                           isDark
-                            ? 'bg-[#181D23]/75'
+                            ? 'bg-white/[0.025] border border-[rgba(204,187,152,0.08)]'
                             : 'border bg-[#EAE3D7]/60 border-[#3D3830]/10'
                         }`}
                       >
                         <button
                           type="button"
                           onClick={() => toggleSectionExpanded('recent-chat:learning', false)}
-                          className={`cc-sidebar-row w-full flex items-center gap-1.5 px-1 py-1 text-[13px] font-bold cursor-pointer ${
-                            isDark ? 'text-[#EAE3D7] hover:text-[#D6BF94]' : 'text-[#3D3830]'
+                          className={`cc-sidebar-row w-full flex items-center gap-1.5 px-1 py-1 text-[12.5px] font-semibold cursor-pointer ${
+                            isDark ? 'text-[#C2A67E] hover:text-[#DFC7A0]' : 'text-[#7A5E36] hover:text-[#3D3830]'
                           }`}
                         >
                           <ChevronRight
                             className={`h-3.5 w-3.5 shrink-0 transition-transform duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
                               learningOpen ? 'rotate-90' : 'rotate-0'
-                            } ${mutedText}`}
+                            } ${isDark ? 'text-[#8E7C63]' : 'text-[#8B7355]'}`}
                           />
-                          <BookOpen className={`h-3.5 w-3.5 shrink-0 ${isDark ? 'text-[#CBB894]' : 'text-[#B8965A]'}`} />
                           <span>Learning</span>
                         </button>
                         <SidebarCollapseRegion isExpanded={learningOpen} innerClassName="space-y-0.5 pl-1 pt-0.5">
@@ -1858,21 +1889,21 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
                       <div
                         className={`rounded-2xl p-2 space-y-1 ${
                           isDark
-                            ? 'bg-[#181D23]/75'
+                            ? 'bg-white/[0.025] border border-[rgba(204,187,152,0.08)]'
                             : 'border bg-[#EAE3D7]/60 border-[#3D3830]/10'
                         }`}
                       >
                         <button
                           type="button"
                           onClick={() => toggleSectionExpanded('recent-chat:general', false)}
-                          className={`cc-sidebar-row w-full flex items-center gap-1.5 px-1 py-1 text-[13px] font-bold cursor-pointer ${
-                            isDark ? 'text-[#EAE3D7] hover:text-[#D6BF94]' : 'text-[#3D3830]'
+                          className={`cc-sidebar-row w-full flex items-center gap-1.5 px-1 py-1 text-[12.5px] font-semibold cursor-pointer ${
+                            isDark ? 'text-[#C2A67E] hover:text-[#DFC7A0]' : 'text-[#7A5E36] hover:text-[#3D3830]'
                           }`}
                         >
                           <ChevronRight
                             className={`h-3.5 w-3.5 shrink-0 transition-transform duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
                               generalOpen ? 'rotate-90' : 'rotate-0'
-                            } ${mutedText}`}
+                            } ${isDark ? 'text-[#8E7C63]' : 'text-[#8B7355]'}`}
                           />
                           <span>General Conversations</span>
                         </button>

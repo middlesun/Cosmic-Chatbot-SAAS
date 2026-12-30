@@ -1,6 +1,6 @@
-import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, FileText, Loader2, PenLine, X } from 'lucide-react';
+import { ArrowRight, FileText, PenLine } from 'lucide-react';
 import type {
   InstantClarityCatalogResponse,
   InstantClarityProductDTO,
@@ -167,56 +167,26 @@ function getCuratedPhotoPool(pkg: InstantClarityProductDTO): readonly string[] {
   return INSTANT_CLARITY_CURATED_BY_TITLE[normalizedName] || [];
 }
 
-// Lazy-mount the existing UniversalConsultationForm only when user opens a package or custom mode
-const LazyUniversalConsultationForm = lazy(
-  () => import('../../instantClarity/UniversalConsultationForm')
-);
+function buildInstantClarityPackageHref(pkg: InstantClarityProductDTO): string {
+  const params = new URLSearchParams({ tab: 'packages', product: pkg.slug });
+  if (pkg.topicSlug) {
+    params.set('topic', pkg.topicSlug);
+  }
+  return `/app/reports?${params.toString()}`;
+}
 
 export interface HomeInstantClaritySectionProps {
   isPreviewMode: boolean;
-  profileId?: string | null;
   onCatalogLoaded?: (catalog: InstantClarityCatalogResponse | null) => void;
-  externalSelection?: {
-    nonce: number;
-    product: InstantClarityProductDTO;
-  } | null;
 }
 
 export const HomeInstantClaritySection: React.FC<HomeInstantClaritySectionProps> = ({
   isPreviewMode,
-  profileId,
   onCatalogLoaded,
-  externalSelection,
 }) => {
   const [catalog, setCatalog] = useState<InstantClarityCatalogResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeTopicSlug, setActiveTopicSlug] = useState<string>('all');
-
-  // Panel visibility vs mounted lifecycle:
-  // Once opened, `hasMountedForm` stays true so closing/collapsing NEVER cancels
-  // an in-flight submission, clears checkout state, or discards an active generation.
-  const [panelOpen, setPanelOpen] = useState(false);
-  const [hasMountedForm, setHasMountedForm] = useState(false);
-  const [activeMode, setActiveMode] = useState<'package' | 'custom'>('package');
-  const [selectedTopicSlug, setSelectedTopicSlug] = useState<string | null>(null);
-  const [selectedProductSlug, setSelectedProductSlug] = useState<string | null>(null);
-
-  useEffect(() => {
-    setPanelOpen(false);
-    setSelectedTopicSlug(null);
-    setSelectedProductSlug(null);
-  }, [profileId]);
-
-  useEffect(() => {
-    if (!panelOpen) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      if (document.querySelector('[role="menu"], [role="listbox"], [role="dialog"]')) return;
-      setPanelOpen(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [panelOpen]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -265,18 +235,26 @@ export const HomeInstantClaritySection: React.FC<HomeInstantClaritySectionProps>
     };
   }, [isPreviewMode, onCatalogLoaded]);
 
-  // Allow Emotional Discovery cards to jump straight into a real package
-  useEffect(() => {
-    if (!externalSelection?.product) return;
-    const pkg = externalSelection.product;
-    setActiveMode('package');
-    setSelectedTopicSlug(pkg.topicSlug || null);
-    setSelectedProductSlug(pkg.slug);
-    setHasMountedForm(true);
-    setPanelOpen(true);
-  }, [externalSelection]);
-
-  const topics = useMemo(() => catalog?.topics || [], [catalog?.topics]);
+  const topics = useMemo(() => {
+    const list = [...(catalog?.topics || [])];
+    const getOrderRank = (slug: string, name: string): number => {
+      const s = slug.toLowerCase().trim();
+      const n = name.toLowerCase().trim();
+      if (s === 'love' || n.includes('love')) return 0;
+      if (s === 'marriage' || (n === 'marriage')) return 1;
+      if (s === 'married-life' || n.includes('married life')) return 2;
+      if (s === 'career' || n === 'career' || (n.includes('career') && !n.includes('profession'))) return 3;
+      if (s === 'children' || n.includes('children') || n.includes('parenthood')) return 4;
+      if (s.includes('profession') || s.includes('business') || n.includes('profession') || n.includes('business')) return 5;
+      return 99;
+    };
+    return list.sort((a, b) => {
+      const ra = getOrderRank(a.slug || '', a.name || '');
+      const rb = getOrderRank(b.slug || '', b.name || '');
+      if (ra !== rb) return ra - rb;
+      return (a.name || '').localeCompare(b.name || '');
+    });
+  }, [catalog?.topics]);
 
   const products = useMemo(
     () => (catalog?.products || []).filter((p) => !p.isCustomOrderTemplate),
@@ -327,34 +305,6 @@ export const HomeInstantClaritySection: React.FC<HomeInstantClaritySectionProps>
     catalog?.customTemplateAvailable !== false && (catalog?.customPricing || isPreviewMode)
   );
 
-  const handleTogglePackage = useCallback(
-    (product: InstantClarityProductDTO) => {
-      // Collapse on re-click of active package card
-      if (panelOpen && activeMode === 'package' && selectedProductSlug === product.slug) {
-        setPanelOpen(false);
-        return;
-      }
-      setActiveMode('package');
-      setSelectedTopicSlug(product.topicSlug || null);
-      setSelectedProductSlug(product.slug);
-      setHasMountedForm(true);
-      setPanelOpen(true);
-    },
-    [activeMode, panelOpen, selectedProductSlug]
-  );
-
-  const handleToggleCustom = useCallback(() => {
-    if (panelOpen && activeMode === 'custom') {
-      setPanelOpen(false);
-      return;
-    }
-    setActiveMode('custom');
-    setSelectedTopicSlug(null);
-    setSelectedProductSlug(null);
-    setHasMountedForm(true);
-    setPanelOpen(true);
-  }, [activeMode, panelOpen]);
-
   return (
     <section aria-label="Instant Clarity" className="space-y-3">
       <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl border border-white/[0.12] bg-[#15191E] text-[#FAF7F2] shadow-[0_16px_36px_-22px_rgba(21,25,30,0.52)]">
@@ -377,16 +327,13 @@ export const HomeInstantClaritySection: React.FC<HomeInstantClaritySectionProps>
           </h2>
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0">
             {supportsCustom && (
-              <button
-                type="button"
-                aria-expanded={panelOpen && activeMode === 'custom'}
-                aria-controls={hasMountedForm ? 'home-clarity-form-panel' : undefined}
-                onClick={handleToggleCustom}
+              <Link
+                to="/app/reports?tab=ask"
                 className={`${HOME_BUTTON_STYLES.obsidianGlass} h-8 px-3 text-[11.5px] sm:text-[12px]`}
               >
                 <PenLine className="h-3 w-3 text-[#C9B48C]" aria-hidden="true" />
                 <span>Custom consultation</span>
-              </button>
+              </Link>
             )}
             <Link
               to="/app/reports"
@@ -461,8 +408,6 @@ export const HomeInstantClaritySection: React.FC<HomeInstantClaritySectionProps>
         >
           {filteredProducts.map((pkg, idx) => {
             const artUrl = packageImageMap[pkg.id || pkg.slug] ?? null;
-            const isSelected =
-              panelOpen && activeMode === 'package' && selectedProductSlug === pkg.slug;
             return (
               <div
                 key={`${activeTopicSlug}:${pkg.id}`}
@@ -473,11 +418,8 @@ export const HomeInstantClaritySection: React.FC<HomeInstantClaritySectionProps>
                   imageUrl={artUrl}
                   title={pkg.name}
                   priceLabel={formatFixedUsd(pkg.priceCredits)}
-                  selected={isSelected}
                   aspectClassName="aspect-[16/10]"
-                  ariaExpanded={isSelected}
-                  ariaControls={hasMountedForm ? 'home-clarity-form-panel' : undefined}
-                  onClick={() => handleTogglePackage(pkg)}
+                  to={buildInstantClarityPackageHref(pkg)}
                 />
               </div>
             );
@@ -495,68 +437,6 @@ export const HomeInstantClaritySection: React.FC<HomeInstantClaritySectionProps>
             <span>Open Instant Clarity</span>
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </Link>
-        </div>
-      )}
-
-      {/* Lazy-mounted inline UniversalConsultationForm kept alive via CSS `hidden` once opened */}
-      {hasMountedForm && (
-        <div
-          id="home-clarity-form-panel"
-          role="region"
-          aria-label="Instant Clarity consultation form"
-          className={
-            panelOpen
-              ? 'rounded-3xl border border-[#3D3830]/14 bg-[#FDFBF7] shadow-[0_20px_48px_-24px_rgba(21,25,30,0.3)] overflow-hidden'
-              : 'hidden'
-          }
-        >
-          <div className="flex flex-nowrap items-center justify-between gap-2 border-b border-[#3D3830]/10 bg-gradient-to-b from-[#F8F4EC] to-[#F1ECE2] px-3.5 py-2.5 sm:px-5">
-            <span className="min-w-0 truncate text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8B7355]">
-              {activeMode === 'custom'
-                ? 'Custom Consultation Form'
-                : 'Consultation Package Form'}
-            </span>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <Link
-                to="/app/reports"
-                className="min-h-[32px] sm:h-7 inline-flex items-center gap-1 text-[11.5px] font-semibold text-[#6A5736] hover:text-[#2D2923] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] rounded-lg px-1"
-              >
-                <span>All consultations</span>
-                <ArrowRight className="h-3 w-3" aria-hidden="true" />
-              </Link>
-              <button
-                type="button"
-                onClick={() => setPanelOpen(false)}
-                aria-label="Collapse consultation form (your draft and any active submission stay safe)"
-                className={HOME_BUTTON_STYLES.iconCircle}
-              >
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            </div>
-          </div>
-
-          <div className="p-3.5 sm:p-5">
-            <Suspense
-              fallback={
-                <div className="flex items-center justify-center gap-2 py-10 text-sm text-[#5C5449]">
-                  <Loader2 className="h-4 w-4 animate-spin text-[#B8965A]" aria-hidden="true" />
-                  <span>Opening consultation form…</span>
-                </div>
-              }
-            >
-              <LazyUniversalConsultationForm
-                key={`${activeMode}:${selectedProductSlug || 'none'}`}
-                activeMode={activeMode}
-                onModeChange={setActiveMode}
-                initialTopicSlug={selectedTopicSlug}
-                initialProductSlug={selectedProductSlug}
-                embedded
-                previewMode={isPreviewMode}
-                fallbackToPreviewSamples={isPreviewMode}
-                catalogOverride={catalog}
-              />
-            </Suspense>
-          </div>
         </div>
       )}
     </section>

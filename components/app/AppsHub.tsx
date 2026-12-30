@@ -6,7 +6,6 @@ import { useOptionalActiveProfile } from './ActiveProfileContext';
 import { useWorkspaceDirectory } from './WorkspaceDirectoryContext';
 import AstrologyModeToggle from './AstrologyModeToggle';
 import CustomSelect from './CustomSelect';
-import ExperienceCard from './ExperienceCard';
 import {
   DEFAULT_MINI_APP_CATEGORY_RECORDS,
   type MiniAppDefinition,
@@ -17,29 +16,168 @@ import {
   type ExperienceEntry,
 } from '../../lib/experienceDirectory';
 import { getSupabaseImageUrl } from '../../lib/supabaseAssets';
-import { buildPexelsGradientUrl } from './home/HomeVisualPrimitives';
 
-const PREVIEW_TIMING_GRADIENT_BG: Record<string, string> = {
-  'daily-horoscope': buildPexelsGradientUrl('7135053', 640, 400),
-  'weekly-horoscope': buildPexelsGradientUrl('7135005', 640, 400),
-  'monthly-horoscope': buildPexelsGradientUrl('7134990', 640, 400),
-  'current-transits': buildPexelsGradientUrl('7134986', 640, 400),
-  'dasha-analysis': buildPexelsGradientUrl('7135012', 640, 400),
-};
+function buildWarmSquirclePhoto(photoId: string): string {
+  return `https://images.pexels.com/photos/${photoId}/pexels-photo-${photoId}.jpeg?auto=compress&cs=tinysrgb&w=400&h=400&fit=crop`;
+}
 
-const FLAGSHIP_ARTWORK: Record<string, string> = {
+// Verified Pexels photo IDs already used in the workspace (Instant Clarity pool)
+const APP_SQUIRCLE_PHOTO_BY_SLUG: Readonly<Record<string, string>> = {
+  // Flagship / Core artwork (if pinned in Favourites)
   'instant-clarity': getSupabaseImageUrl('dash_v7_reports_1797505822668.jpg'),
   'life-portrait': getSupabaseImageUrl('dash_v7_portrait_1797505027053.jpg'),
-};
-
-const LEARN_ARTWORK: Record<string, string> = {
   'discover-yourself': getSupabaseImageUrl('dash_v7_discover_1797505027138.jpg'),
   'chart-breakdown': getSupabaseImageUrl('dash_v7_insights_1797505027618.jpg'),
+
+  // Timing & Trackers
+  'your-time': buildWarmSquirclePhoto('15352928'),
+  'time-tracker': buildWarmSquirclePhoto('9063397'),
+  'dasha-tracker': buildWarmSquirclePhoto('39555932'),
+  'transit-tracker': buildWarmSquirclePhoto('136351'),
+
+  // Timing
+  'daily-horoscope': buildWarmSquirclePhoto('15352928'),
+  'weekly-horoscope': buildWarmSquirclePhoto('906160'),
+  'monthly-horoscope': buildWarmSquirclePhoto('8828457'),
+  'current-transits': buildWarmSquirclePhoto('136351'),
+  'dasha-analysis': buildWarmSquirclePhoto('39555932'),
+
+  // Identity
+  'birth-chart-breakdown': buildWarmSquirclePhoto('9063392'),
+  'numerology': buildWarmSquirclePhoto('8086363'),
+  'planet-strength-tester': buildWarmSquirclePhoto('5717314'),
+  'soul-compass': buildWarmSquirclePhoto('285938'),
+  'cosmic-archetype': buildWarmSquirclePhoto('36713433'),
+
+  // Love
+  'love-forecast': buildWarmSquirclePhoto('5263706'),
+  'love-compatibility': buildWarmSquirclePhoto('4629906'),
+  'birth-chart-matching': buildWarmSquirclePhoto('4924894'),
+  'breakup-clarity': buildWarmSquirclePhoto('5087593'),
+  'relationship-patterns': buildWarmSquirclePhoto('36813446'),
+
+  // Money & Career
+  'wealth-blueprint': buildWarmSquirclePhoto('36714221'),
+  'career-navigator': buildWarmSquirclePhoto('8936769'),
+  'salary-negotiator': buildWarmSquirclePhoto('5717557'),
+  'jupiter-opportunities': buildWarmSquirclePhoto('11911820'),
+
+  // Mind & Wellness
+  'dream-interpreter': buildWarmSquirclePhoto('6832189'),
+  'affirmations-generator': buildWarmSquirclePhoto('6632216'),
 };
+
+const FALLBACK_WARM_PHOTO_IDS = [
+  '15352928',
+  '906160',
+  '8828457',
+  '136351',
+  '39555932',
+  '285938',
+  '8086363',
+  '9063397',
+  '36714221',
+  '8936769',
+] as const;
+
+function resolveAppPhotoUrl(slug: string, customIconUrl?: string | null): string {
+  if (customIconUrl && customIconUrl.trim()) return customIconUrl;
+  const mapped = APP_SQUIRCLE_PHOTO_BY_SLUG[slug];
+  if (mapped) return mapped;
+  let hash = 0;
+  for (let i = 0; i < slug.length; i++) {
+    hash = (hash * 31 + slug.charCodeAt(i)) >>> 0;
+  }
+  return buildWarmSquirclePhoto(FALLBACK_WARM_PHOTO_IDS[hash % FALLBACK_WARM_PHOTO_IDS.length]);
+}
 
 const TIMING_SLUGS = ['your-time', 'time-tracker', 'dasha-tracker', 'transit-tracker'] as const;
 const LEARN_SLUGS = ['discover-yourself', 'chart-breakdown'] as const;
-const FLAGSHIP_SLUGS = ['instant-clarity', 'life-portrait'] as const;
+
+interface WarmPhotoAppCardProps {
+  title: string;
+  subtitle: string;
+  photoUrl: string;
+  isFavorite: boolean;
+  onToggleFavorite: (e: React.MouseEvent) => void;
+  onOpen: () => void;
+  delayMs?: number;
+}
+
+const WarmPhotoAppCard: React.FC<WarmPhotoAppCardProps> = ({
+  title,
+  subtitle,
+  photoUrl,
+  isFavorite,
+  onToggleFavorite,
+  onOpen,
+  delayMs = 0,
+}) => (
+  <article
+    className="group relative flex items-center gap-3.5 rounded-[20px] border border-[#3D3830]/[0.11] bg-[#FFFFFF] p-3.5 sm:p-4 shadow-[0_1px_2px_rgba(61,56,48,0.04),0_8px_20px_-14px_rgba(61,56,48,0.14)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#B8965A]/45 animate-cc-card-float min-w-0 h-full"
+    style={{ animationDelay: `${Math.min(delayMs, 360)}ms` }}
+  >
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={`Open ${title}`}
+      className="absolute inset-0 z-10 cursor-pointer rounded-[20px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
+    />
+
+    {/* Smooth 3D photo squircle with lighter subtle warm brass glaze (no outer drop shadow) */}
+    <div
+      className="relative h-14 w-14 sm:h-[58px] sm:w-[58px] shrink-0 overflow-hidden rounded-[17px] isolate bg-[#EAE2D3] transition-transform duration-300 ease-out group-hover:-translate-y-0.5"
+      style={{ transform: 'translateZ(0)' }}
+    >
+      <img
+        src={photoUrl}
+        alt=""
+        aria-hidden="true"
+        loading="lazy"
+        decoding="async"
+        referrerPolicy="no-referrer"
+        className="h-full w-full object-cover scale-[1.04] saturate-[0.84] sepia-[0.14] contrast-[1.03] brightness-[0.98] transition-[transform,filter] duration-500 ease-out group-hover:scale-[1.09] group-hover:saturate-[0.96] group-hover:sepia-[0.04] group-hover:brightness-100"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-[#8F6D42]/[0.11] mix-blend-multiply transition-opacity duration-300 group-hover:opacity-45"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 rounded-[inherit]"
+        style={{
+          background:
+            'linear-gradient(180deg, rgba(255,250,240,0.26) 0%, rgba(255,248,236,0.06) 28%, rgba(255,255,255,0) 56%, rgba(44,32,20,0.18) 100%)',
+          boxShadow:
+            'inset 0 1px 1px rgba(255,252,245,0.52), inset 0 -1.5px 2.5px rgba(48,36,22,0.20), inset 0 0 0 1px rgba(108,84,54,0.12)',
+        }}
+      />
+    </div>
+
+    <div className="min-w-0 flex-1 pointer-events-none">
+      <h3 className="font-sans text-[14.5px] sm:text-[15.5px] font-semibold tracking-[-0.015em] text-[#26221C] truncate">
+        {title}
+      </h3>
+      <p className="mt-0.5 text-[12px] leading-snug text-[#62594E] line-clamp-2">
+        {subtitle}
+      </p>
+    </div>
+
+    <button
+      type="button"
+      onClick={onToggleFavorite}
+      aria-pressed={isFavorite}
+      aria-label={isFavorite ? `Remove ${title} from favourites` : `Pin ${title} to favourites`}
+      className={`relative z-20 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition-all cursor-pointer ${
+        isFavorite
+          ? 'opacity-100 border-[#C26D5C]/35 bg-[#C26D5C]/10 text-[#B85A47]'
+          : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 border-[#3D3830]/10 bg-[#FAF7F2] text-[#8B8275] hover:text-[#B85A47]'
+      }`}
+    >
+      <Heart className={`h-3.5 w-3.5 ${isFavorite ? 'fill-current' : ''}`} />
+    </button>
+  </article>
+);
 
 const AppsHub: React.FC = () => {
   const { isPreviewMode, astrologyMode, setAstrologyMode } = useAuth();
@@ -124,19 +262,18 @@ const AppsHub: React.FC = () => {
     return map;
   }, [miniApps]);
 
-  const favouriteAppCount = useMemo(
-    () => appEntries.filter((e) => favoriteKeys.has(e.id)).length,
+  const favouriteApps = useMemo(
+    () => appEntries.filter((e) => favoriteKeys.has(e.id)),
     [appEntries, favoriteKeys]
   );
 
   const categoryTabs = useMemo(() => {
     const tabs: Array<{ id: string; label: string }> = [
       { id: 'all', label: 'All' },
-      { id: 'flagship', label: 'Flagship' },
       { id: 'timing_trackers', label: 'Trackers' },
     ];
-    if (favouriteAppCount > 0) {
-      tabs.push({ id: 'favorites', label: `Favourites (${favouriteAppCount})` });
+    if (favouriteApps.length > 0) {
+      tabs.push({ id: 'favorites', label: `Favourites (${favouriteApps.length})` });
     }
     for (const cat of DEFAULT_MINI_APP_CATEGORY_RECORDS) {
       if (!cat.isActive) continue;
@@ -145,18 +282,7 @@ const AppsHub: React.FC = () => {
     }
     tabs.push({ id: 'learn', label: 'Learn & Reflect' });
     return tabs;
-  }, [favouriteAppCount]);
-
-  // Curated shelves for the observatory index view
-  const flagshipEntries = useMemo(
-    () =>
-      FLAGSHIP_SLUGS.map(
-        (slug) =>
-          appEntries.find((e) => e.slug === slug) ||
-          CORE_APP_EXPERIENCES.find((e) => e.slug === slug)
-      ).filter((e): e is ExperienceEntry => Boolean(e)),
-    [appEntries]
-  );
+  }, [favouriteApps.length]);
 
   const timingEntries = useMemo(
     () =>
@@ -189,7 +315,6 @@ const AppsHub: React.FC = () => {
       .filter((g) => g.entries.length > 0);
   }, [appEntries]);
 
-  // Search & category filter logic synced with sidebar's alias-aware directory search
   const searchResult = useMemo(
     () => searchExperienceDirectory(entries, searchQuery, 'apps'),
     [entries, searchQuery]
@@ -214,27 +339,9 @@ const AppsHub: React.FC = () => {
 
   const showCuratedShelves = !searchQuery.trim() && activeCategory === 'all';
 
-  const getMiniAppMeta = (entry: ExperienceEntry) => {
+  const getAppPhoto = (entry: ExperienceEntry) => {
     const def = entry.isMiniApp ? miniAppBySlug.get(entry.slug) : undefined;
-    const trad = entry.tradition || def?.tradition;
-    const traditionLabel =
-      trad === 'vedic'
-        ? 'Vedic'
-        : trad === 'western'
-        ? 'Western'
-        : trad === 'universal'
-        ? 'Universal'
-        : null;
-    const metaParts: string[] = [];
-    if (def?.outputFormat === 'structured_dossier') metaParts.push('Dossier');
-    if (typeof def?.creditCost === 'number' && def.creditCost > 0) {
-      metaParts.push(`${def.creditCost} cr`);
-    }
-    return {
-      traditionLabel,
-      metaLabel: metaParts.length > 0 ? metaParts.join(' · ') : null,
-      iconUrl: def?.iconUrl || null,
-    };
+    return resolveAppPhotoUrl(entry.slug, def?.iconUrl || null);
   };
 
   return (
@@ -303,9 +410,7 @@ const AppsHub: React.FC = () => {
                 aria-selected={selected}
                 onClick={() => handleSelectCategory(tab.id)}
                 className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[11.5px] sm:text-xs font-semibold transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
-                  selected
-                    ? 'cc-obsidian-btn'
-                    : 'cc-utility-pill text-[#3D3830]'
+                  selected ? 'cc-obsidian-btn' : 'cc-utility-pill text-[#3D3830]'
                 }`}
               >
                 {tab.label}
@@ -338,128 +443,72 @@ const AppsHub: React.FC = () => {
       </section>
 
       {showCuratedShelves ? (
-        <div key="curated-all" className="space-y-9 sm:space-y-11">
-          {/* 1. Flagship Editorial Shelf: Instant Clarity & Life Portrait */}
-          <section className="space-y-3.5">
+        <div key="curated-all" className="space-y-8 sm:space-y-10">
+          {/* 1. Favourites Shelf (replaces Flagship) */}
+          <section className="space-y-3">
             <div className="flex items-baseline justify-between gap-2">
-              <h2 className="font-sans text-[17px] sm:text-[20px] font-bold text-[#2D2923] tracking-[-0.022em]">
-                Flagship
-              </h2>
-              <span className="text-xs text-[#6E665B]">Deepest guided experiences</span>
+              <div className="flex items-baseline gap-2.5">
+                <h2 className="font-sans text-[17px] sm:text-[20px] font-bold text-[#2D2923] tracking-[-0.022em]">
+                  Favourites
+                </h2>
+                {favouriteApps.length > 0 && (
+                  <span className="font-mono text-xs tabular-nums text-[#6E665B]">
+                    {favouriteApps.length}
+                  </span>
+                )}
+              </div>
+              <span className="text-xs text-[#6E665B]">Pinned quick access</span>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-5">
-              {flagshipEntries.map((entry, idx) => {
-                const fav = isFavorite(entry.id);
-                const bgUrl = FLAGSHIP_ARTWORK[entry.slug];
-                return (
-                  <div
+            {favouriteApps.length > 0 ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-3.5">
+                {favouriteApps.map((entry, idx) => (
+                  <WarmPhotoAppCard
                     key={entry.id}
-                    className="min-w-0 flex flex-col [&>*]:flex-1 animate-cc-card-float"
-                    style={{ animationDelay: `${Math.min(idx * 42, 420)}ms` }}
-                  >
-                  <article
-                    className="group relative flex flex-col justify-between overflow-hidden rounded-[24px] border border-[rgba(61,56,48,0.14)] bg-[#1B2129] text-[#F4EFE6] min-h-[196px] sm:min-h-[224px] p-5 sm:p-6 shadow-[0_14px_34px_-18px_rgba(21,25,30,0.45)] transition-transform duration-200 hover:-translate-y-0.5"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => handleOpenEntry(entry)}
-                      aria-label={`Open ${entry.title}`}
-                      className="absolute inset-0 z-10 cursor-pointer rounded-[24px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
-                    />
-                    {bgUrl && (
-                      <>
-                        <img
-                          src={bgUrl}
-                          alt=""
-                          aria-hidden="true"
-                          className="pointer-events-none select-none absolute inset-0 h-full w-full object-cover opacity-[0.62] transition-transform duration-500 group-hover:scale-[1.03]"
-                          loading="lazy"
-                        />
-                        <div
-                          aria-hidden="true"
-                          className="pointer-events-none absolute inset-0"
-                          style={{
-                            background:
-                              'linear-gradient(155deg, rgba(21,25,30,0.82) 0%, rgba(21,25,30,0.52) 55%, rgba(21,25,30,0.84) 100%)',
-                          }}
-                        />
-                      </>
-                    )}
-
-                    <div className="relative z-10 flex items-start justify-between gap-3 pointer-events-none">
-                      <div className="space-y-1">
-                        <h3 className="font-sans text-xl sm:text-2xl font-bold text-[#FAF7F2] tracking-[-0.022em]">
-                          {entry.title}
-                        </h3>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleFavorite(entry);
-                        }}
-                        aria-pressed={fav}
-                        aria-label={
-                          fav
-                            ? `Remove ${entry.title} from favourites`
-                            : `Pin ${entry.title} to favourites`
-                        }
-                        className={`pointer-events-auto relative z-20 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
-                          fav
-                            ? 'border-[rgba(232,155,140,0.6)] bg-[rgba(194,109,92,0.28)] text-[#F6B9AD]'
-                            : 'border-[rgba(244,239,230,0.22)] bg-[rgba(244,239,230,0.10)] text-[#E8E2D7] hover:bg-[rgba(244,239,230,0.18)]'
-                        }`}
-                      >
-                        <Heart className={`h-4 w-4 ${fav ? 'fill-current' : ''}`} />
-                      </button>
-                    </div>
-
-                    <div className="relative z-10 pt-8 pointer-events-none flex items-end justify-between gap-3">
-                      <p className="text-[13px] sm:text-sm text-[#E7E0D5] leading-relaxed max-w-md">
-                        {entry.subtitle}
-                      </p>
-                      <ArrowRight className="h-4 w-4 shrink-0 text-[#E6D3B3] transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
-                    </div>
-                  </article>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-
-          {/* 2. Timing & Trackers Shelf */}
-          <section className="space-y-3.5">
-            <div className="flex items-baseline justify-between gap-2">
-              <h2 className="font-sans text-[17px] sm:text-[20px] font-bold text-[#2D2923] tracking-[-0.022em]">
-                Timing &amp; Trackers
-              </h2>
-              <span className="text-xs text-[#6E665B]">Live cycles &amp; windows</span>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5">
-              {timingEntries.map((entry, idx) => (
-                <div
-                  key={entry.id}
-                  className="min-w-0 flex flex-col [&>*]:flex-1 animate-cc-card-float"
-                  style={{ animationDelay: `${Math.min((idx + 2) * 42, 420)}ms` }}
-                >
-                  <ExperienceCard
-                    variant="app"
                     title={entry.title}
                     subtitle={entry.subtitle}
-                    iconKey={entry.iconKey}
-                    monogramPalette={entry.monogramPalette}
-                    actionLabel="Open"
+                    photoUrl={getAppPhoto(entry)}
                     isFavorite={isFavorite(entry.id)}
                     onToggleFavorite={(e) => {
                       e.stopPropagation();
                       toggleFavorite(entry);
                     }}
                     onOpen={() => handleOpenEntry(entry)}
-                    compact
+                    delayMs={idx * 36}
                   />
-                </div>
+                ))}
+              </div>
+            ) : (
+              <div className="rounded-[20px] border border-[#3D3830]/[0.10] bg-[#FDFBF7] px-4 py-4 flex items-center gap-3 text-[13px] text-[#62594E]">
+                <Heart className="h-4 w-4 text-[#B85A47]/70 shrink-0" aria-hidden="true" />
+                <span>Hover any app card and tap the heart to pin it here for quick access.</span>
+              </div>
+            )}
+          </section>
+
+          {/* 2. Timing & Trackers Shelf */}
+          <section className="space-y-3">
+            <div className="flex items-baseline justify-between gap-2">
+              <h2 className="font-sans text-[17px] sm:text-[20px] font-bold text-[#2D2923] tracking-[-0.022em]">
+                Timing &amp; Trackers
+              </h2>
+              <span className="text-xs text-[#6E665B]">Live cycles &amp; windows</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-3.5">
+              {timingEntries.map((entry, idx) => (
+                <WarmPhotoAppCard
+                  key={entry.id}
+                  title={entry.title}
+                  subtitle={entry.subtitle}
+                  photoUrl={getAppPhoto(entry)}
+                  isFavorite={isFavorite(entry.id)}
+                  onToggleFavorite={(e) => {
+                    e.stopPropagation();
+                    toggleFavorite(entry);
+                  }}
+                  onOpen={() => handleOpenEntry(entry)}
+                  delayMs={(idx + 1) * 36}
+                />
               ))}
             </div>
           </section>
@@ -468,124 +517,59 @@ const AppsHub: React.FC = () => {
           {focusedMiniAppGroups.map((group) => (
             <section key={group.slug} className="space-y-3">
               <div className="flex items-baseline justify-between gap-2">
-                <h2 className="font-sans text-[17px] sm:text-[20px] font-bold text-[#2D2923] tracking-[-0.022em]">
-                  {group.label}
-                </h2>
-                <span className="font-mono text-xs tabular-nums text-[#6E665B]">
-                  {group.entries.length}
-                </span>
+                <div className="flex items-baseline gap-2.5">
+                  <h2 className="font-sans text-[17px] sm:text-[20px] font-bold text-[#2D2923] tracking-[-0.022em]">
+                    {group.label}
+                  </h2>
+                  <span className="font-mono text-xs tabular-nums text-[#6E665B]">
+                    {group.entries.length}
+                  </span>
+                </div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-3.5">
-                {group.entries.map((entry, idx) => {
-                  const meta = getMiniAppMeta(entry);
-                  return (
-                    <div
-                      key={entry.id}
-                      className="min-w-0 flex flex-col [&>*]:flex-1 animate-cc-card-float"
-                      style={{ animationDelay: `${Math.min(idx * 42, 420)}ms` }}
-                    >
-                      <ExperienceCard
-                        variant="app"
-                        title={entry.title}
-                        subtitle={entry.subtitle}
-                        metaLabel={meta.metaLabel}
-                        iconKey={entry.iconKey}
-                        iconUrl={meta.iconUrl}
-                        monogramPalette={entry.monogramPalette}
-                        actionLabel="Open app"
-                        isFavorite={isFavorite(entry.id)}
-                        onToggleFavorite={(e) => {
-                          e.stopPropagation();
-                          toggleFavorite(entry);
-                        }}
-                        onOpen={() => handleOpenEntry(entry)}
-                        compact
-                        cardBackgroundUrl={PREVIEW_TIMING_GRADIENT_BG[entry.slug] || null}
-                      />
-                    </div>
-                  );
-                })}
+                {group.entries.map((entry, idx) => (
+                  <WarmPhotoAppCard
+                    key={entry.id}
+                    title={entry.title}
+                    subtitle={entry.subtitle}
+                    photoUrl={getAppPhoto(entry)}
+                    isFavorite={isFavorite(entry.id)}
+                    onToggleFavorite={(e) => {
+                      e.stopPropagation();
+                      toggleFavorite(entry);
+                    }}
+                    onOpen={() => handleOpenEntry(entry)}
+                    delayMs={idx * 36}
+                  />
+                ))}
               </div>
             </section>
           ))}
 
-          {/* 4. Learn & Reflect Shelf: Discover Yourself & Chart Breakdown */}
-          <section className="space-y-3.5">
+          {/* 4. Learn & Reflect Shelf */}
+          <section className="space-y-3">
             <div className="flex items-baseline justify-between gap-2">
               <h2 className="font-sans text-[17px] sm:text-[20px] font-bold text-[#2D2923] tracking-[-0.022em]">
                 Learn &amp; Reflect
               </h2>
               <span className="text-xs text-[#6E665B]">Study your placements plainly</span>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-5">
-              {learnEntries.map((entry, idx) => {
-                const fav = isFavorite(entry.id);
-                const bgUrl = LEARN_ARTWORK[entry.slug];
-                return (
-                  <div
-                    key={entry.id}
-                    className="min-w-0 flex flex-col [&>*]:flex-1 animate-cc-card-float"
-                    style={{ animationDelay: `${Math.min((idx + 2) * 42, 420)}ms` }}
-                  >
-                  <article
-                    className="group relative overflow-hidden rounded-[22px] border border-[rgba(61,56,48,0.12)] bg-[#FFFFFF] p-5 sm:p-5.5 flex flex-col justify-between gap-3 shadow-[0_1px_2px_rgba(61,56,48,0.05),0_6px_18px_-12px_rgba(61,56,48,0.12)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[rgba(139,115,85,0.42)]"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => handleOpenEntry(entry)}
-                      aria-label={`Open ${entry.title}`}
-                      className="absolute inset-0 z-10 cursor-pointer rounded-[22px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
-                    />
-                    {bgUrl && (
-                      <>
-                        <img
-                          src={bgUrl}
-                          alt=""
-                          aria-hidden="true"
-                          className="pointer-events-none select-none absolute inset-y-0 right-0 w-1/2 h-full object-cover opacity-[0.22] transition-transform duration-500 group-hover:scale-[1.03]"
-                          loading="lazy"
-                        />
-                        <div
-                          aria-hidden="true"
-                          className="pointer-events-none absolute inset-y-0 right-0 w-1/2 bg-gradient-to-r from-[#FFFFFF] via-[#FFFFFF]/70 to-transparent"
-                        />
-                      </>
-                    )}
-                    <div className="relative z-10 flex items-start justify-between gap-3 pointer-events-none">
-                      <div className="space-y-1 max-w-md">
-                        <h3 className="font-sans text-[18px] sm:text-xl font-bold text-[#2D2923] tracking-[-0.02em]">
-                          {entry.title}
-                        </h3>
-                        <p className="text-[13px] text-[#5C5449] leading-relaxed">
-                          {entry.subtitle}
-                        </p>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleFavorite(entry);
-                        }}
-                        aria-pressed={fav}
-                        aria-label={
-                          fav
-                            ? `Remove ${entry.title} from favourites`
-                            : `Pin ${entry.title} to favourites`
-                        }
-                        className={`pointer-events-auto relative z-20 inline-flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-full border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
-                          fav
-                            ? 'border-[rgba(194,109,92,0.38)] bg-[rgba(194,109,92,0.10)] text-[#B85A47]'
-                            : 'border-[rgba(61,56,48,0.10)] bg-[#FAF7F2] text-[#8B8275] hover:text-[#B85A47]'
-                        }`}
-                      >
-                        <Heart className={`h-3.5 w-3.5 sm:h-4 sm:w-4 ${fav ? 'fill-current' : ''}`} />
-                      </button>
-                    </div>
-                  </article>
-                  </div>
-                );
-              })}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-3.5">
+              {learnEntries.map((entry, idx) => (
+                <WarmPhotoAppCard
+                  key={entry.id}
+                  title={entry.title}
+                  subtitle={entry.subtitle}
+                  photoUrl={getAppPhoto(entry)}
+                  isFavorite={isFavorite(entry.id)}
+                  onToggleFavorite={(e) => {
+                    e.stopPropagation();
+                    toggleFavorite(entry);
+                  }}
+                  onOpen={() => handleOpenEntry(entry)}
+                  delayMs={idx * 36}
+                />
+              ))}
             </div>
           </section>
         </div>
@@ -625,9 +609,7 @@ const AppsHub: React.FC = () => {
                     }}
                     className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(184,150,90,0.45)] bg-[#F7F1E5] px-4 py-2 text-xs font-bold text-[#5C4A2C] cursor-pointer"
                   >
-                    <span>
-                      {searchResult.crossScopeHint.count} found in Explore Chat
-                    </span>
+                    <span>{searchResult.crossScopeHint.count} found in Explore Chat</span>
                     <ArrowRight className="h-3.5 w-3.5" />
                   </button>
                 )}
@@ -646,37 +628,23 @@ const AppsHub: React.FC = () => {
           ) : (
             <div
               key={`${activeCategory}:${searchQuery.trim()}`}
-              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5"
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-3.5"
             >
-              {filteredEntries.map((entry, idx) => {
-                const meta = getMiniAppMeta(entry);
-                return (
-                  <div
-                    key={`${activeCategory}:${entry.id}`}
-                    className="min-w-0 flex flex-col [&>*]:flex-1 animate-cc-card-float"
-                    style={{ animationDelay: `${Math.min(idx * 42, 420)}ms` }}
-                  >
-                    <ExperienceCard
-                      variant="app"
-                      title={entry.title}
-                      subtitle={entry.subtitle}
-                      metaLabel={meta.metaLabel}
-                      iconKey={entry.iconKey}
-                      iconUrl={meta.iconUrl}
-                      monogramPalette={entry.monogramPalette}
-                      actionLabel="Open"
-                      isFavorite={isFavorite(entry.id)}
-                      onToggleFavorite={(e) => {
-                        e.stopPropagation();
-                        toggleFavorite(entry);
-                      }}
-                      onOpen={() => handleOpenEntry(entry)}
-                      compact
-                      cardBackgroundUrl={PREVIEW_TIMING_GRADIENT_BG[entry.slug] || null}
-                    />
-                  </div>
-                );
-              })}
+              {filteredEntries.map((entry, idx) => (
+                <WarmPhotoAppCard
+                  key={`${activeCategory}:${entry.id}`}
+                  title={entry.title}
+                  subtitle={entry.subtitle}
+                  photoUrl={getAppPhoto(entry)}
+                  isFavorite={isFavorite(entry.id)}
+                  onToggleFavorite={(e) => {
+                    e.stopPropagation();
+                    toggleFavorite(entry);
+                  }}
+                  onOpen={() => handleOpenEntry(entry)}
+                  delayMs={idx * 36}
+                />
+              ))}
             </div>
           )}
         </section>

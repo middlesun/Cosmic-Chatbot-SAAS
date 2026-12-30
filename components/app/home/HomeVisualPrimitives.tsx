@@ -281,15 +281,26 @@ export const HomeProductPackageCard: React.FC<HomeProductPackageCardProps> = ({
     <>
       <div className={`relative w-full ${aspectClassName} shrink-0 overflow-hidden bg-[#F1ECE2]`}>
         {hasImage && (
-          <img
-            src={imageUrl as string}
-            alt=""
-            aria-hidden="true"
-            loading="lazy"
-            decoding="async"
-            referrerPolicy="no-referrer"
-            className="h-full w-full object-cover object-[50%_28%] transition-transform duration-500 ease-out group-hover:scale-[1.04] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
-          />
+          <>
+            <img
+              src={imageUrl as string}
+              alt=""
+              aria-hidden="true"
+              loading="lazy"
+              decoding="async"
+              referrerPolicy="no-referrer"
+              className="h-full w-full object-cover object-[50%_28%] saturate-[0.86] sepia-[0.09] contrast-[1.03] brightness-[0.98] transition-[transform,filter] duration-500 ease-out group-hover:scale-[1.04] group-hover:saturate-[0.98] group-hover:sepia-[0.02] group-hover:brightness-100 motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+            />
+            {/* Subtle warm brass-brown film glaze unifying disparate photography while keeping color lively */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-[#8F6D42]/[0.09] mix-blend-multiply transition-opacity duration-500 ease-out group-hover:opacity-40"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#2A2218]/[0.14] via-transparent to-[#F6EBDA]/[0.05] transition-opacity duration-500 ease-out group-hover:opacity-50"
+            />
+          </>
         )}
       </div>
       <div className="flex flex-1 flex-col justify-between gap-2 border-t border-[#3D3830]/[0.08] bg-[#FDFBF7] px-3 py-2.5 sm:px-3.5 sm:py-3 text-left min-w-0">

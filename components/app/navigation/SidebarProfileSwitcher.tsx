@@ -58,6 +58,23 @@ const SidebarProfileSwitcher: React.FC<SidebarProfileSwitcherProps> = ({
   const activeProfileCtx = useOptionalActiveProfile();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [isOpen, setIsOpen] = useState(false);
+  const [isRendered, setIsRendered] = useState(false);
+  const [isVisible, setIsVisible] = useState(false);
+
+  useEffect(() => {
+    if (isOpen) {
+      setIsRendered(true);
+      const raf = requestAnimationFrame(() => {
+        setIsVisible(true);
+      });
+      return () => cancelAnimationFrame(raf);
+    }
+    setIsVisible(false);
+    const timer = window.setTimeout(() => {
+      setIsRendered(false);
+    }, 240);
+    return () => window.clearTimeout(timer);
+  }, [isOpen]);
 
   const [localFallbackId, setLocalFallbackId] = useState<string>(() => {
     if (fallbackProfileId) return fallbackProfileId;
@@ -136,17 +153,22 @@ const SidebarProfileSwitcher: React.FC<SidebarProfileSwitcherProps> = ({
     ? getProfileSubtitle(activeProfile)
     : 'Add or select profile';
 
-  const popoverMenu = isOpen && (
+  const popoverMenu = isRendered && (
     <div
       role="listbox"
       aria-label="Select active birth profile"
+      aria-hidden={!isVisible}
       className={`${
         collapsed
-          ? 'absolute left-full top-0 ml-2 z-50 w-64 rounded-2xl border shadow-xl overflow-hidden'
-          : 'absolute left-0 right-0 top-full mt-1.5 z-50 rounded-2xl border shadow-xl overflow-hidden'
+          ? 'absolute left-full top-0 ml-2 z-50 w-64 rounded-2xl border shadow-xl overflow-hidden origin-top-left'
+          : 'absolute left-0 right-0 top-full mt-1.5 z-50 rounded-2xl border shadow-xl overflow-hidden origin-top'
+      } transition-[opacity,transform] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+        isVisible
+          ? 'opacity-100 scale-100 translate-y-0 pointer-events-auto'
+          : 'opacity-0 scale-[0.97] -translate-y-2 pointer-events-none'
       } ${
         isDark
-          ? 'border-[rgba(236,231,222,0.08)] bg-[#13171B] shadow-[0_18px_42px_-12px_rgba(8,10,12,0.65)]'
+          ? 'border-[rgba(236,231,222,0.09)] bg-[#101318] shadow-[0_22px_48px_-14px_rgba(4,6,8,0.82)]'
           : 'border-[#3D3830]/15 bg-[#FDFBF7]'
       }`}
     >

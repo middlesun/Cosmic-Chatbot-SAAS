@@ -35,6 +35,10 @@ interface CompanionDiscoveryControlsProps {
   moodChips?: Array<{ id: string; label: string }>;
   activeMood?: string;
   onChangeMood?: (moodId: string) => void;
+  /** Optional single unified, deduplicated tag bar integrated with search */
+  unifiedTags?: Array<{ id: string; label: string; title?: string }>;
+  activeUnifiedTag?: string;
+  onChangeUnifiedTag?: (tagId: string) => void;
 }
 
 const CompanionDiscoveryControls: React.FC<CompanionDiscoveryControlsProps> = ({
@@ -53,6 +57,9 @@ const CompanionDiscoveryControls: React.FC<CompanionDiscoveryControlsProps> = ({
   moodChips,
   activeMood = 'all',
   onChangeMood,
+  unifiedTags,
+  activeUnifiedTag = 'all',
+  onChangeUnifiedTag,
 }) => {
   const resolvedGroup: CompanionGroup =
     activeGroup === 'all' ? 'spiritual_guides' : activeGroup;
@@ -121,6 +128,71 @@ const CompanionDiscoveryControls: React.FC<CompanionDiscoveryControlsProps> = ({
     onChangeSituationChip?.(null);
     onChangeSearchQuery('');
   };
+
+  if (unifiedTags && unifiedTags.length > 0 && onChangeUnifiedTag) {
+    return (
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 lg:gap-3.5 min-w-0">
+        {/* Search input sits cleanly on top on mobile, right-aligned on desktop */}
+        <div className="relative w-full lg:w-64 xl:w-72 shrink-0 lg:order-2">
+          <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#8B8275]" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => onChangeSearchQuery(e.target.value)}
+            placeholder="Search by name, topic, or style..."
+            aria-label={`Search ${COMPANION_LABEL_PLURAL.toLowerCase()} by name, topic, or style`}
+            className="w-full min-h-[38px] rounded-xl border border-[rgba(61,56,48,0.14)] bg-[#FFFFFF] shadow-[var(--cc-shadow-xs)] pl-9 pr-8 py-1.5 text-xs text-[#3D3830] placeholder:text-[#6E665B] focus:outline-none focus:border-[#8B7355] focus:shadow-[var(--cc-focus-ring)] transition-all"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => onChangeSearchQuery('')}
+              aria-label={`Clear ${COMPANION_LABEL_SINGULAR.toLowerCase()} search`}
+              className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex h-6 w-6 items-center justify-center rounded-full text-[#8B8275] hover:text-[#3D3830] hover:bg-[#EAE3D7] cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+
+        {/* Unified deduplicated tag group: single scrollable row on mobile, crisp wrap on desktop */}
+        <div
+          className="w-full min-w-0 flex flex-nowrap lg:flex-wrap items-center gap-1.5 sm:gap-2 overflow-x-auto lg:overflow-visible no-scrollbar touch-pan-x pb-0.5 lg:pb-0 lg:order-1"
+          role="group"
+          aria-label="Filter guides and astrologers"
+        >
+          {unifiedTags.map((tag) => {
+            const selected = activeUnifiedTag === tag.id;
+            return (
+              <FilterChip
+                key={tag.id}
+                selected={selected}
+                title={tag.title}
+                onClick={() =>
+                  onChangeUnifiedTag(selected && tag.id !== 'all' ? 'all' : tag.id)
+                }
+                className="min-h-[34px] shrink-0 whitespace-nowrap"
+              >
+                {tag.label}
+              </FilterChip>
+            );
+          })}
+          {(activeUnifiedTag !== 'all' || searchQuery.trim()) && (
+            <button
+              type="button"
+              onClick={() => {
+                onChangeUnifiedTag('all');
+                onChangeSearchQuery('');
+              }}
+              className="min-h-[34px] shrink-0 inline-flex items-center px-2 text-[11px] font-medium text-[#7A3E36] hover:underline whitespace-nowrap cursor-pointer"
+            >
+              Reset
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className={singleRowFiltersOnMobile ? 'space-y-2.5 sm:space-y-4 min-w-0' : 'space-y-4'}>

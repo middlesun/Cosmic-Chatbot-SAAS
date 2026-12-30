@@ -95,10 +95,10 @@ export const TransitControlsPanel: React.FC<TransitControlsPanelProps> = ({
   const isPersonalLocked = mode === 'personal' && natalLagnaIndex !== null;
 
   return (
-    <div className="space-y-4 min-w-0">
+    <div className="space-y-2.5 min-w-0">
       {/* Mode Switcher: Personal vs Universal */}
       <div
-        className={`rounded-2xl p-3.5 backdrop-blur-md space-y-2.5 ${
+        className={`rounded-2xl p-3 backdrop-blur-md space-y-2 ${
           isViolet
             ? 'border border-white/[0.08] bg-[#14181E]'
             : 'border border-white/[0.13] bg-[#14181E]/68'
@@ -174,7 +174,7 @@ export const TransitControlsPanel: React.FC<TransitControlsPanelProps> = ({
 
       {/* Display Features 2×2 Grid */}
       <div
-        className={`rounded-2xl p-3.5 backdrop-blur-md space-y-3 ${
+        className={`rounded-2xl p-3 backdrop-blur-md space-y-2 ${
           isViolet
             ? 'border border-white/[0.08] bg-[#14181E]'
             : 'border border-white/[0.13] bg-[#14181E]/68'
@@ -187,12 +187,12 @@ export const TransitControlsPanel: React.FC<TransitControlsPanelProps> = ({
           <Eye className="h-3.5 w-3.5 text-[#C8C0B4]/70" aria-hidden="true" />
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-1.5">
           <button
             type="button"
             onClick={onToggleAspects}
             aria-pressed={showAspects}
-            className={`min-h-[40px] rounded-xl border px-2.5 text-[11.5px] font-bold uppercase tracking-[0.06em] transition-all duration-150 ${
+            className={`min-h-[36px] rounded-xl border px-2 text-[11px] font-bold uppercase tracking-[0.06em] transition-all duration-150 ${
               showAspects ? FEATURE_ACTIVE_CLS : FEATURE_IDLE_CLS
             }`}
           >
@@ -202,7 +202,7 @@ export const TransitControlsPanel: React.FC<TransitControlsPanelProps> = ({
             type="button"
             onClick={onToggleDegrees}
             aria-pressed={showDegrees}
-            className={`min-h-[40px] rounded-xl border px-2.5 text-[11.5px] font-bold uppercase tracking-[0.06em] transition-all duration-150 ${
+            className={`min-h-[36px] rounded-xl border px-2 text-[11px] font-bold uppercase tracking-[0.06em] transition-all duration-150 ${
               showDegrees ? FEATURE_ACTIVE_CLS : FEATURE_IDLE_CLS
             }`}
           >
@@ -212,7 +212,7 @@ export const TransitControlsPanel: React.FC<TransitControlsPanelProps> = ({
             type="button"
             onClick={onToggleDaysLeft}
             aria-pressed={showDaysLeft}
-            className={`min-h-[40px] rounded-xl border px-2.5 text-[11.5px] font-bold uppercase tracking-[0.06em] transition-all duration-150 ${
+            className={`min-h-[36px] rounded-xl border px-2 text-[11px] font-bold uppercase tracking-[0.06em] transition-all duration-150 ${
               showDaysLeft ? FEATURE_ACTIVE_CLS : FEATURE_IDLE_CLS
             }`}
           >
@@ -222,7 +222,7 @@ export const TransitControlsPanel: React.FC<TransitControlsPanelProps> = ({
             type="button"
             onClick={onToggleRealTime}
             aria-pressed={isRealTime}
-            className={`min-h-[40px] rounded-xl border px-2.5 text-[11.5px] font-bold uppercase tracking-[0.06em] inline-flex items-center justify-center gap-1.5 transition-all duration-150 ${
+            className={`min-h-[36px] rounded-xl border px-2 text-[11px] font-bold uppercase tracking-[0.06em] inline-flex items-center justify-center gap-1.5 transition-all duration-150 ${
               isRealTime ? FEATURE_ACTIVE_CLS : FEATURE_IDLE_CLS
             }`}
           >
@@ -295,7 +295,7 @@ export const TransitControlsPanel: React.FC<TransitControlsPanelProps> = ({
 
       {/* Dasha Planets / Manual Highlight Panel */}
       <div
-        className={`rounded-2xl p-3.5 backdrop-blur-md space-y-3 ${
+        className={`rounded-2xl p-3 backdrop-blur-md space-y-2 ${
           isViolet
             ? 'border border-white/[0.08] bg-[#14181E]'
             : 'border border-white/[0.13] bg-[#14181E]/68'

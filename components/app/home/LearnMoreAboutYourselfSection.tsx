@@ -4,6 +4,8 @@ import {
   ArrowRight,
   Bookmark,
   Check,
+  ChevronLeft,
+  ChevronRight,
   ExternalLink,
   Heart,
   Loader2,
@@ -151,6 +153,30 @@ export const LearnMoreAboutYourselfSection: React.FC<LearnMoreAboutYourselfSecti
   const detailReqSeqRef = useRef(0);
   const detailAbortRef = useRef<AbortController | null>(null);
   const detailCacheRef = useRef<Map<string, KnowledgeSeekerLibraryDetailResponse>>(new Map());
+  const rowRef = useRef<HTMLDivElement | null>(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
+
+  const updateRowScrollEdges = useCallback(() => {
+    const el = rowRef.current;
+    if (!el) {
+      setCanScrollLeft(false);
+      setCanScrollRight(false);
+      return;
+    }
+    setCanScrollLeft(el.scrollLeft > 4);
+    setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+  }, []);
+
+  const handleScrollRow = useCallback((direction: 'prev' | 'next') => {
+    const el = rowRef.current;
+    if (!el) return;
+    const distance = Math.max(260, Math.round(el.clientWidth * 0.78));
+    el.scrollBy({
+      left: direction === 'next' ? distance : -distance,
+      behavior: 'smooth',
+    });
+  }, []);
 
   useEffect(() => {
     detailAbortRef.current?.abort();
@@ -297,6 +323,7 @@ export const LearnMoreAboutYourselfSection: React.FC<LearnMoreAboutYourselfSecti
     if (fullTopicDeck.length <= WINDOW_SIZE) {
       setDeckOffset(0);
       setShuffleSeed(makeSeed('home_shuffle'));
+      if (rowRef.current) rowRef.current.scrollTo({ left: 0, behavior: 'smooth' });
       return;
     }
     const nextOffset = deckOffset + WINDOW_SIZE;
@@ -306,7 +333,26 @@ export const LearnMoreAboutYourselfSection: React.FC<LearnMoreAboutYourselfSecti
     } else {
       setDeckOffset(nextOffset);
     }
+    if (rowRef.current) rowRef.current.scrollTo({ left: 0, behavior: 'smooth' });
   }, [deckOffset, fullTopicDeck.length]);
+
+  useEffect(() => {
+    const el = rowRef.current;
+    if (!el) {
+      setCanScrollLeft(false);
+      setCanScrollRight(false);
+      return;
+    }
+    const frame = requestAnimationFrame(updateRowScrollEdges);
+    const onResize = () => updateRowScrollEdges();
+    window.addEventListener('resize', onResize);
+    el.addEventListener('scroll', updateRowScrollEdges, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('resize', onResize);
+      el.removeEventListener('scroll', updateRowScrollEdges);
+    };
+  }, [curatedTopics.length, shuffleSeed, deckOffset, updateRowScrollEdges]);
 
   const openTopicDetail = useCallback(
     async (topic: KnowledgeSeekerTopicChip) => {
@@ -537,9 +583,9 @@ export const LearnMoreAboutYourselfSection: React.FC<LearnMoreAboutYourselfSecti
     curatedTopics.length === 0;
 
   return (
-    <section aria-label="Learn more about yourself" className="space-y-2.5">
+    <section aria-label="Learn about your placements" className="space-y-2.5">
       <HomeSectionHeading
-        title="Learn more about yourself"
+        title="Learn about your placements"
         actionLabel="Explore all"
         actionTo="/app/videos?lens=my_chart&category=all"
         rightSlot={
@@ -558,11 +604,11 @@ export const LearnMoreAboutYourselfSection: React.FC<LearnMoreAboutYourselfSecti
       />
 
       {isBusy ? (
-        <div className="grid grid-flow-col grid-rows-3 auto-cols-[136px] sm:auto-cols-[158px] gap-2 sm:gap-2.5 overflow-x-auto pb-1 no-scrollbar md:grid-rows-2 md:auto-cols-[184px] lg:auto-cols-[calc((100%-40px)/5)]">
-          {Array.from({ length: 10 }).map((_, idx) => (
+        <div className="flex flex-nowrap gap-2 sm:gap-2.5 overflow-x-auto pb-1 no-scrollbar">
+          {Array.from({ length: 8 }).map((_, idx) => (
             <div
               key={idx}
-              className="aspect-[4/3] rounded-2xl bg-[#EAE3D7] animate-pulse"
+              className="shrink-0 w-[144px] sm:w-[168px] md:w-[190px] aspect-[4/3] rounded-2xl bg-[#EAE3D7] animate-pulse"
             />
           ))}
         </div>
@@ -639,33 +685,60 @@ export const LearnMoreAboutYourselfSection: React.FC<LearnMoreAboutYourselfSecti
           </Link>
         </div>
       ) : (
-        <div className="grid grid-flow-col grid-rows-3 auto-cols-[136px] sm:auto-cols-[158px] gap-2 sm:gap-2.5 overflow-x-auto overscroll-x-contain pb-1 snap-x no-scrollbar md:grid-rows-2 md:auto-cols-[184px] lg:auto-cols-[calc((100%-40px)/5)]">
-          {curatedTopics.map((topic) => {
-            const isSelected = selectedTopic?.slug === topic.slug;
-            const titleText = formatTopicPersonalTitle(topic);
-            return (
-              <button
-                key={topic.slug}
-                type="button"
-                onClick={() => void openTopicDetail(topic)}
-                aria-expanded={isSelected}
-                aria-controls={isSelected ? 'home-topic-preview-panel' : undefined}
-                aria-label={titleText}
-                className={`group snap-start relative block aspect-[4/3] w-full overflow-hidden rounded-2xl border bg-[#0E1114] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_14px_28px_-16px_rgba(21,25,30,0.44)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BFA980] min-w-0 ${
-                  isSelected
-                    ? 'ring-2 ring-[#B8A680] border-[#B8A680]'
-                    : 'border-[#3D3830]/14 hover:border-[#BFA980]/55'
-                }`}
-              >
-                <ObsidianBrassTextPlate
-                  label={titleText}
-                  fontClassName="font-sans"
-                  allowWrap
-                  showPlayHint
-                />
-              </button>
-            );
-          })}
+        <div className="relative group/placements-row">
+          {canScrollLeft && (
+            <button
+              type="button"
+              onClick={() => handleScrollRow('prev')}
+              aria-label="Previous placements"
+              className="hidden md:inline-flex items-center justify-center absolute left-2 top-1/2 -translate-y-1/2 z-20 h-9 w-9 rounded-full border border-[#CBB894]/35 bg-[#12161C]/88 backdrop-blur-md text-[#F2ECE0] shadow-[0_8px_22px_-6px_rgba(0,0,0,0.52),inset_0_1px_0_rgba(244,236,220,0.12)] hover:bg-[#1C212A]/95 hover:border-[#DFC7A0]/65 hover:text-[#FAF7F2] hover:scale-105 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BFA980]"
+            >
+              <ChevronLeft className="h-4 w-4 stroke-[2]" aria-hidden="true" />
+            </button>
+          )}
+
+          <div
+            ref={rowRef}
+            className="flex flex-nowrap gap-2 sm:gap-2.5 overflow-x-auto overscroll-x-contain pb-1 pt-0.5 snap-x no-scrollbar scroll-smooth"
+          >
+            {curatedTopics.map((topic) => {
+              const isSelected = selectedTopic?.slug === topic.slug;
+              const titleText = formatTopicPersonalTitle(topic);
+              return (
+                <button
+                  key={topic.slug}
+                  type="button"
+                  onClick={() => void openTopicDetail(topic)}
+                  aria-expanded={isSelected}
+                  aria-controls={isSelected ? 'home-topic-preview-panel' : undefined}
+                  aria-label={titleText}
+                  className={`group snap-start shrink-0 relative block aspect-[4/3] w-[144px] sm:w-[168px] md:w-[190px] overflow-hidden rounded-2xl border bg-[#0E1114] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_14px_28px_-16px_rgba(21,25,30,0.44)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BFA980] min-w-0 ${
+                    isSelected
+                      ? 'ring-2 ring-[#B8A680] border-[#B8A680]'
+                      : 'border-[#3D3830]/14 hover:border-[#BFA980]/55'
+                  }`}
+                >
+                  <ObsidianBrassTextPlate
+                    label={titleText}
+                    fontClassName="font-sans"
+                    allowWrap
+                    showPlayHint
+                  />
+                </button>
+              );
+            })}
+          </div>
+
+          {canScrollRight && (
+            <button
+              type="button"
+              onClick={() => handleScrollRow('next')}
+              aria-label="Next placements"
+              className="hidden md:inline-flex items-center justify-center absolute right-2 top-1/2 -translate-y-1/2 z-20 h-9 w-9 rounded-full border border-[#CBB894]/35 bg-[#12161C]/88 backdrop-blur-md text-[#F2ECE0] shadow-[0_8px_22px_-6px_rgba(0,0,0,0.52),inset_0_1px_0_rgba(244,236,220,0.12)] hover:bg-[#1C212A]/95 hover:border-[#DFC7A0]/65 hover:text-[#FAF7F2] hover:scale-105 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BFA980]"
+            >
+              <ChevronRight className="h-4 w-4 stroke-[2]" aria-hidden="true" />
+            </button>
+          )}
         </div>
       )}
 

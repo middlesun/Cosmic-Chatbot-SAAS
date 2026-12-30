@@ -494,7 +494,7 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
   };
 
   const renderPillarIcon = (pillar: ActiveChatTab['pillar'], active: boolean) => {
-    const cls = `h-3 w-3 shrink-0 ${active ? 'text-[#B8965A]' : 'text-[#8B8275]'}`;
+    const cls = `h-3 w-3 shrink-0 ${active ? 'text-[#F2DFBC]' : 'text-[#7C7366]'}`;
     if (pillar === 'companion') return <HeartHandshake className={cls} />;
     if (pillar === 'clarity') return <Lightbulb className={cls} />;
     return <Sparkles className={cls} />;
@@ -1074,13 +1074,13 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
       : null;
 
   return (
-    <div className="flex items-stretch rounded-t-[15px] bg-[#EFEAE0] border-b border-[#3D3830]/10 select-none overflow-hidden px-1 pt-1 gap-0.5">
-      {/* Left/Center Recessed Line-Separated Tab Bar */}
+    <div className="flex items-stretch rounded-t-[15px] bg-[#F4F0E8] border-b border-[#3D3830]/[0.06] px-1.5 py-1.5 gap-1 select-none overflow-hidden">
+      {/* Left/Center Seamless Warm Tab Rail */}
       <div
         ref={trackRef}
         role="tablist"
         aria-label="Active chat threads"
-        className="flex items-stretch flex-1 min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden gap-0.5"
+        className="flex items-stretch flex-1 min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden gap-1"
       >
         {visibleTabs.map((tab, idx) => {
           const isActive = tab.tabId === activeTabId;
@@ -1093,9 +1093,6 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
           const isEditing = editingTabId === tab.tabId;
           const isBeingDragged = draggedTabId === tab.tabId;
           const isDropTarget = dragOverTabId === tab.tabId && draggedTabId !== tab.tabId;
-          const nextTab = visibleTabs[idx + 1];
-          const nextIsActive = nextTab?.tabId === activeTabId;
-          const showTrailingDivider = !isActive && !nextIsActive;
 
           const tabTooltip =
             tab.pillar === 'companion'
@@ -1210,7 +1207,7 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
                     }, 120);
                   }
                 }}
-                className={`group relative flex items-center gap-1.5 h-[32px] text-[11.5px] rounded-t-[10px] transition-all duration-150 ${
+                className={`group relative flex items-center gap-1.5 h-[30px] text-[11.5px] rounded-lg transition-all duration-150 ${
                   isMobile
                     ? isActive
                       ? 'flex-[2.4] basis-0 min-w-[118px] max-w-[65%]'
@@ -1220,8 +1217,8 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
                     : 'min-w-[96px] max-w-[168px] shrink'
                 } ${
                   isActive
-                    ? 'z-10 bg-[#FFFFFF] text-[#3D3830] font-bold border border-b-0 border-[rgba(61,56,48,0.18)] shadow-[inset_0_2px_0_#B8965A,0_-2px_6px_rgba(61,56,48,0.08)]'
-                    : 'bg-transparent text-[#5C5449] font-semibold border border-transparent hover:bg-[#FAF7F2]/75 hover:text-[#3D3830]'
+                    ? 'z-10 bg-gradient-to-b from-[#785E3D] to-[#5E472C] text-[#FAF7F2] font-medium shadow-[0_1px_2px_rgba(74,56,34,0.24)]'
+                    : 'bg-transparent text-[#665D50] font-medium hover:bg-[#E7E0D3]/80 hover:text-[#2E2A24]'
                 } ${isBeingDragged ? 'opacity-45' : ''} ${
                   isDropTarget ? 'ring-1 ring-inset ring-[#B8965A] bg-[#FAF7F2]' : ''
                 } ${
@@ -1253,7 +1250,11 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
                       onBlur={commitEditingTab}
                       onClick={(e) => e.stopPropagation()}
                       aria-label={`Rename ${tab.label} tab`}
-                      className="w-full min-w-[44px] rounded border border-[#B8965A]/65 bg-[#FAF7F2] px-1 py-0 text-[11px] font-medium text-[#3D3830] focus:outline-none"
+                      className={`w-full min-w-[44px] rounded border px-1 py-0 text-[11px] font-medium focus:outline-none ${
+                        isActive
+                          ? 'border-[#E8D2AA]/65 bg-[#533F27] text-[#FAF7F2]'
+                          : 'border-[#B8965A]/65 bg-[#FAF7F2] text-[#3D3830]'
+                      }`}
                     />
                   </div>
                 ) : (
@@ -1308,7 +1309,7 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
                       {isTabStreaming && (
                         <span
                           aria-label="Responding"
-                          className="h-1.5 w-1.5 rounded-full bg-[#B8965A] animate-pulse shrink-0"
+                          className="h-1.5 w-1.5 rounded-full bg-[#F2DFBC] animate-pulse shrink-0"
                         />
                       )}
                     </button>
@@ -1319,8 +1320,8 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
                   <div
                     className={`absolute right-1 top-1/2 -translate-y-1/2 z-10 flex items-center gap-0.5 rounded-full px-0.5 py-0.5 transition-opacity ${
                       isActive
-                        ? 'bg-[#FFFFFF]/95'
-                        : 'bg-[#EFEAE0]/90 group-hover:bg-[#FAF7F2]/90'
+                        ? 'bg-[#614A2E]/90'
+                        : 'bg-[#F4F0E8]/90 group-hover:bg-[#E7E0D3]/95'
                     } ${
                       canCustomizeTab || isActive
                         ? 'opacity-100'
@@ -1350,9 +1351,13 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
                         aria-expanded={customizeTabId === tab.tabId}
                         aria-label={`Customize ${tab.label} tab`}
                         className={`inline-flex items-center justify-center p-0.5 rounded-md transition-colors cursor-pointer shrink-0 ${
-                          customizeTabId === tab.tabId
-                            ? 'bg-[#3D3830]/12 text-[#3D3830]'
-                            : 'text-[#8B8275] hover:text-[#3D3830] hover:bg-[#3D3830]/10'
+                          isActive
+                            ? customizeTabId === tab.tabId
+                              ? 'bg-white/[0.18] text-[#FAF7F2]'
+                              : 'text-[#E8D7BC] hover:text-[#FAF7F2] hover:bg-white/[0.14]'
+                            : customizeTabId === tab.tabId
+                            ? 'bg-[#3D3830]/12 text-[#2E2A24]'
+                            : 'text-[#7C7366] hover:text-[#2E2A24] hover:bg-[#3D3830]/10'
                         }`}
                       >
                         <ChevronDown
@@ -1375,10 +1380,10 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
                           onCloseTab(tab.tabId);
                         }}
                         aria-label={`Close ${tab.label} tab`}
-                        className={`p-0.5 rounded-full text-[#8B8275] hover:text-[#3D3830] hover:bg-[#3D3830]/10 cursor-pointer shrink-0 ${
+                        className={`p-0.5 rounded-full cursor-pointer shrink-0 ${
                           isActive
-                            ? 'inline-flex opacity-75 hover:opacity-100'
-                            : 'hidden sm:group-hover:inline-flex opacity-70 hover:opacity-100'
+                            ? 'inline-flex text-[#E8D7BC] hover:text-[#FAF7F2] hover:bg-white/[0.16] opacity-90 hover:opacity-100'
+                            : 'hidden sm:group-hover:inline-flex text-[#7C7366] hover:text-[#2E2A24] hover:bg-[#3D3830]/10 opacity-75 hover:opacity-100'
                         }`}
                       >
                         <X className="h-2.5 w-2.5" />
@@ -1387,13 +1392,6 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
                   </div>
                 )}
               </div>
-
-              {showTrailingDivider && (
-                <span
-                  aria-hidden="true"
-                  className="h-3.5 w-px bg-[#3D3830]/15 shrink-0 self-center"
-                />
-              )}
             </React.Fragment>
           );
         })}
@@ -1419,18 +1417,14 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
               }}
               aria-expanded={showOverflowMenu}
               aria-label={`Show ${overflowTabs.length} more open tabs`}
-              className={`inline-flex h-[31px] items-center justify-center px-2 text-[11px] font-semibold tracking-wider transition-colors cursor-pointer shrink-0 ${
+              className={`inline-flex h-[30px] items-center justify-center rounded-lg px-2 text-[11px] font-semibold tracking-wider transition-colors cursor-pointer shrink-0 ${
                 showOverflowMenu
-                  ? 'bg-[#FDFBF7] text-[#3D3830]'
-                  : 'text-[#5C5449] hover:bg-[#FDFBF7]/50 hover:text-[#3D3830]'
+                  ? 'bg-gradient-to-b from-[#785E3D] to-[#5E472C] text-[#FAF7F2]'
+                  : 'text-[#665D50] hover:bg-[#E7E0D3]/80 hover:text-[#2E2A24]'
               }`}
             >
               ...
             </button>
-            <span
-              aria-hidden="true"
-              className="h-3.5 w-px bg-[#3D3830]/15 shrink-0 self-center"
-            />
           </>
         )}
 
@@ -1453,9 +1447,9 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
                 onQuickAddTab();
               }}
               aria-label="Open a new chat tab"
-              className={`inline-flex h-[32px] w-9 sm:w-8 items-center justify-center transition-colors duration-150 ${
+              className={`inline-flex h-[30px] w-8 items-center justify-center rounded-lg transition-colors duration-150 ${
                 canAddMore
-                  ? 'text-[#5C5449] hover:bg-[#FDFBF7]/55 hover:text-[#3D3830] cursor-pointer'
+                  ? 'text-[#665D50] hover:bg-[#E7E0D3]/80 hover:text-[#2E2A24] cursor-pointer'
                   : 'text-[#8B8275]/40 cursor-not-allowed'
               }`}
             >
@@ -1466,13 +1460,13 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
       </div>
 
       {/* Far Right End of Tray: Dedicated Minimize Composer Chevron (Option 1) */}
-      <div className="shrink-0 flex items-stretch border-l border-[#3D3830]/12">
+      <div className="shrink-0 flex items-stretch border-l border-[#3D3830]/[0.08] pl-1 ml-0.5">
         <Tooltip content="Minimize composer for reading" placement="top">
           <button
             type="button"
             onClick={onMinimizeComposer}
             aria-label="Minimize composer for reading"
-            className="inline-flex h-[32px] min-w-[36px] w-9 items-center justify-center text-[#5C5449] hover:bg-[#FDFBF7]/70 hover:text-[#3D3830] active:bg-[#EAE3D7]/60 transition-colors duration-150 cursor-pointer cc-focus-ring"
+            className="inline-flex h-[30px] min-w-[34px] w-8 items-center justify-center rounded-lg text-[#665D50] hover:bg-[#E7E0D3]/80 hover:text-[#2E2A24] transition-colors duration-150 cursor-pointer cc-focus-ring"
           >
             <ChevronDown className="h-4 w-4" />
           </button>

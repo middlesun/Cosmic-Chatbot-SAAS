@@ -12,6 +12,7 @@ import {
   MessageSquare,
   NotebookPen,
   Orbit,
+  Play,
   PlaySquare,
   ScrollText,
   ShieldCheck,
@@ -69,6 +70,8 @@ function renderSidebarIcon(icon: SidebarIconName | undefined, className = 'h-4 w
   switch (icon) {
     case 'home':
       return <Home className={className} />;
+    case 'play':
+      return <Play className={className} />;
     case 'play-square':
       return <PlaySquare className={className} />;
     case 'message-square':
@@ -659,9 +662,9 @@ const SidebarNavTree: React.FC<SidebarNavTreeProps> = ({
           : 'flex-1 overflow-y-auto cc-sidebar-scroll px-2.5 py-2 space-y-2'
       } ${collapsed ? 'no-scrollbar' : ''}`}
     >
-      {/* Top Standalone Shortcuts */}
+      {/* Top Standalone Shortcuts — scrollable area above EXPLORE YOUR CHART with hidden scrollbar */}
       {schema.topShortcuts.length > 0 && (
-        <div className="space-y-0.5">
+        <div className="max-h-[268px] overflow-y-auto no-scrollbar space-y-0.5 pr-0.5">
           {schema.topShortcuts.map((item, idx) => renderLeafLink(item, 0, idx, false))}
         </div>
       )}

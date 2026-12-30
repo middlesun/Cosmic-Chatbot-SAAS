@@ -391,10 +391,10 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
         } justify-between gap-1.5 rounded-xl text-left transition-all ${
           isActive
             ? isDark
-              ? 'bg-[#1F252D] text-[#ECE7DE]'
-              : 'bg-[#FAF7F2] text-[#3D3830] shadow-[0_1px_2px_rgba(61,56,48,0.06)] border border-[rgba(61,56,48,0.12)]'
+              ? 'cc-sidebar-row-active-dark text-[#FAF7F2]'
+              : 'bg-[#FAF7F2] text-[#2F2A22] shadow-[0_1px_2px_rgba(61,56,48,0.06)] border border-[rgba(61,56,48,0.12)]'
             : isDark
-              ? 'text-[#9AA2AC] hover:bg-[#1B2027] hover:text-[#ECE7DE]'
+              ? 'text-[#969087] hover:bg-white/[0.045] hover:text-[#DFD8CC]'
               : 'text-[#5C5449] hover:bg-[#FAF7F2]/60'
         }`}
       >
@@ -492,8 +492,14 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                 <span
                   className={`truncate ${
                     embeddedInWorkspaceSidebar ? 'text-[12.5px]' : 'text-[14px]'
-                  } leading-snug font-medium ${
-                    isDark ? 'text-[#ECE7DE]' : 'text-[#3D3830]'
+                  } leading-snug ${
+                    isActive
+                      ? isDark
+                        ? 'font-semibold text-[#FAF7F2]'
+                        : 'font-semibold text-[#2F2A22]'
+                      : isDark
+                        ? 'font-medium text-[#969087] group-hover:text-[#DFD8CC]'
+                        : 'font-medium text-[#5A5247]'
                   }`}
                 >
                   {displayTitle}
@@ -502,7 +508,11 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
               {isCompanion && previewSnippet && (
                 <p
                   className={`mt-0.5 text-[11px] leading-snug line-clamp-1 ${
-                    isDark ? 'text-[#9AA2AC]' : 'text-[rgba(92,84,73,0.85)]'
+                    isDark
+                      ? isActive
+                        ? 'text-[#AEA79B]'
+                        : 'text-[#6F6960]'
+                      : 'text-[rgba(92,84,73,0.8)]'
                   }`}
                 >
                   {previewSnippet}
@@ -1104,7 +1114,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
               <div
                 className={`rounded-2xl p-2 space-y-1.5 ${
                   isDark
-                    ? 'bg-[#0E1114]/70'
+                    ? 'bg-white/[0.025] border border-[rgba(204,187,152,0.08)]'
                     : 'border border-[#3D3830]/10 bg-[#EAE3D7]/60'
                 }`}
               >
@@ -1112,18 +1122,18 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                   <button
                     type="button"
                     onClick={() => toggleFolder('companions')}
-                    className={`cc-sidebar-row flex items-center gap-1.5 text-left min-w-0 flex-1 py-1 text-[12.5px] font-bold cursor-pointer ${
+                    className={`cc-sidebar-row flex items-center gap-1.5 text-left min-w-0 flex-1 py-1 text-[12.5px] font-semibold cursor-pointer ${
                       isDark
-                        ? 'text-[#EAE3D7] hover:text-[#D6BF94]'
-                        : 'text-[#3D3830] hover:text-[#5C5449]'
+                        ? 'text-[#C2A67E] hover:text-[#DFC7A0]'
+                        : 'text-[#7A5E36] hover:text-[#3D3830]'
                     }`}
                   >
                     <ChevronRight
                       className={`h-3.5 w-3.5 shrink-0 transition-transform duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
                         isFolderOpen('companions') ? 'rotate-90' : 'rotate-0'
-                      } ${isDark ? 'text-[#8C867C]' : 'text-[#5C5449]'}`}
+                      } ${isDark ? 'text-[#8E7C63]' : 'text-[#8B7355]'}`}
                     />
-                    <HeartHandshake className={`h-3.5 w-3.5 shrink-0 ${isDark ? 'text-[#CBB894]' : 'text-[#8B7355]'}`} />
+                    <HeartHandshake className={`h-3.5 w-3.5 shrink-0 ${isDark ? 'text-[#BFA682]' : 'text-[#8B7355]'}`} />
                     <span className="truncate">{COMPANION_LABEL_PLURAL}</span>
                   </button>
                   <Tooltip content={`Browse all ${COMPANION_LABEL_PLURAL.toLowerCase()}`} placement="top">
@@ -1136,7 +1146,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                       aria-label={`Browse all ${COMPANION_LABEL_PLURAL.toLowerCase()}`}
                       className={`p-1 rounded cursor-pointer ${
                         isDark
-                          ? 'text-[#9AA2AC] hover:text-[#ECE7DE]'
+                          ? 'text-[#7E7467] hover:text-[#DFC7A0]'
                           : 'text-[#8B8275] hover:text-[#3D3830]'
                       }`}
                     >
@@ -1372,7 +1382,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                       key={profile.id}
                       className={`rounded-2xl p-2 space-y-1.5 ${
                         isDark
-                          ? 'bg-[#181D23]/75'
+                          ? 'bg-white/[0.025] border border-[rgba(204,187,152,0.08)]'
                           : 'border bg-[#EAE3D7]/60 border-[#3D3830]/10'
                       }`}
                     >
@@ -1380,16 +1390,16 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                         <button
                           type="button"
                           onClick={() => toggleFolder(profile.id)}
-                          className={`cc-sidebar-row flex items-center gap-1.5 text-left min-w-0 flex-1 py-1 text-[13px] font-bold cursor-pointer ${
+                          className={`cc-sidebar-row flex items-center gap-1.5 text-left min-w-0 flex-1 py-1 text-[12.5px] font-semibold cursor-pointer ${
                             isDark
-                              ? 'text-[#EAE3D7] hover:text-[#D6BF94]'
-                              : 'text-[#3D3830] hover:text-[#5C5449]'
+                              ? 'text-[#C2A67E] hover:text-[#DFC7A0]'
+                              : 'text-[#7A5E36] hover:text-[#3D3830]'
                           }`}
                         >
                           <ChevronRight
                             className={`h-3.5 w-3.5 shrink-0 transition-transform duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
                               open ? 'rotate-90' : 'rotate-0'
-                            } ${isDark ? 'text-[#8C867C]' : 'text-[#5C5449]'}`}
+                            } ${isDark ? 'text-[#8E7C63]' : 'text-[#8B7355]'}`}
                           />
                           <span className="truncate">{displayLabel}</span>
                         </button>
@@ -1402,7 +1412,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                           aria-label={`New consultation for ${displayLabel}`}
                           className={`p-1 rounded cursor-pointer ${
                             isDark
-                              ? 'text-[#9AA2AC] hover:text-[#ECE7DE]'
+                              ? 'text-[#7E7467] hover:text-[#DFC7A0]'
                               : 'text-[#8B8275] hover:text-[#3D3830]'
                           }`}
                         >
@@ -1427,7 +1437,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                 <div
                   className={`rounded-2xl p-2 space-y-1.5 ${
                     isDark
-                      ? 'bg-[#181D23]/75'
+                      ? 'bg-white/[0.025] border border-[rgba(204,187,152,0.08)]'
                       : 'border bg-[#EAE3D7]/60 border-[#3D3830]/10'
                   }`}
                 >
@@ -1435,16 +1445,16 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                     <button
                       type="button"
                       onClick={() => toggleFolder('general')}
-                      className={`cc-sidebar-row flex items-center gap-1.5 text-left min-w-0 flex-1 py-1 text-[13px] font-bold cursor-pointer ${
+                      className={`cc-sidebar-row flex items-center gap-1.5 text-left min-w-0 flex-1 py-1 text-[12.5px] font-semibold cursor-pointer ${
                         isDark
-                          ? 'text-[#EAE3D7] hover:text-[#D6BF94]'
-                          : 'text-[#3D3830] hover:text-[#5C5449]'
+                          ? 'text-[#C2A67E] hover:text-[#DFC7A0]'
+                          : 'text-[#7A5E36] hover:text-[#3D3830]'
                       }`}
                     >
                       <ChevronRight
                         className={`h-3.5 w-3.5 shrink-0 transition-transform duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
                           isFolderOpen('general') ? 'rotate-90' : 'rotate-0'
-                        } ${isDark ? 'text-[#8C867C]' : 'text-[#5C5449]'}`}
+                        } ${isDark ? 'text-[#8E7C63]' : 'text-[#8B7355]'}`}
                       />
                       <span className="truncate">General Conversations</span>
                     </button>
@@ -1457,7 +1467,7 @@ const ChatSidebar: React.FC<ChatSidebarProps> = ({
                       aria-label="New general conversation"
                       className={`p-1 rounded cursor-pointer ${
                         isDark
-                          ? 'text-[#9AA2AC] hover:text-[#ECE7DE]'
+                          ? 'text-[#7E7467] hover:text-[#DFC7A0]'
                           : 'text-[#8B8275] hover:text-[#3D3830]'
                       }`}
                     >

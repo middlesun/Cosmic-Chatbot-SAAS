@@ -13,6 +13,7 @@ import type { MiniAppCategory } from '../miniAppsTypes';
 
 export type SidebarIconName =
   | 'home'
+  | 'play'
   | 'play-square'
   | 'message-square'
   | 'users'
@@ -440,7 +441,7 @@ function buildExploreChartNodes(
       kind: 'group',
       id: 'group-discover-yourself',
       label: 'Discover Yourself',
-      icon: 'compass',
+      icon: 'play',
       to: '/app/videos?lens=my_chart&category=all',
       children: buildDiscoverYourselfChildren(cosmicThemeGroups),
     },
@@ -531,7 +532,7 @@ export function buildHomeWorkspaceNavSchema(options?: SidebarNavBuildOptions): S
     {
       kind: 'link',
       id: 'home-shortcut-profiles',
-      label: 'Birth Charts',
+      label: 'Birth charts',
       to: '/app/profiles',
       icon: 'users',
       activeMatchPaths: ['/app/profiles', '/app/birth-charts'],
@@ -540,7 +541,7 @@ export function buildHomeWorkspaceNavSchema(options?: SidebarNavBuildOptions): S
       kind: 'link',
       id: 'home-shortcut-chat',
       label: 'Chat',
-      to: '/app/consultants',
+      to: '/app/chat',
       icon: 'message-square',
       activeMatchPaths: ['/app/chat', '/app/consultants', '/app/companions'],
     },
@@ -555,24 +556,40 @@ export function buildHomeWorkspaceNavSchema(options?: SidebarNavBuildOptions): S
     {
       kind: 'link',
       id: 'home-nav-reports',
-      label: 'Your Analyses',
+      label: 'Consultations',
       to: '/app/reports',
       icon: 'scroll-text',
       activeMatchPaths: ['/app/reports', '/app/instant-clarity'],
     },
     {
       kind: 'link',
+      id: 'home-nav-videos',
+      label: 'Videos',
+      to: '/app/videos',
+      icon: 'play-square',
+      activeMatchPaths: ['/app/videos'],
+    },
+    {
+      kind: 'link',
       id: 'home-nav-my-notes',
-      label: 'My Notes',
+      label: 'Notes',
       to: '/app/notes',
       icon: 'notebook-pen',
     },
     {
       kind: 'link',
-      id: 'home-nav-favourites',
+      id: 'home-nav-saved',
       label: 'Saved',
-      to: '/app/favourites',
+      to: '/app/videos?collection=watch_later',
       icon: 'bookmark',
+    },
+    {
+      kind: 'link',
+      id: 'home-nav-favourites',
+      label: 'Favourites',
+      to: '/app/favourites',
+      icon: 'star',
+      activeMatchPaths: ['/app/favourites'],
     },
   ];
 

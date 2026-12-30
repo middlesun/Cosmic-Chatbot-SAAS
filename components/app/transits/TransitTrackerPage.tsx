@@ -4,7 +4,6 @@ import { Compass, Info, Radio, RefreshCw, SlidersHorizontal, X } from 'lucide-re
 import { useAuth } from '../AuthContext';
 import { useOptionalActiveProfile } from '../ActiveProfileContext';
 import CustomSelect, { type CustomSelectOption } from '../CustomSelect';
-import { DASHA_COSMIC_BACKDROP_ART } from '../art/grahaArtRegistry';
 import { resolveDashaAtDate } from '../../../lib/vimshottariHelpers';
 import type { CompiledChartJson } from '../ChartViewer';
 import { PREVIEW_CHART_JSON, PREVIEW_PROFILES } from '../previewFixtures';
@@ -626,32 +625,24 @@ const TransitTrackerPage: React.FC<TransitTrackerPageProps> = ({
         </header>
       )}
 
-      {/* Full 2-Column Purple Celestial Workspace matching Dasha Tracker */}
+      {/* Full 2-Column Obsidian Workspace matching Dasha Tracker */}
       <section
         aria-label="Interactive Transit Tracker workspace"
-        className={`relative rounded-2xl sm:rounded-3xl text-[#FAF7F2] font-['Plus_Jakarta_Sans',-apple-system,BlinkMacSystemFont,sans-serif] bg-[#15191F] shadow-[0_24px_60px_-24px_rgba(14,17,22,0.55)] ${
+        className={`relative rounded-2xl sm:rounded-3xl text-[#FAF7F2] font-['Plus_Jakarta_Sans',-apple-system,BlinkMacSystemFont,sans-serif] shadow-[0_24px_60px_-24px_rgba(14,17,22,0.55)] ${
           isViolet ? 'border border-white/[0.08]' : 'border border-white/[0.14]'
         }`}
+        style={{
+          backgroundColor: '#0E1115',
+          backgroundImage: 'linear-gradient(155deg, #161A21 0%, #0E1115 54%, #090B0E 100%)',
+        }}
       >
-        {/* Smoked obsidian plaster & antique brass horizon backdrop (isolated clip preserves lg:sticky sidebar) */}
+        {/* Subtle plain obsidian sheen matching Dasha Tracker */}
         <div
           aria-hidden="true"
-          className="pointer-events-none select-none absolute inset-0 overflow-hidden rounded-2xl sm:rounded-3xl"
-        >
-          <img
-            src={DASHA_COSMIC_BACKDROP_ART}
-            alt=""
-            aria-hidden="true"
-            referrerPolicy="no-referrer"
-            className="h-full w-full object-cover object-bottom scale-[1.03]"
-          />
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-b from-[#12161C]/58 via-[#12161C]/36 to-[#0E1116]/76"
-          />
-        </div>
+          className="pointer-events-none select-none absolute inset-0 overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-br from-white/[0.03] via-transparent to-black/35"
+        />
 
-        <div className="relative z-10 p-3 sm:p-5 lg:p-6 space-y-4">
+        <div className="relative z-10 p-2.5 sm:p-3.5 lg:p-4 space-y-2.5 sm:space-y-3">
           {/* Compact Mobile Quick-Toggle Strip (< lg) */}
           <div className="flex lg:hidden items-center gap-1.5 overflow-x-auto pb-1">
             <button
@@ -722,10 +713,10 @@ const TransitTrackerPage: React.FC<TransitTrackerPageProps> = ({
             </button>
           </div>
 
-          {/* 2-Column Desktop Grid — maximum chart width with slide-over inspector overlay */}
-          <div className="grid grid-cols-1 lg:grid-cols-[276px_minmax(0,1fr)] gap-4 lg:gap-5 items-start">
+          {/* 2-Column Desktop Grid — tight vertical rhythm so chart fits comfortably above the fold */}
+          <div className="grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)] gap-3 lg:gap-4 items-start">
             {/* Left Column: Controls (Desktop sticky) */}
-            <aside className="hidden lg:block lg:sticky lg:top-4 min-w-0">
+            <aside className="hidden lg:block lg:sticky lg:top-3 min-w-0">
               <TransitControlsPanel
                 mode={prefs.mode}
                 onModeChange={handleModeChange}
@@ -771,7 +762,7 @@ const TransitTrackerPage: React.FC<TransitTrackerPageProps> = ({
             </aside>
 
             {/* Center Column: Date Bar + North Indian Kundli Chart */}
-            <div className="space-y-4 min-w-0">
+            <div className="space-y-2.5 min-w-0">
               <TransitDateBar
                 referenceDate={referenceDate}
                 timezone={timezone}
@@ -785,7 +776,7 @@ const TransitTrackerPage: React.FC<TransitTrackerPageProps> = ({
               />
 
               {snapshotError && (
-                <div className="rounded-xl border border-[#FCA5A5]/40 bg-[#5A2126]/65 px-4 py-3 text-xs text-[#FFE4E6] flex items-center justify-between gap-3">
+                <div className="rounded-xl border border-[#FCA5A5]/40 bg-[#5A2126]/65 px-4 py-2.5 text-xs text-[#FFE4E6] flex items-center justify-between gap-3">
                   <span>{snapshotError}</span>
                   <button
                     type="button"
@@ -798,33 +789,35 @@ const TransitTrackerPage: React.FC<TransitTrackerPageProps> = ({
                 </div>
               )}
 
-              <div className="rounded-2xl border border-white/[0.12] bg-[#12151B]/55 p-2.5 sm:p-4 backdrop-blur-sm">
+              <div className="rounded-2xl border border-white/[0.10] bg-[#101318]/65 p-1 sm:p-2 backdrop-blur-sm">
                 {planets.length === 0 && isLoadingSnapshot ? (
-                  <div className="aspect-[3012.5/2343.75] flex items-center justify-center text-sm text-[#C8C0B4]">
+                  <div className="aspect-[3012.5/2343.75] max-h-[calc(100vh-215px)] mx-auto flex items-center justify-center text-sm text-[#C8C0B4]">
                     Computing sidereal transit positions…
                   </div>
                 ) : (
-                  <TransitKundliChart
-                    planets={planets}
-                    lagnaIndex={effectiveLagnaIndex}
-                    timezone={timezone}
-                    showAspects={prefs.showAspects}
-                    showDegrees={prefs.showDegrees}
-                    showDaysLeft={prefs.showDaysLeft}
-                    isRealTime={prefs.isRealTime}
-                    selectedAspectPlanets={prefs.selectedAspectPlanets}
-                    selectedHouse={selectedHouse}
-                    selectedPlanetName={selectedPlanetName}
-                    onPlanetClick={handleSelectPlanet}
-                    onHouseClick={handleSelectHouse}
-                    ascendantLord={ascendantLord}
-                    showDashaHighlights={prefs.showDashaHighlights}
-                    dashaHighlights={dashaHighlights}
-                    isMobile={isMobileViewport}
-                  />
+                  <div className="mx-auto w-full max-w-[640px] xl:max-w-[700px]">
+                    <TransitKundliChart
+                      planets={planets}
+                      lagnaIndex={effectiveLagnaIndex}
+                      timezone={timezone}
+                      showAspects={prefs.showAspects}
+                      showDegrees={prefs.showDegrees}
+                      showDaysLeft={prefs.showDaysLeft}
+                      isRealTime={prefs.isRealTime}
+                      selectedAspectPlanets={prefs.selectedAspectPlanets}
+                      selectedHouse={selectedHouse}
+                      selectedPlanetName={selectedPlanetName}
+                      onPlanetClick={handleSelectPlanet}
+                      onHouseClick={handleSelectHouse}
+                      ascendantLord={ascendantLord}
+                      showDashaHighlights={prefs.showDashaHighlights}
+                      dashaHighlights={dashaHighlights}
+                      isMobile={isMobileViewport}
+                    />
+                  </div>
                 )}
 
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#C8C0B4]">
+                <div className="mt-1.5 px-1 flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-[#C8C0B4]">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <span className="inline-flex items-center gap-1.5">
                       <span className="h-2.5 w-2.5 rounded-full border-2 border-[#E0BF7A]" />

@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
@@ -131,9 +132,17 @@ const NotificationBell: React.FC<NotificationBellProps> = ({
 
   const [isOpen, setIsOpen] = useState(false);
   const [nudgeKey, setNudgeKey] = useState(0);
+  const [desktopPos, setDesktopPos] = useState<{
+    top: number;
+    left?: number;
+    right?: number;
+    maxHeight: number;
+  } | null>(null);
   const prevUnreadRef = useRef<number>(unreadCount);
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const desktopPopoverRef = useRef<HTMLDivElement | null>(null);
+  const mobileSheetRef = useRef<HTMLDivElement | null>(null);
 
   // Gentle bell nudge only when unread count actually increases
   useEffect(() => {
@@ -143,13 +152,62 @@ const NotificationBell: React.FC<NotificationBellProps> = ({
     prevUnreadRef.current = unreadCount;
   }, [unreadCount]);
 
+  // Anchor desktop popover via fixed coordinates in a portal so sidebar overflow/backdrop-filter never clips it
+  useLayoutEffect(() => {
+    if (!isOpen) {
+      setDesktopPos(null);
+      return;
+    }
+    const updatePosition = () => {
+      const btn = triggerRef.current;
+      if (!btn) return;
+      const rect = btn.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const panelWidth = Math.min(380, vw - 24);
+      const margin = 12;
+
+      if (placement === 'sidebar') {
+        const preferredLeft = rect.right + 10;
+        const left =
+          preferredLeft + panelWidth <= vw - margin
+            ? preferredLeft
+            : Math.max(margin, vw - panelWidth - margin);
+        const top = Math.max(margin, Math.min(rect.top, vh - Math.min(500, vh - margin * 2) - margin));
+        setDesktopPos({
+          top,
+          left,
+          maxHeight: Math.max(240, vh - top - margin),
+        });
+      } else {
+        const right = Math.max(margin, vw - rect.right);
+        const top = Math.max(margin, rect.bottom + 8);
+        setDesktopPos({
+          top,
+          right,
+          maxHeight: Math.max(240, vh - top - margin),
+        });
+      }
+    };
+
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [isOpen, placement]);
+
   // Close on outside click & Escape key
   useEffect(() => {
     if (!isOpen) return;
     const handlePointerDown = (e: MouseEvent) => {
-      if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
-        setIsOpen(false);
-      }
+      const target = e.target as Node;
+      if (wrapperRef.current?.contains(target)) return;
+      if (desktopPopoverRef.current?.contains(target)) return;
+      if (mobileSheetRef.current?.contains(target)) return;
+      setIsOpen(false);
     };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -417,42 +475,51 @@ const NotificationBell: React.FC<NotificationBellProps> = ({
         )}
       </button>
 
-      {isOpen && (
-        <>
-          {/* Mobile Full-Width Pure White Sheet (<768px — zero overflow on 375px) */}
-          <div className="md:hidden fixed inset-0 z-[70] flex flex-col justify-end">
-            <div
-              className="fixed inset-0 bg-[#25221E]/45 backdrop-blur-xs"
-              onClick={() => setIsOpen(false)}
-              aria-hidden="true"
-            />
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-label="Notifications"
-              className="relative z-10 w-full max-w-full max-h-[82dvh] rounded-t-[24px] bg-[#FFFFFF] border-t border-[rgba(61,56,48,0.12)] shadow-[0_-12px_36px_-10px_rgba(37,34,30,0.28)] overflow-hidden flex flex-col animate-cc-sheet-up"
-            >
-              <div className="flex justify-center pt-2.5 pb-1 shrink-0" aria-hidden="true">
-                <span className="h-1 w-9 rounded-full bg-[#D6CEC2]" />
+      {isOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <>
+            {/* Mobile Full-Width Pure White Sheet (<768px — zero overflow on 375px) */}
+            <div className="md:hidden fixed inset-0 z-[95] flex flex-col justify-end">
+              <div
+                className="fixed inset-0 bg-[#25221E]/45 backdrop-blur-xs"
+                onClick={() => setIsOpen(false)}
+                aria-hidden="true"
+              />
+              <div
+                ref={mobileSheetRef}
+                role="dialog"
+                aria-modal="true"
+                aria-label="Notifications"
+                className="relative z-10 w-full max-w-full max-h-[82dvh] rounded-t-[24px] bg-[#FFFFFF] border-t border-[rgba(61,56,48,0.12)] shadow-[0_-12px_36px_-10px_rgba(37,34,30,0.28)] overflow-hidden flex flex-col animate-cc-sheet-up"
+              >
+                <div className="flex justify-center pt-2.5 pb-1 shrink-0" aria-hidden="true">
+                  <span className="h-1 w-9 rounded-full bg-[#D6CEC2]" />
+                </div>
+                {inboxContent}
               </div>
-              {inboxContent}
             </div>
-          </div>
 
-          {/* Desktop Pure White Dropdown Popover (>=768px) */}
-          <div
-            role="dialog"
-            aria-label="Notifications"
-            className={`hidden md:flex flex-col absolute z-[70] w-[380px] max-w-[calc(100vw-2rem)] rounded-[20px] bg-[#FFFFFF] border border-[rgba(61,56,48,0.12)] shadow-[var(--cc-highlight-top),var(--cc-shadow-float)] overflow-hidden animate-cc-dropdown-down ${
-              placement === 'sidebar'
-                ? 'left-full top-0 ml-2.5'
-                : 'right-0 top-full mt-2'
-            }`}
-          >
-            {inboxContent}
-          </div>
-        </>
-      )}
+            {/* Desktop Pure White Dropdown Popover (>=768px, fixed via portal to escape sidebar clipping) */}
+            {desktopPos && (
+              <div
+                ref={desktopPopoverRef}
+                role="dialog"
+                aria-label="Notifications"
+                style={{
+                  top: `${desktopPos.top}px`,
+                  left: desktopPos.left !== undefined ? `${desktopPos.left}px` : undefined,
+                  right: desktopPos.right !== undefined ? `${desktopPos.right}px` : undefined,
+                  maxHeight: `${desktopPos.maxHeight}px`,
+                }}
+                className="hidden md:flex flex-col fixed z-[95] w-[380px] max-w-[calc(100vw-2rem)] rounded-[20px] bg-[#FFFFFF] border border-[rgba(61,56,48,0.12)] shadow-[var(--cc-highlight-top),var(--cc-shadow-float)] overflow-hidden animate-cc-dropdown-down"
+              >
+                {inboxContent}
+              </div>
+            )}
+          </>,
+          document.body
+        )}
     </div>
   );
 };
