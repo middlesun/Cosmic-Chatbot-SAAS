@@ -20,6 +20,7 @@ import SetPasswordModal from './SetPasswordModal';
 import SupportModal from './SupportModal';
 import BackupModal from './BackupModal';
 import AccountSettingsModal from './AccountSettingsModal';
+import BirthChartModal from './BirthChartModal';
 import { navigateTopLevelAuth } from '../../lib/demoMode';
 import FloatingScrollControls from '../FloatingScrollControls';
 import Tooltip from './Tooltip';
@@ -164,6 +165,50 @@ const AppLayout: React.FC = () => {
   const activeProfileId = activeProfileCtx?.activeProfileId || '';
   const prevProfileIdRef = useRef<string>(activeProfileId);
   const [chartSwitchPulse, setChartSwitchPulse] = useState(0);
+  const [profilePromptDismissedPath, setProfilePromptDismissedPath] = useState<string | null>(null);
+  const [profilePromptReady, setProfilePromptReady] = useState(false);
+
+  const isExcludedProfilePromptRoute =
+    location.pathname.startsWith('/app/admin') ||
+    location.pathname.startsWith('/app/login') ||
+    location.pathname.startsWith('/app/profiles');
+
+  // Wait briefly after initial auth/profile load so existing users never see a flicker before /api/profiles resolves.
+  useEffect(() => {
+    if (isPreviewMode || !session || !activeProfileCtx || activeProfileCtx.isLoading) {
+      setProfilePromptReady(false);
+      return;
+    }
+    if (activeProfileCtx.error || activeProfileCtx.profiles.length > 0) {
+      setProfilePromptReady(false);
+      setProfilePromptDismissedPath(null);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setProfilePromptReady(true);
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [
+    isPreviewMode,
+    session,
+    activeProfileCtx,
+    activeProfileCtx?.isLoading,
+    activeProfileCtx?.error,
+    activeProfileCtx?.profiles.length,
+  ]);
+
+  const showForcedBirthChartPopup =
+    Boolean(session) &&
+    !isPreviewMode &&
+    !isExcludedProfilePromptRoute &&
+    !appUser?.must_change_password &&
+    !isPasswordRecovery &&
+    profilePromptReady &&
+    Boolean(activeProfileCtx) &&
+    !activeProfileCtx!.isLoading &&
+    !activeProfileCtx!.error &&
+    activeProfileCtx!.profiles.length === 0 &&
+    profilePromptDismissedPath !== location.pathname;
 
   // Brief non-destructive opacity crossfade when switching charts (preserves scroll & form state)
   useEffect(() => {
@@ -1494,6 +1539,33 @@ const AppLayout: React.FC = () => {
         {(appUser?.must_change_password || isPasswordRecovery) && (
           <SetPasswordModal mode={isPasswordRecovery ? 'recovery' : 'onboarding'} />
         )}
+
+        {/* Global Birth Chart Onboarding Popup when signed-in user has no saved profile */}
+        <BirthChartModal
+          isOpen={showForcedBirthChartPopup}
+          title="Enter birth details to unlock"
+          isFirstChart
+          isPreviewMode={false}
+          getAccessToken={getAccessToken}
+          onClose={() => setProfilePromptDismissedPath(location.pathname)}
+          onCreated={(createdProfile) => {
+            setProfilePromptDismissedPath(null);
+            setProfilePromptReady(false);
+            if (activeProfileCtx) {
+              activeProfileCtx.setActiveProfileId(createdProfile.id);
+              void activeProfileCtx.refreshProfiles();
+            }
+            try {
+              window.dispatchEvent(
+                new CustomEvent('cc-onboarding-profile-ready', {
+                  detail: { profile: createdProfile },
+                })
+              );
+            } catch {
+              // Non-fatal
+            }
+          }}
+        />
 
         <WorkspaceActivityDock
           hideDesktopFloating={

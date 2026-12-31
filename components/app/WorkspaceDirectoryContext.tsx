@@ -19,6 +19,7 @@ import type {
   PublicCompanionCard,
 } from './chatTypes';
 import {
+  PREVIEW_CHAT_CATALOG,
   PREVIEW_CONVERSATIONS,
   PREVIEW_PUBLIC_COMPANIONS,
 } from './previewFixtures';
@@ -98,6 +99,8 @@ interface WorkspaceDirectoryContextValue {
   appEntries: ExperienceEntry[];
   miniApps: MiniAppDefinition[];
   companions: PublicCompanionCard[];
+  chatCatalog: ChatCatalog | null;
+  councilExperts: ChatCatalog['experts'];
   isLoadingCatalog: boolean;
   favoriteKeys: Set<string>;
   isFavorite: (id: string) => boolean;
@@ -141,6 +144,7 @@ interface CachedCatalogSnapshot {
   fetchedAt: number;
   miniApps: MiniAppDefinition[];
   companions: PublicCompanionCard[];
+  chatCatalog: ChatCatalog | null;
   serverFavoriteKeys: Set<string> | null;
   lightConversations: LightConversationSummary[];
 }
@@ -156,6 +160,9 @@ export const WorkspaceDirectoryProvider: React.FC<{ children: React.ReactNode }>
   const [miniApps, setMiniApps] = useState<MiniAppDefinition[]>(CLIENT_MINI_APPS);
   const [companions, setCompanions] = useState<PublicCompanionCard[]>(
     isPreviewMode ? PREVIEW_PUBLIC_COMPANIONS : []
+  );
+  const [chatCatalog, setChatCatalog] = useState<ChatCatalog | null>(
+    isPreviewMode ? PREVIEW_CHAT_CATALOG : null
   );
   const [lightConversations, setLightConversations] = useState<LightConversationSummary[]>([]);
   const [isLoadingCatalog, setIsLoadingCatalog] = useState<boolean>(false);
@@ -193,6 +200,7 @@ export const WorkspaceDirectoryProvider: React.FC<{ children: React.ReactNode }>
       setSidebarState(inferred ? { ...loaded, mode: inferred } : loaded);
       setLightConversations([]);
       setCompanions(isPreviewMode ? PREVIEW_PUBLIC_COMPANIONS : []);
+      setChatCatalog(isPreviewMode ? PREVIEW_CHAT_CATALOG : null);
       setMiniApps(CLIENT_MINI_APPS);
       setPendingChatLaunch(null);
     }
@@ -260,12 +268,14 @@ export const WorkspaceDirectoryProvider: React.FC<{ children: React.ReactNode }>
         }));
       setMiniApps(CLIENT_MINI_APPS);
       setCompanions(PREVIEW_PUBLIC_COMPANIONS);
+      setChatCatalog(PREVIEW_CHAT_CATALOG);
       setLightConversations(previewLightConvs);
       cacheRef.current = {
         scopeKey,
         fetchedAt: Date.now(),
         miniApps: CLIENT_MINI_APPS,
         companions: PREVIEW_PUBLIC_COMPANIONS,
+        chatCatalog: PREVIEW_CHAT_CATALOG,
         serverFavoriteKeys: null,
         lightConversations: previewLightConvs,
       };
@@ -283,11 +293,12 @@ export const WorkspaceDirectoryProvider: React.FC<{ children: React.ReactNode }>
         if (!token || cancelled) return;
 
         const headers = { Authorization: `Bearer ${token}` };
-        const [appsRes, compRes, favExpRes, convRes] = await Promise.allSettled([
+        const [appsRes, compRes, favExpRes, convRes, chatCfgRes] = await Promise.allSettled([
           fetch('/api/apps/catalog', { headers }),
           fetch('/api/chat/companions', { headers }),
           fetch('/api/favourites/experiences', { headers }),
           fetch('/api/chat/conversations?sort=newest', { headers }),
+          fetch('/api/chat/config', { headers }),
         ]);
 
         if (cancelled) return;
@@ -385,9 +396,20 @@ export const WorkspaceDirectoryProvider: React.FC<{ children: React.ReactNode }>
           }
         }
 
+        let nextChatCatalog: ChatCatalog | null = null;
+        if (chatCfgRes.status === 'fulfilled' && chatCfgRes.value.ok) {
+          const json = (await chatCfgRes.value.json().catch(() => ({}))) as {
+            catalog?: ChatCatalog | null;
+          };
+          if (json.catalog && Array.isArray(json.catalog.experts)) {
+            nextChatCatalog = json.catalog;
+          }
+        }
+
         if (cancelled) return;
         setMiniApps(nextMiniApps);
         setCompanions(nextCompanions);
+        if (nextChatCatalog) setChatCatalog(nextChatCatalog);
         setLightConversations(nextLightConvs);
 
         cacheRef.current = {
@@ -395,6 +417,7 @@ export const WorkspaceDirectoryProvider: React.FC<{ children: React.ReactNode }>
           fetchedAt: Date.now(),
           miniApps: nextMiniApps,
           companions: nextCompanions,
+          chatCatalog: nextChatCatalog,
           serverFavoriteKeys: serverFavSet,
           lightConversations: nextLightConvs,
         };
@@ -419,6 +442,18 @@ export const WorkspaceDirectoryProvider: React.FC<{ children: React.ReactNode }>
     }
     return companions;
   }, [chatBridge, companions]);
+
+  const effectiveChatCatalog = useMemo(() => {
+    if (chatBridge?.catalog && Array.isArray(chatBridge.catalog.experts) && chatBridge.catalog.experts.length > 0) {
+      return chatBridge.catalog;
+    }
+    return chatCatalog;
+  }, [chatBridge, chatCatalog]);
+
+  const councilExperts = useMemo(
+    () => effectiveChatCatalog?.experts || [],
+    [effectiveChatCatalog]
+  );
 
   const entries = useMemo(
     () =>
@@ -704,6 +739,8 @@ export const WorkspaceDirectoryProvider: React.FC<{ children: React.ReactNode }>
       appEntries,
       miniApps,
       companions: effectiveCompanions,
+      chatCatalog: effectiveChatCatalog,
+      councilExperts,
       isLoadingCatalog,
       favoriteKeys,
       isFavorite,
@@ -733,6 +770,8 @@ export const WorkspaceDirectoryProvider: React.FC<{ children: React.ReactNode }>
       appEntries,
       miniApps,
       effectiveCompanions,
+      effectiveChatCatalog,
+      councilExperts,
       isLoadingCatalog,
       favoriteKeys,
       isFavorite,

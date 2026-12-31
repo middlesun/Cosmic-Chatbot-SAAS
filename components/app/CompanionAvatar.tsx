@@ -97,7 +97,7 @@ const CompanionAvatar: React.FC<CompanionAvatarProps> = ({
             src={resolvedAvatarUrl!.trim()}
             alt={`${name} portrait`}
             referrerPolicy="no-referrer"
-            loading="lazy"
+            loading={size === '2xs' || size === 'xs' ? 'eager' : 'lazy'}
             decoding="async"
             onError={() => setImgFailed(true)}
             className="w-full h-full object-cover object-top"

@@ -1500,7 +1500,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                 {isPlusOpen && (
                   <div className="animate-cc-dropdown-up absolute bottom-full left-0 mb-2.5 z-40">
                     {/* Mobile Inline Drawer View when sub-menu active on < md */}
-                    {(plusSubMenu === 'profiles' ||
+                    {((expertSlug !== 'learn_astrology' && plusSubMenu === 'profiles') ||
                       (canManagePrompts && plusSubMenu === 'prompts')) && (
                       <div className="md:hidden w-64 rounded-2xl border border-[#3D3830]/15 bg-[#FDFBF7] p-1.5 shadow-xl">
                         <div className="flex items-center justify-between px-2 py-1.5 border-b border-[#3D3830]/10 mb-1">
@@ -1637,7 +1637,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                     {/* Main '+' Dropup Menu (Always visible on md+, hidden on mobile only when sub-drawer is open) */}
                     <div
                       className={`relative ${
-                        plusSubMenu === 'profiles' ||
+                        (expertSlug !== 'learn_astrology' && plusSubMenu === 'profiles') ||
                         (canManagePrompts && plusSubMenu === 'prompts')
                           ? 'hidden md:block'
                           : 'block'
@@ -1680,7 +1680,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                           </>
                         )}
 
-                        {activePillar === 'council' && (
+                        {activePillar === 'council' && expertSlug !== 'learn_astrology' && (
                           <button
                             type="button"
                             onMouseEnter={() => {
@@ -1759,7 +1759,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                       </div>
 
                       {/* Desktop Attached Scrollable Mega-Menu (Side Flyout) */}
-                      {(plusSubMenu === 'profiles' ||
+                      {((expertSlug !== 'learn_astrology' && plusSubMenu === 'profiles') ||
                         (canManagePrompts && plusSubMenu === 'prompts')) && (
                         <div className="hidden md:block animate-cc-drawer-in absolute left-full bottom-0 ml-2 z-50 w-64 rounded-2xl border border-[#3D3830]/15 bg-[#FDFBF7] shadow-2xl overflow-hidden">
                           <div className="flex items-center justify-between px-3 py-2 bg-[#F1ECE3]/85 border-b border-[#3D3830]/10">

@@ -129,6 +129,18 @@ export const PREVIEW_CHAT_CATALOG: ChatCatalog = {
       subtitle: 'Tropical Zodiac, Placidus houses, planetary aspects, progressions & transits.',
     },
     {
+      slug: 'tarot_reader',
+      category: 'expert',
+      displayName: 'Tarot',
+      subtitle: 'Grounded 78-card Rider-Waite archetypal spreads for clarity & reflection.',
+    },
+    {
+      slug: 'numerologist',
+      category: 'expert',
+      displayName: 'Numerology',
+      subtitle: 'Pythagorean Life Path, Expression, Soul Urge & Personal Year timing cycles.',
+    },
+    {
       slug: 'hellenistic_astrologer',
       category: 'expert',
       displayName: 'Hellenistic Astrologer',

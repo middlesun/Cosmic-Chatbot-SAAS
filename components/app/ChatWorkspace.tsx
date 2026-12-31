@@ -486,7 +486,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
   const activeProfileCtx = useOptionalActiveProfile();
   const sharedActiveProfileId = activeProfileCtx?.activeProfileId || '';
 
-  const [catalog, setCatalog] = useState<ChatCatalog | null>(null);
+  const [catalog, setCatalog] = useState<ChatCatalog | null>(() => workspaceDir?.chatCatalog || null);
   const [chatbotConfig, setChatbotConfig] = useState<PublicChatbotUiConfig | null>(null);
   const [suggestionsConfig, setSuggestionsConfig] = useState<PublicSuggestionsUiConfig | null>(null);
   const [profiles, setProfiles] = useState<ChatProfile[]>([]);
@@ -920,8 +920,12 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
   const [companionSetupArchetype, setCompanionSetupArchetype] =
     useState<CompanionArchetypeSlug | null>(null);
   const [companionSetupKey, setCompanionSetupKey] = useState<number>(0);
-  const [companionCatalog, setCompanionCatalog] = useState<PublicCompanionCard[]>(
-    isPreviewMode ? PREVIEW_PUBLIC_COMPANIONS : []
+  const [companionCatalog, setCompanionCatalog] = useState<PublicCompanionCard[]>(() =>
+    isPreviewMode
+      ? PREVIEW_PUBLIC_COMPANIONS
+      : workspaceDir?.companions?.length
+        ? workspaceDir.companions
+        : []
   );
   const [profileSheetCompanion, setProfileSheetCompanion] =
     useState<PublicCompanionCard | null>(null);
@@ -7490,7 +7494,7 @@ const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                     }`}
                   />
                 </button>
-                {activeConversation?.profile_id && activeProfile && (
+                {activeConversation?.profile_id && activeProfile && expertSlug !== 'learn_astrology' && (
                   <span
                     title={`This conversation is locked to ${headerProfileName}`}
                     className="ml-1.5 inline-flex items-center gap-1 rounded-full border border-[#8B7355]/30 bg-[#F3ECE0] px-2 py-0.5 text-[10px] font-semibold text-[#5C4A2C] shrink-0 max-w-[140px] sm:max-w-[200px]"

@@ -115,6 +115,7 @@ const AppDashboardHome: React.FC = () => {
     appEntries,
     miniApps,
     companions,
+    councilExperts,
     isFavorite,
     toggleFavorite,
     recentVisits,
@@ -1004,6 +1005,7 @@ const AppDashboardHome: React.FC = () => {
             <HomeCouncilQuickAsk
               companions={companions}
               chatEntries={chatEntries}
+              councilExperts={councilExperts}
               profileId={effectivePrimaryProfile?.id}
               profileLabel={activeProfileLabel || null}
               className="h-full"

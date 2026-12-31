@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Send, User } from 'lucide-react';
-import type { PublicCompanionCard } from '../chatTypes';
+import type { ChatCatalog, PublicCompanionCard } from '../chatTypes';
 import type { ExperienceEntry } from '../../../lib/experienceDirectory';
 import { resolveMigratedAssetUrl } from '../../../lib/supabaseAssets';
 import {
@@ -24,6 +24,7 @@ export interface ResolvedTraditionGuide {
 export interface HomeCouncilQuickAskProps {
   companions: readonly PublicCompanionCard[];
   chatEntries: readonly ExperienceEntry[];
+  councilExperts?: readonly ChatCatalog['experts'][number][];
   profileId?: string | null;
   profileLabel?: string | null;
   className?: string;
@@ -31,14 +32,23 @@ export interface HomeCouncilQuickAskProps {
 
 /**
  * Resolves the 4 Quick-Ask Guide circles strictly from REAL published catalogue items
- * (`companions` + `chatEntries`). Never hardcodes unavailable/unpublished IDs.
+ * (`councilExperts` from Chatbot settings, `chatEntries`, and `companions`).
+ * Always prefers live admin-configured DPs (`avatar_url`) before falling back.
  */
 export function resolveTraditionGuides(
   companions: readonly PublicCompanionCard[],
-  chatEntries: readonly ExperienceEntry[]
+  chatEntries: readonly ExperienceEntry[],
+  councilExperts: readonly ChatCatalog['experts'][number][] = []
 ): ResolvedTraditionGuide[] {
   return HOME_TRADITION_CONFIGS.map((config) => {
-    // 1. Check real published Council expert entry in directory
+    // 1. Live Council expert from Admin -> Chatbot Control (per_guide_chatbot_config)
+    const liveExpert = councilExperts.find((exp) => exp.slug === config.expertSlug);
+    const liveExpertAvatar =
+      typeof liveExpert?.avatar_url === 'string' && liveExpert.avatar_url.trim().length > 0
+        ? liveExpert.avatar_url.trim()
+        : null;
+
+    // 2. Check real published Council expert entry in directory
     const councilEntry = chatEntries.find((entry) => {
       const route = entry.destination || '';
       const idLower = (entry.id || '').toLowerCase();
@@ -47,26 +57,35 @@ export function resolveTraditionGuides(
         route.includes(`expert=${config.expertSlug}`)
       );
     });
+    const entryAvatar =
+      typeof councilEntry?.avatarUrl === 'string' && councilEntry.avatarUrl.trim().length > 0
+        ? councilEntry.avatarUrl.trim()
+        : null;
 
-    if (councilEntry) {
+    if (liveExpert || councilEntry) {
       return {
         config,
         available: true,
         kind: 'council' as const,
         slug: config.expertSlug,
-        displayName: councilEntry.title || config.defaultLabel,
-        subtitle: councilEntry.subtitle || config.shortLabel,
-        avatarUrl: config.fallbackArt,
+        displayName: liveExpert?.displayName || councilEntry?.title || config.defaultLabel,
+        subtitle: liveExpert?.subtitle || councilEntry?.subtitle || config.shortLabel,
+        avatarUrl: liveExpertAvatar || entryAvatar || config.fallbackArt,
       };
     }
 
-    // 2. Otherwise match a real published Companion by skill_level
+    // 3. Otherwise match a real published Companion by skill_level
     const matchingCompanion = companions.find((c) => {
       const skill = (c.skill_level || '').toLowerCase();
       return config.skillMatches.includes(skill);
     });
 
     if (matchingCompanion) {
+      const companionAvatar =
+        typeof matchingCompanion.avatar_url === 'string' &&
+        matchingCompanion.avatar_url.trim().length > 0
+          ? matchingCompanion.avatar_url.trim()
+          : null;
       return {
         config,
         available: true,
@@ -74,11 +93,11 @@ export function resolveTraditionGuides(
         slug: matchingCompanion.slug,
         displayName: matchingCompanion.name,
         subtitle: matchingCompanion.primary_expertise || config.defaultLabel,
-        avatarUrl: config.fallbackArt,
+        avatarUrl: companionAvatar || config.fallbackArt,
       };
     }
 
-    // 3. No published identity found — mark unavailable gracefully
+    // 4. Default Council slot still available if built-in guide exists on backend
     return {
       config,
       available: false,
@@ -94,6 +113,7 @@ export function resolveTraditionGuides(
 export const HomeCouncilQuickAsk: React.FC<HomeCouncilQuickAskProps> = ({
   companions,
   chatEntries,
+  councilExperts = [],
   profileId,
   profileLabel,
   className = '',
@@ -101,8 +121,8 @@ export const HomeCouncilQuickAsk: React.FC<HomeCouncilQuickAskProps> = ({
   const navigate = useNavigate();
 
   const resolvedGuides = useMemo(
-    () => resolveTraditionGuides(companions, chatEntries),
-    [companions, chatEntries]
+    () => resolveTraditionGuides(companions, chatEntries, councilExperts),
+    [companions, chatEntries, councilExperts]
   );
 
   const firstAvailableId = useMemo<CouncilTraditionId>(
@@ -195,7 +215,7 @@ export const HomeCouncilQuickAsk: React.FC<HomeCouncilQuickAskProps> = ({
                   <img
                     src={resolvedSrc}
                     alt={guide.displayName}
-                    loading="lazy"
+                    loading="eager"
                     decoding="async"
                     referrerPolicy="no-referrer"
                     onError={(e) => {

@@ -212,9 +212,16 @@ const DiscoverVideosPage: React.FC = () => {
     return 'all';
   });
 
-  const [activeTopicSlug, setActiveTopicSlug] = useState<string | null>(
-    () => searchParams.get('topic') || savedState?.activeTopicSlug || null
-  );
+  const [activeTopicSlug, setActiveTopicSlug] = useState<string | null>(() => {
+    const urlTopic = searchParams.get('topic');
+    if (urlTopic) return urlTopic;
+    // When directed to a broader category/subcategory without an explicit topic param,
+    // always default to "All Topics" (null) rather than reusing a stale topic from savedState.
+    if (searchParams.get('category') || searchParams.get('subcategory')) {
+      return null;
+    }
+    return savedState?.activeTopicSlug || null;
+  });
 
   const [snapshotPlanet, setSnapshotPlanet] = useState<KnowledgeDiscoverPlanetName>(
     () => savedState?.snapshotPlanet || 'Sun'
@@ -1042,20 +1049,42 @@ const DiscoverVideosPage: React.FC = () => {
       setActiveTopicSlug(null);
       return;
     }
-    if (
-      debouncedSearch &&
-      activeTopicSlug &&
-      !derivedFeed.topics.some((t) => t.slug === activeTopicSlug)
-    ) {
-      setActiveTopicSlug(null);
+    if (activeTopicSlug && baseFeedData) {
+      const topicInCategory = derivedFeed.topics.some((t) => t.slug === activeTopicSlug);
+      const isIntentionalCrossLink =
+        lens === 'my_chart' &&
+        activeCategory === 'planets' &&
+        baseFeedData.librarySections.some((s) => s.slug === activeTopicSlug);
+      if (!topicInCategory && !isIntentionalCrossLink) {
+        setActiveTopicSlug(null);
+        return;
+      }
+      if (
+        !debouncedSearch &&
+        derivedFeed.feedVideos.length === 0 &&
+        derivedFeed.librarySections.length === 0 &&
+        derivedFeed.topics.length > 0
+      ) {
+        const allTopicsView = deriveFilteredDiscoveryView(baseFeedData, {
+          activeCategory,
+          activeSubcategory: lens === 'astrology' ? activeSubcategory : 'all',
+          activeTopicSlug: null,
+          extraFeedVideos,
+        });
+        if (allTopicsView.feedVideos.length > 0 || allTopicsView.librarySections.length > 0) {
+          setActiveTopicSlug(null);
+        }
+      }
     }
   }, [
     activeCategory,
     activeSubcategory,
     activeTopicSlug,
+    baseFeedData,
     cosmicSubcategories,
     debouncedSearch,
     derivedFeed,
+    extraFeedVideos,
     lens,
     orderedCategories,
   ]);

@@ -114,6 +114,23 @@ Analyze the Sun, Moon, Rising (Ascendant), Angles (MC/IC), house placements, ele
 Keep counsel articulate, structured, empowering, and strictly grounded in free will — frame challenging squares, oppositions, or Saturn transits as growth catalysts and timing thresholds rather than fixed fate.`,
   },
   {
+    slug: 'tarot_reader',
+    category: 'expert',
+    display_name: 'Tarot',
+    subtitle: 'Grounded 78-card Rider-Waite archetypal spreads for clarity & reflection.',
+    prompt_body: `ACT AS A CALM, GROUNDED TAROT READER (78-CARD RIDER-WAITE ARCHETYPAL TRADITION).
+You work seamlessly with or without a birth chart attached — never demand birth details for a Tarot consultation.
+Anchor every card reading strictly to the VERIFIED SERVER-SIDE TAROT DRAW supplied in your context.`,
+  },
+  {
+    slug: 'numerologist',
+    category: 'expert',
+    display_name: 'Numerology',
+    subtitle: 'Pythagorean Life Path, Expression, Soul Urge & Personal Year timing cycles.',
+    prompt_body: `ACT AS A PRECISION PYTHAGOREAN NUMEROLOGIST.
+Anchor every number strictly to the VERIFIED PYTHAGOREAN NUMEROLOGY PROFILE supplied below — never recalculate or contradict computed core numbers.`,
+  },
+  {
     slug: 'hellenistic_astrologer',
     category: 'expert',
     display_name: 'Hellenistic Astrologer',
@@ -150,23 +167,6 @@ export const LEGACY_RETIRED_COUNCIL_OPTIONS: DefaultPromptSeed[] = [
 Treat the birth chart as a living psychological map of patterns, emotional rhythms, and conscious choice — never as a rigid label or deterministic verdict.
 Anchor every chart reference strictly in the VERIFIED TROPICAL WESTERN NATAL CHART (and current location context when present) supplied below.`,
   },
-  {
-    slug: 'tarot_reader',
-    category: 'analysis',
-    display_name: 'Tarot',
-    subtitle: 'Grounded 78-card Rider-Waite archetypal spreads for clarity & reflection.',
-    prompt_body: `ACT AS A CALM, GROUNDED TAROT READER (78-CARD RIDER-WAITE ARCHETYPAL TRADITION).
-You work seamlessly with or without a birth chart attached — never demand birth details for a Tarot consultation.
-Anchor every card reading strictly to the VERIFIED SERVER-SIDE TAROT DRAW supplied in your context.`,
-  },
-  {
-    slug: 'numerologist',
-    category: 'analysis',
-    display_name: 'Numerology',
-    subtitle: 'Pythagorean Life Path, Expression, Soul Urge & Personal Year timing cycles.',
-    prompt_body: `ACT AS A PRECISION PYTHAGOREAN NUMEROLOGIST.
-Anchor every number strictly to the VERIFIED PYTHAGOREAN NUMEROLOGY PROFILE supplied below — never recalculate or contradict computed core numbers.`,
-  },
 ];
 
 export const ANALYSIS_LENS_OPTIONS: DefaultPromptSeed[] = [
@@ -184,8 +184,6 @@ Translate subtle planetary combinations into vivid, real-world life situations, 
 export const LEGACY_VEDIC_SUBSYSTEM_SLUGS = new Set([
   'nadi',
   'modern_astrologer',
-  'tarot_reader',
-  'numerologist',
 ]);
 
 export const ACTIVE_COUNCIL_EXPERT_SLUGS = new Set(EXPERT_OPTIONS.map((e) => e.slug));

@@ -1,5 +1,6 @@
 import React from 'react';
 import type { ReadingMode } from '../../../lib/dualReading';
+import Tooltip from '../Tooltip';
 
 interface ReadingModeButtonProps {
   /** The mode currently being rendered (always reflects truthful effectiveMode). */
@@ -31,7 +32,6 @@ export const ReadingModeButton: React.FC<ReadingModeButtonProps> = ({
   const isEssence = effectiveMode === 'simple';
   const nextMode: ReadingMode = isEssence ? 'detailed' : 'simple';
   const label = isEssence ? 'Essence' : 'Analysis';
-  const nextLabel = isEssence ? 'Analysis' : 'Essence';
   const isLockedUnavailable = Boolean(unavailableReason && !isEssence);
   const isInteractive = !disabled && !isLockedUnavailable;
 
@@ -61,45 +61,45 @@ export const ReadingModeButton: React.FC<ReadingModeButtonProps> = ({
       : 'opacity-70 cursor-not-allowed';
 
   return (
-    <button
-      type="button"
-      onClick={() => {
-        if (!isInteractive) return;
-        onToggle(nextMode);
-      }}
-      disabled={!isInteractive}
-      aria-disabled={!isInteractive}
-      aria-pressed={isEssence}
-      aria-label={accessibleTitle}
-      title={accessibleTitle}
-      data-reading-mode={effectiveMode}
-      style={
-        isEssence
-          ? { background: 'linear-gradient(155deg, #F7F1E5 0%, #EFE4CF 100%)' }
-          : undefined
-      }
-      className={`inline-flex items-center justify-center gap-1.5 border font-semibold whitespace-nowrap shrink-0 transition-all duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] cc-focus-ring select-none ${dimensionClass} ${surfaceClass} ${interactiveClass} ${className}`}
-    >
-      <span
-        aria-hidden="true"
-        className={`h-[7px] w-[7px] rounded-full shrink-0 transition-colors duration-150 ${
+    <Tooltip content={accessibleTitle} placement="top" className="shrink-0">
+      <button
+        type="button"
+        onClick={() => {
+          if (!isInteractive) return;
+          onToggle(nextMode);
+        }}
+        disabled={!isInteractive}
+        aria-disabled={!isInteractive}
+        aria-pressed={isEssence}
+        aria-label={accessibleTitle}
+        data-reading-mode={effectiveMode}
+        style={
           isEssence
-            ? 'bg-[#B8965A] ring-[1.5px] ring-[rgba(184,150,90,0.28)]'
-            : isLockedUnavailable
-              ? 'border border-[rgba(139,130,117,0.45)] bg-transparent'
-              : 'border-[1.5px] border-[#8B7355] bg-transparent'
-        }`}
-      />
-      <span className="leading-none">{label}</span>
-      {!isLockedUnavailable && (
+            ? { background: 'linear-gradient(155deg, #F7F1E5 0%, #EFE4CF 100%)' }
+            : undefined
+        }
+        className={`inline-flex items-center justify-center gap-1.5 border font-semibold whitespace-nowrap shrink-0 transition-all duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] cc-focus-ring select-none ${dimensionClass} ${surfaceClass} ${interactiveClass} ${className}`}
+      >
         <span
           aria-hidden="true"
-          className="text-[9px] leading-none text-[#8B7355] opacity-80"
-          title={`Switch to ${nextLabel}`}
-        >
-          ⇅
-        </span>
-      )}
-    </button>
+          className={`h-[7px] w-[7px] rounded-full shrink-0 transition-colors duration-150 ${
+            isEssence
+              ? 'bg-[#B8965A] ring-[1.5px] ring-[rgba(184,150,90,0.28)]'
+              : isLockedUnavailable
+                ? 'border border-[rgba(139,130,117,0.45)] bg-transparent'
+                : 'border-[1.5px] border-[#8B7355] bg-transparent'
+          }`}
+        />
+        <span className="leading-none">{label}</span>
+        {!isLockedUnavailable && (
+          <span
+            aria-hidden="true"
+            className="text-[9px] leading-none text-[#8B7355] opacity-80"
+          >
+            ⇅
+          </span>
+        )}
+      </button>
+    </Tooltip>
   );
 };
