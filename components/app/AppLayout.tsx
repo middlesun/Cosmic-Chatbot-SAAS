@@ -115,7 +115,7 @@ const SidebarSettingsAccordion: React.FC<{
 };
 
 const AppLayout: React.FC = () => {
-  const { appUser, session, isPasswordRecovery, isPreviewMode, isForcedDemoMode, exitPreviewMode, signOut } = useAuth();
+  const { appUser, session, isPasswordRecovery, isPreviewMode, isForcedDemoMode, exitPreviewMode, signOut, getAccessToken } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const isChatRoute = location.pathname.startsWith('/app/chat');
