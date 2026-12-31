@@ -82,6 +82,7 @@ All `27` files are documented as applied within the confirmed `001–038` range 
 | `supabase/migrations/drafts/draft_058_multilingual_chat_translations.sql` | `A` | `UNAPPLIED_DRAFT` | Unapplied draft migration — MUST retain locally (open review CB-D-001..CB-D-005) |
 | `supabase/migrations/drafts/draft_messages_actual_cost_and_pricing_snapshot.sql` | `A` | `UNAPPLIED_DRAFT` | Unapplied draft migration — MUST retain locally |
 | `supabase/migrations/drafts/draft_unique_report_followup_conversation.sql` | `A` | `UNAPPLIED_DRAFT` | Unapplied draft migration — MUST retain locally |
+| `supabase/migrations/drafts/draft_061_commercial_payments_hardening.sql` | `A` | `CONFIRMED_APPLIED_LIVE` | **Applied live in production (do NOT reapply).** Confirmed by founder: `payment_webhook_events`, `chart_intelligence_unlocks`, `settle_payment_order_atomic`, `reverse_payment_order_atomic`, and `unlock_chart_intelligence_atomic` installed; `payment_orders.status` widened to 7 states; `credit_transactions.tx_type` widened (preserving `life_portrait_unlock`, `subject_interpretation`, adding `chart_intelligence_unlock`, `portable_md_pack`, `portable_md_temporal`); `dodo_enabled = false`, `subscriptions_enabled = false`, welcome credits `5000`. Keep in `drafts/` path until numbering is reconciled with parallel drafts `058–060`. |
 
 ## 3. Restoration & Full Database Reconstruction
 

@@ -4,7 +4,9 @@ import { getSupabaseAdmin } from '../lib/supabaseAdmin';
 import { requireAuth, type AuthenticatedRequest } from '../middleware/auth';
 import { rewardReferralIfEligible } from '../services/referralReward';
 import { formatFixedUsd, getFundingPackSavings } from '../../lib/currency';
-import { getPricingConfig } from '../services/platformSettings';
+import { getPricingConfig, type PricingConfig } from '../services/platformSettings';
+import { checkRateLimit } from '../services/abuseGuard';
+import { logger } from '../lib/logger';
 
 const router = Router();
 
@@ -123,17 +125,54 @@ export const MEMBERSHIP_TIERS: MembershipTierItem[] = [
   },
 ];
 
-function getDodoBaseUrl(): string {
-  return process.env.DODO_ENVIRONMENT === 'live'
-    ? 'https://live.dodopayments.com'
-    : 'https://test.dodopayments.com';
+export function getDodoEnvironment(): 'live' | 'test' | null {
+  const raw = String(process.env.DODO_ENVIRONMENT || '').trim().toLowerCase();
+  if (raw === 'live') return 'live';
+  if (raw === 'test') return 'test';
+  return null;
 }
 
-export function isDodoConfigured(): boolean {
-  return Boolean(process.env.DODO_API_KEY);
+function getDodoBaseUrl(): string | null {
+  const env = getDodoEnvironment();
+  if (env === 'live') return 'https://live.dodopayments.com';
+  if (env === 'test') return 'https://test.dodopayments.com';
+  return null;
 }
 
-function getSmallestUnitAmount(amount: number): number {
+export function isDodoConfigured(pricingConfig?: Pick<PricingConfig, 'dodo_credits_product_id'>): boolean {
+  const hasKey = Boolean((process.env.DODO_API_KEY || '').trim());
+  const hasSecret = Boolean((process.env.DODO_WEBHOOK_SECRET || '').trim());
+  const hasEnv = getDodoEnvironment() !== null;
+  const hasProduct = Boolean(
+    pricingConfig?.dodo_credits_product_id?.trim() ||
+      (process.env.DODO_CREDITS_PRODUCT_ID || '').trim()
+  );
+  return hasKey && hasSecret && hasEnv && hasProduct;
+}
+
+export function resolveSafeAppOrigin(req: Request): string | null {
+  const configured = (process.env.APP_URL || process.env.VITE_APP_URL || '').trim();
+  if (configured) {
+    try {
+      const parsed = new URL(configured);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        return parsed.origin;
+      }
+    } catch {
+      return null;
+    }
+  }
+  // Allow request origin only outside live production mode
+  if (getDodoEnvironment() !== 'live') {
+    const host = req.get('host');
+    if (host) {
+      return `${req.protocol}://${host}`;
+    }
+  }
+  return null;
+}
+
+export function getSmallestUnitAmount(amount: number): number {
   // Dodo Payments expects minor currency units (paise/cents/fils)
   return Math.round(amount * 100);
 }
@@ -173,19 +212,35 @@ router.get('/catalog', requireAuth, async (req: AuthenticatedRequest, res) => {
       const usdPrice = Number(pack.prices?.USD ?? 0);
       const savings = getFundingPackSavings(pack.credits, usdPrice);
       return {
-        ...pack,
+        slug: pack.slug,
+        name: pack.name,
+        subtitle: pack.subtitle,
+        credits: pack.credits,
+        highlight: pack.highlight,
+        prices: pack.prices,
+        is_active: pack.is_active,
         balanceValueUsd: savings.balanceValueUsd,
         savingsUsd: savings.savingsUsd,
         bonusLabel: savings.savingsLabel,
       };
     });
 
+  const dodoReady = isDodoConfigured(pricingConfig);
+  const dodoEnv = getDodoEnvironment();
+  const sandboxAdminAllowed =
+    !pricingConfig.dodo_enabled && dodoEnv === 'test' && Boolean(req.appUser.is_admin);
+
   res.json({
     creditPacks: enrichedPacks,
-    tiers: pricingConfig.membership_tiers,
+    tiers: pricingConfig.subscriptions_enabled ? pricingConfig.membership_tiers : [],
+    subscriptionsEnabled: pricingConfig.subscriptions_enabled,
+    dodoEnabled: pricingConfig.dodo_enabled || sandboxAdminAllowed,
+    sandboxAdminOverride: sandboxAdminAllowed,
+    minTopupUsd: pricingConfig.min_topup_usd,
     signupWelcomeCredits: pricingConfig.signup_welcome_credits,
     referralRewardCredits: pricingConfig.referral_reward_credits,
-    dodoConfigured: isDodoConfigured(),
+    dodoConfigured: dodoReady && (pricingConfig.dodo_enabled || sandboxAdminAllowed),
+    dodoEnvironment: dodoEnv,
     checkoutCurrency: 'USD',
     transactions: transactions || [],
     orders: orders || [],
@@ -193,7 +248,45 @@ router.get('/catalog', requireAuth, async (req: AuthenticatedRequest, res) => {
   });
 });
 
-// 2. Initiate Dodo Payments Checkout Session
+// 1b. Poll payment order status for return-page confirmation
+router.get('/orders/:ref/status', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin || !req.appUser) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+
+  const ref = String(req.params.ref || '').trim();
+  if (!ref) {
+    res.status(400).json({ error: 'Missing order reference.' });
+    return;
+  }
+
+  const { data: order } = await supabaseAdmin
+    .from('payment_orders')
+    .select('id, dodo_payment_id, status, amount_paid, currency, credits_granted, package_slug, created_at')
+    .eq('user_id', req.appUser.id)
+    .eq('dodo_payment_id', ref)
+    .maybeSingle();
+
+  if (!order) {
+    res.status(404).json({ error: 'Payment order not found.' });
+    return;
+  }
+
+  const { data: userRow } = await supabaseAdmin
+    .from('users')
+    .select('credits_balance')
+    .eq('id', req.appUser.id)
+    .maybeSingle();
+
+  res.json({
+    order,
+    creditsBalance: Number(userRow?.credits_balance ?? req.appUser.credits_balance ?? 0),
+  });
+});
+
+// 2. Initiate Dodo Payments Checkout Session (Single PWYW product + server-authoritative amount)
 router.post('/checkout', requireAuth, async (req: AuthenticatedRequest, res) => {
   const supabaseAdmin = getSupabaseAdmin();
   if (!supabaseAdmin || !req.appUser) {
@@ -201,16 +294,52 @@ router.post('/checkout', requireAuth, async (req: AuthenticatedRequest, res) => 
     return;
   }
 
-  const dodoKey = process.env.DODO_API_KEY;
-  if (!dodoKey) {
+  // Rate limit checkout session creation per user (prevent spam/abuse)
+  if (!req.appUser.is_admin) {
+    const rate = checkRateLimit(`payments_checkout:${req.appUser.id}`, 12, 10 * 60 * 1000);
+    if (!rate.allowed) {
+      res.status(429).json({
+        error: 'Too many checkout attempts. Please wait a few minutes and try again.',
+        code: 'RATE_LIMITED',
+      });
+      return;
+    }
+  }
+
+  const pricingConfig = await getPricingConfig();
+  const sandboxAdminAllowed =
+    !pricingConfig.dodo_enabled &&
+    getDodoEnvironment() === 'test' &&
+    Boolean(req.appUser.is_admin);
+  if (!pricingConfig.dodo_enabled && !sandboxAdminAllowed) {
     res.status(503).json({
-      error: 'DODO_API_KEY is not configured yet. Add your Dodo Payments key in environment secrets to accept live/test payments.',
+      error: 'Payments are temporarily paused by administrator settings.',
+      code: 'PAYMENTS_DISABLED',
+    });
+    return;
+  }
+
+  const dodoKey = (process.env.DODO_API_KEY || '').trim();
+  const dodoBaseUrl = getDodoBaseUrl();
+  if (!dodoKey || !dodoBaseUrl) {
+    res.status(503).json({
+      error: 'Dodo Payments is not fully configured (requires DODO_API_KEY and DODO_ENVIRONMENT=test|live).',
       code: 'DODO_NOT_CONFIGURED',
     });
     return;
   }
 
   const { orderType, slug, currency } = req.body || {};
+
+  // Gate subscriptions behind Admin flag (credit-only launch)
+  if (orderType === 'subscription' && !pricingConfig.subscriptions_enabled) {
+    res.status(403).json({
+      error: 'Subscriptions are currently unavailable. CosmicCouncil operates on a credit-based wallet model.',
+      code: 'SUBSCRIPTIONS_DISABLED',
+    });
+    return;
+  }
+
   // Prefer USD so checkout matches the canonical 1,000 units = $1.00 USD wallet 1:1
   const selectedCurrency: SupportedCurrency =
     orderType === 'subscription'
@@ -219,13 +348,12 @@ router.post('/checkout', requireAuth, async (req: AuthenticatedRequest, res) => 
         : req.appUser.currency_pref || 'USD'
       : 'USD';
 
-  const pricingConfig = await getPricingConfig();
   let itemName = '';
   let priceMajor = 0;
   let creditsToGrant = 0;
   let targetTier: 'personal' | 'pro' | 'guru' | null = null;
   let normalizedType: 'credit_pack' | 'subscription' = 'credit_pack';
-  let customDodoProductId: string | undefined;
+  let packProductOverride: string | undefined;
 
   if (orderType === 'subscription') {
     const tier = pricingConfig.membership_tiers.find((t) => t.slug === slug && t.slug !== 'personal');
@@ -238,7 +366,7 @@ router.post('/checkout', requireAuth, async (req: AuthenticatedRequest, res) => 
     priceMajor = Number(tier.prices[selectedCurrency] ?? 0);
     creditsToGrant = Math.max(0, Math.round(Number(tier.includedMonthlyCredits) || 0));
     targetTier = tier.slug;
-    customDodoProductId = tier.dodo_product_id?.trim() || undefined;
+    packProductOverride = tier.dodo_product_id?.trim() || undefined;
   } else {
     const pack = pricingConfig.credit_packs.find((p) => p.slug === slug && p.is_active !== false);
     if (!pack) {
@@ -250,31 +378,68 @@ router.post('/checkout', requireAuth, async (req: AuthenticatedRequest, res) => 
     creditsToGrant = Math.max(0, Math.round(Number(pack.credits) || 0));
     priceMajor = Number(pack.prices.USD ?? 0);
     itemName = `CosmicCouncil Wallet Balance (${formatFixedUsd(creditsToGrant)})`;
-    customDodoProductId = pack.dodo_product_id?.trim() || undefined;
+    packProductOverride = pack.dodo_product_id?.trim() || undefined;
   }
 
-  if (!Number.isFinite(priceMajor) || priceMajor <= 0 || !Number.isFinite(creditsToGrant) || creditsToGrant <= 0) {
-    res.status(400).json({ error: 'Selected wallet funding option is not configured for checkout.' });
+  const effectiveMinUsd = Math.max(2, Number(pricingConfig.min_topup_usd) || 5);
+  if (
+    !Number.isFinite(priceMajor) ||
+    priceMajor <= 0 ||
+    (normalizedType === 'credit_pack' && priceMajor < effectiveMinUsd) ||
+    !Number.isFinite(creditsToGrant) ||
+    creditsToGrant <= 0
+  ) {
+    res.status(400).json({
+      error:
+        normalizedType === 'credit_pack' && priceMajor > 0 && priceMajor < effectiveMinUsd
+          ? `Minimum wallet top-up is $${effectiveMinUsd.toFixed(2)}.`
+          : 'Selected wallet funding option is not configured for checkout.',
+      code: 'INVALID_TOPUP_AMOUNT',
+    });
     return;
   }
 
-  const origin = `${req.protocol}://${req.get('host')}`;
-  const returnUrl = `${origin}/app/billing?payment=returned`;
+  const safeOrigin = resolveSafeAppOrigin(req);
+  if (!safeOrigin) {
+    res.status(503).json({
+      error: 'APP_URL must be configured for secure payment return redirects in live mode.',
+      code: 'APP_URL_NOT_CONFIGURED',
+    });
+    return;
+  }
+  const returnUrl = `${safeOrigin}/app/billing?payment=returned`;
 
-  // Optional mapping to pre-created Dodo Product IDs in Admin Pricing or env.
-  // Dodo Payments POST /checkouts requires a valid product_id on every product_cart item.
+  // Single PWYW product ID preferred for all credit packs (Admin Pricing or DODO_CREDITS_PRODUCT_ID).
+  // Per-pack/tier overrides remain supported strictly for backward compatibility / subscriptions.
+  const singlePwywProductId =
+    normalizedType === 'credit_pack'
+      ? (pricingConfig.dodo_credits_product_id || process.env.DODO_CREDITS_PRODUCT_ID || '').trim()
+      : '';
   const dodoProductEnvKey = `DODO_PRODUCT_${String(slug).toUpperCase()}`;
-  const configuredProductId = customDodoProductId || process.env[dodoProductEnvKey]?.trim() || '';
+  const configuredProductId =
+    singlePwywProductId || packProductOverride || (process.env[dodoProductEnvKey] || '').trim();
 
   if (!configuredProductId) {
     res.status(503).json({
-      error: `Checkout is not configured for "${slug}". Set a Dodo Product ID in Admin Pricing or configure ${dodoProductEnvKey}.`,
+      error: `Checkout is not configured. Set DODO_CREDITS_PRODUCT_ID (single PWYW product) in environment variables or Admin Pricing.`,
       code: 'DODO_PRODUCT_NOT_CONFIGURED',
     });
     return;
   }
 
+  const amountMinor = getSmallestUnitAmount(priceMajor);
+  const usingSinglePwyw = Boolean(singlePwywProductId && normalizedType === 'credit_pack');
+
   try {
+    const cartItem: Record<string, unknown> = {
+      product_id: configuredProductId,
+      quantity: 1,
+    };
+    if (usingSinglePwyw) {
+      // Dodo PWYW dynamic amount in minor currency units (cents); locked when session is created
+      cartItem.amount = amountMinor;
+    }
+
     const payload: Record<string, unknown> = {
       customer: {
         email: req.appUser.email,
@@ -282,19 +447,20 @@ router.post('/checkout', requireAuth, async (req: AuthenticatedRequest, res) => 
       },
       billing_currency: selectedCurrency,
       return_url: returnUrl,
-      product_cart: [{ product_id: configuredProductId, quantity: 1 }],
+      product_cart: [cartItem],
       metadata: {
         user_id: req.appUser.id,
         order_type: normalizedType,
-        package_slug: slug,
+        package_slug: String(slug),
         credits_to_grant: String(creditsToGrant),
         target_tier: targetTier || '',
         currency: selectedCurrency,
         amount_major: String(priceMajor),
+        amount_minor: String(amountMinor),
       },
     };
 
-    const dodoRes = await fetch(`${getDodoBaseUrl()}/checkouts`, {
+    const dodoRes = await fetch(`${dodoBaseUrl}/checkouts`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${dodoKey}`,
@@ -322,12 +488,17 @@ router.post('/checkout', requireAuth, async (req: AuthenticatedRequest, res) => 
       throw new Error('Dodo checkout did not return a payment or session reference.');
     }
 
+    const bonusCredits = Math.max(0, creditsToGrant - Math.round(priceMajor * 1000));
     const { error: orderInsertErr } = await supabaseAdmin.from('payment_orders').insert({
       user_id: req.appUser.id,
+      provider: 'dodo',
       dodo_payment_id: dodoRefId,
+      provider_session_id: dodoData.session_id || null,
       order_type: normalizedType,
       package_slug: String(slug),
       amount_paid: priceMajor,
+      base_amount_minor: amountMinor,
+      bonus_credits: bonusCredits,
       currency: selectedCurrency,
       credits_granted: creditsToGrant,
       status: 'pending',
@@ -336,6 +507,9 @@ router.post('/checkout', requireAuth, async (req: AuthenticatedRequest, res) => 
         item_name: itemName,
         session_id: dodoData.session_id || null,
         dodo_product_id: configuredProductId,
+        pwyw: usingSinglePwyw,
+        environment: getDodoEnvironment(),
+        tax_inclusive: true,
       },
     });
 
@@ -350,26 +524,30 @@ router.post('/checkout', requireAuth, async (req: AuthenticatedRequest, res) => 
     res.json({
       checkoutUrl: dodoData.checkout_url,
       dodoReferenceId: dodoRefId,
+      sessionId: dodoData.session_id || null,
     });
   } catch (err) {
+    logger.error('[payments] checkout session creation failed', { error: err });
     res.status(502).json({
-      error: err instanceof Error ? err.message : 'Unable to start payment session',
+      error: 'Unable to start payment session. Please try again.',
     });
   }
 });
 
 const PAYMENT_ORDER_WEBHOOK_COLUMNS =
-  'id, user_id, dodo_payment_id, order_type, package_slug, amount_paid, currency, credits_granted, status, metadata';
+  'id, user_id, dodo_payment_id, provider_session_id, order_type, package_slug, amount_paid, currency, credits_granted, refunded_amount_minor, status, metadata';
 
 export interface ReconcilablePaymentOrder {
   id: string;
   user_id: string;
   dodo_payment_id: string;
+  provider_session_id?: string | null;
   order_type: 'credit_pack' | 'subscription';
   package_slug: string | null;
   amount_paid: number | string;
   currency: string;
   credits_granted: number;
+  refunded_amount_minor?: number | null;
   status: string;
   metadata?: Record<string, unknown> | null;
 }
@@ -385,11 +563,16 @@ export interface DodoWebhookReconciliationResult {
   packageSlug?: string;
   targetTier?: 'personal' | 'pro' | 'guru' | null;
   userId?: string;
+  taxAmountMinor?: number;
+  settlementAmountMinor?: number | null;
+  settlementCurrency?: string | null;
 }
 
 /**
  * Pure reconciliation guard: verifies webhook event claims strictly against the
  * authoritative server-created payment_orders row before any wallet mutation.
+ * Supports tax-inclusive pricing (default true: validates gross total_amount >= order price)
+ * and fails closed when amount, currency, tax sanity, or environment checks fail.
  */
 export function evaluateDodoWebhookReconciliation(params: {
   order: ReconcilablePaymentOrder | null;
@@ -397,7 +580,12 @@ export function evaluateDodoWebhookReconciliation(params: {
   webhookOrderType?: string;
   webhookCurrency?: string;
   webhookTotalAmountMinor?: number | null;
+  webhookTaxAmountMinor?: number | null;
+  webhookSettlementAmountMinor?: number | null;
+  webhookSettlementCurrency?: string | null;
   webhookStatus?: string | null;
+  taxInclusive?: boolean;
+  activeEnvironment?: 'test' | 'live' | null;
 }): DodoWebhookReconciliationResult {
   const { order } = params;
   if (!order) {
@@ -417,6 +605,22 @@ export function evaluateDodoWebhookReconciliation(params: {
       action: 'reject',
       httpStatus: 409,
       reason: `order_not_pending_${order.status}`,
+    };
+  }
+
+  const orderMetaEnv =
+    typeof order.metadata?.environment === 'string'
+      ? order.metadata.environment.trim().toLowerCase()
+      : null;
+  if (
+    params.activeEnvironment &&
+    orderMetaEnv &&
+    orderMetaEnv !== params.activeEnvironment
+  ) {
+    return {
+      action: 'reject',
+      httpStatus: 409,
+      reason: 'environment_mismatch',
     };
   }
 
@@ -444,24 +648,57 @@ export function evaluateDodoWebhookReconciliation(params: {
   }
 
   const expectedCurrency = String(order.currency || '').trim().toUpperCase();
-  const receivedCurrency = String(params.webhookCurrency || expectedCurrency).trim().toUpperCase();
-  if (!expectedCurrency || receivedCurrency !== expectedCurrency) {
-    return { action: 'reject', httpStatus: 409, reason: 'currency_mismatch' };
-  }
-
+  const receivedCurrency = String(params.webhookCurrency || '').trim().toUpperCase();
+  const settlementCurrency = String(params.webhookSettlementCurrency || '').trim().toUpperCase();
   const expectedAmountMajor = Number(order.amount_paid);
-  if (!Number.isFinite(expectedAmountMajor) || expectedAmountMajor <= 0) {
+
+  if (!expectedCurrency || !Number.isFinite(expectedAmountMajor) || expectedAmountMajor <= 0) {
     return { action: 'reject', httpStatus: 409, reason: 'invalid_expected_amount' };
   }
 
-  if (
+  const expectedMinor = getSmallestUnitAmount(expectedAmountMajor);
+  const hasRawTax =
+    typeof params.webhookTaxAmountMinor === 'number' &&
+    Number.isFinite(params.webhookTaxAmountMinor);
+  if (hasRawTax && params.webhookTaxAmountMinor! < 0) {
+    return { action: 'reject', httpStatus: 409, reason: 'invalid_tax_amount' };
+  }
+  const taxMinor = hasRawTax ? Math.round(params.webhookTaxAmountMinor!) : 0;
+
+  // Fail closed when both total_amount and settlement_amount are missing
+  const hasTotalAmount =
     typeof params.webhookTotalAmountMinor === 'number' &&
-    Number.isFinite(params.webhookTotalAmountMinor)
-  ) {
-    const expectedMinor = getSmallestUnitAmount(expectedAmountMajor);
-    if (params.webhookTotalAmountMinor < expectedMinor) {
+    Number.isFinite(params.webhookTotalAmountMinor);
+  const hasSettlementAmount =
+    typeof params.webhookSettlementAmountMinor === 'number' &&
+    Number.isFinite(params.webhookSettlementAmountMinor);
+
+  if (!hasTotalAmount && !hasSettlementAmount) {
+    return { action: 'reject', httpStatus: 409, reason: 'missing_payment_amount' };
+  }
+
+  const taxInclusive = params.taxInclusive !== false;
+
+  if (receivedCurrency && receivedCurrency === expectedCurrency && hasTotalAmount) {
+    const grossMinor = Math.round(params.webhookTotalAmountMinor!);
+    if (taxMinor > grossMinor) {
+      return { action: 'reject', httpStatus: 409, reason: 'invalid_tax_amount' };
+    }
+    // Tax-inclusive (default): customer pays displayed gross amount with tax embedded.
+    // Tax-exclusive (opt-in): compare pre-tax base (gross - tax) against expectedMinor.
+    const comparableMinor = taxInclusive ? grossMinor : grossMinor - taxMinor;
+    if (comparableMinor < expectedMinor) {
       return { action: 'reject', httpStatus: 409, reason: 'amount_underpaid' };
     }
+  } else if (settlementCurrency && settlementCurrency === expectedCurrency && hasSettlementAmount) {
+    // Adaptive Currency checkout: buyer paid in local FX; validate settlement amount directly
+    // in the order's settlement currency (never subtract buyer-currency tax from USD settlement).
+    const settlementMinor = Math.round(params.webhookSettlementAmountMinor!);
+    if (settlementMinor < expectedMinor) {
+      return { action: 'reject', httpStatus: 409, reason: 'settlement_amount_underpaid' };
+    }
+  } else {
+    return { action: 'reject', httpStatus: 409, reason: 'currency_mismatch' };
   }
 
   const authoritativeCredits = Math.round(Number(order.credits_granted));
@@ -486,20 +723,31 @@ export function evaluateDodoWebhookReconciliation(params: {
     packageSlug: order.package_slug || 'wallet_10',
     targetTier,
     userId: order.user_id,
+    taxAmountMinor: taxMinor,
+    settlementAmountMinor: hasSettlementAmount ? Math.round(params.webhookSettlementAmountMinor!) : null,
+    settlementCurrency: settlementCurrency || null,
   };
 }
 
-// Verify Standard Webhooks / Dodo Payments HMAC-SHA256 signature cleanly
-function verifyDodoWebhookSignature(
+export const WEBHOOK_TIMESTAMP_TOLERANCE_SECONDS = 300; // ±5 min replay window
+
+// Verify Standard Webhooks / Dodo Payments HMAC-SHA256 signature + ±300s timestamp replay window
+export function verifyDodoWebhookSignature(
   rawBody: Buffer,
   headers: Request['headers'],
-  secret: string
+  secret: string,
+  nowUnixSeconds: number = Math.floor(Date.now() / 1000)
 ): boolean {
   const sigHeader = String(headers['webhook-signature'] || '');
   const msgId = String(headers['webhook-id'] || '');
   const msgTimestamp = String(headers['webhook-timestamp'] || '');
 
   if (!sigHeader || !msgId || !msgTimestamp) {
+    return false;
+  }
+
+  const tsNum = Number(msgTimestamp);
+  if (!Number.isFinite(tsNum) || Math.abs(nowUnixSeconds - tsNum) > WEBHOOK_TIMESTAMP_TOLERANCE_SECONDS) {
     return false;
   }
 
@@ -530,221 +778,370 @@ function verifyDodoWebhookSignature(
   });
 }
 
-// 3. Dodo Payments Webhook Handler (Raw body required for HMAC signature verification)
+// 3. Dodo Payments Webhook Handler (Single route: /api/payments/webhook; raw body required)
 export const dodoWebhookHandler = async (req: Request, res: Response): Promise<void> => {
-    const supabaseAdmin = getSupabaseAdmin();
-    if (!supabaseAdmin) {
-      res.status(503).json({ error: 'Backend unavailable' });
-      return;
-    }
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
 
-    // Fail closed: never process webhooks without a configured verification secret
-    const webhookSecret = (process.env.DODO_WEBHOOK_SECRET || '').trim();
-    if (!webhookSecret) {
-      res.status(503).json({ error: 'Webhook verification secret is not configured.' });
-      return;
-    }
+  // Fail closed: never process webhooks without a configured verification secret
+  const webhookSecret = (process.env.DODO_WEBHOOK_SECRET || '').trim();
+  if (!webhookSecret) {
+    res.status(503).json({ error: 'Webhook verification secret is not configured.' });
+    return;
+  }
 
-    const rawBuffer = Buffer.isBuffer(req.body)
-      ? req.body
-      : Buffer.from(JSON.stringify(req.body || {}));
+  const rawBuffer = Buffer.isBuffer(req.body)
+    ? req.body
+    : Buffer.from(JSON.stringify(req.body || {}));
 
-    const valid = verifyDodoWebhookSignature(rawBuffer, req.headers, webhookSecret);
-    if (!valid) {
-      res.status(401).json({ error: 'Invalid webhook signature' });
-      return;
-    }
+  const valid = verifyDodoWebhookSignature(rawBuffer, req.headers, webhookSecret);
+  if (!valid) {
+    res.status(401).json({ error: 'Invalid or expired webhook signature' });
+    return;
+  }
 
-    let event: {
-      type?: string;
-      data?: {
-        payment_id?: string;
-        subscription_id?: string;
-        checkout_session_id?: string;
-        status?: string;
-        total_amount?: number;
-        currency?: string;
-        metadata?: Record<string, string>;
-      };
+  const webhookEventId = String(req.headers['webhook-id'] || '').trim() || null;
+
+  let event: {
+    type?: string;
+    data?: {
+      payment_id?: string;
+      refund_id?: string;
+      dispute_id?: string;
+      subscription_id?: string;
+      checkout_session_id?: string;
+      status?: string;
+      amount?: number;
+      total_amount?: number;
+      tax?: number;
+      settlement_amount?: number;
+      settlement_currency?: string;
+      currency?: string;
+      error_message?: string;
+      reason?: string;
+      metadata?: Record<string, string>;
+    };
+  };
+
+  try {
+    event = JSON.parse(rawBuffer.toString('utf8'));
+  } catch {
+    res.status(400).json({ error: 'Malformed JSON webhook body' });
+    return;
+  }
+
+  const eventType = String(event.type || '').trim();
+  const data = event.data || {};
+  const meta = data.metadata || {};
+
+  const SUPPORTED_EVENTS = new Set([
+    'payment.succeeded',
+    'payment.failed',
+    'refund.succeeded',
+    'refund.failed',
+    'dispute.opened',
+    'dispute.won',
+    'dispute.lost',
+    'dispute.expired',
+    'dispute.cancelled',
+    'subscription.active',
+    'subscription.renewed',
+  ]);
+
+  if (!SUPPORTED_EVENTS.has(eventType)) {
+    res.json({ received: true, ignored: eventType });
+    return;
+  }
+
+  const paymentId = typeof data.payment_id === 'string' ? data.payment_id.trim() : '';
+  const checkoutSessionId =
+    typeof data.checkout_session_id === 'string' ? data.checkout_session_id.trim() : '';
+  const subscriptionId =
+    typeof data.subscription_id === 'string' ? data.subscription_id.trim() : '';
+  const primaryRef = paymentId || checkoutSessionId || subscriptionId;
+
+  if (!primaryRef) {
+    res.status(400).json({ error: 'Missing payment reference' });
+    return;
+  }
+
+  try {
+    const findOrder = async (): Promise<ReconcilablePaymentOrder | null> => {
+      const refCandidates = Array.from(
+        new Set([primaryRef, checkoutSessionId, subscriptionId].filter(Boolean))
+      );
+      for (const ref of refCandidates) {
+        const { data: row } = await supabaseAdmin
+          .from('payment_orders')
+          .select(PAYMENT_ORDER_WEBHOOK_COLUMNS)
+          .eq('dodo_payment_id', ref)
+          .maybeSingle();
+        if (row) return row as unknown as ReconcilablePaymentOrder;
+      }
+      if (checkoutSessionId) {
+        const { data: byCol } = await supabaseAdmin
+          .from('payment_orders')
+          .select(PAYMENT_ORDER_WEBHOOK_COLUMNS)
+          .eq('provider_session_id', checkoutSessionId)
+          .maybeSingle();
+        if (byCol) return byCol as unknown as ReconcilablePaymentOrder;
+
+        const { data: bySessionMeta } = await supabaseAdmin
+          .from('payment_orders')
+          .select(PAYMENT_ORDER_WEBHOOK_COLUMNS)
+          .eq('metadata->>session_id', checkoutSessionId)
+          .maybeSingle();
+        if (bySessionMeta) return bySessionMeta as unknown as ReconcilablePaymentOrder;
+      }
+      return null;
     };
 
-    try {
-      event = JSON.parse(rawBuffer.toString('utf8'));
-    } catch {
-      res.status(400).json({ error: 'Malformed JSON webhook body' });
-      return;
-    }
+    const existingOrder = await findOrder();
 
-    const eventType = event.type || '';
-    const data = event.data || {};
-    const meta = data.metadata || {};
-
-    // Process only successful payment or subscription activation events
+    // Handle non-success lifecycle events atomically via reverse_payment_order_atomic
     if (
-      eventType !== 'payment.succeeded' &&
-      eventType !== 'subscription.active' &&
-      eventType !== 'subscription.renewed'
+      eventType === 'payment.failed' ||
+      eventType === 'refund.succeeded' ||
+      eventType === 'refund.failed' ||
+      eventType.startsWith('dispute.')
     ) {
-      res.json({ received: true, ignored: eventType });
-      return;
-    }
-
-    const paymentId = typeof data.payment_id === 'string' ? data.payment_id.trim() : '';
-    const checkoutSessionId =
-      typeof data.checkout_session_id === 'string' ? data.checkout_session_id.trim() : '';
-    const subscriptionId =
-      typeof data.subscription_id === 'string' ? data.subscription_id.trim() : '';
-    const primaryRef = paymentId || checkoutSessionId || subscriptionId;
-
-    if (!primaryRef) {
-      res.status(400).json({ error: 'Missing payment reference' });
-      return;
-    }
-
-    try {
-      // Look up authoritative server-created payment_orders row (by payment_id, then session_id)
-      const findOrder = async (): Promise<ReconcilablePaymentOrder | null> => {
-        const refCandidates = Array.from(
-          new Set([primaryRef, checkoutSessionId, subscriptionId].filter(Boolean))
-        );
-        for (const ref of refCandidates) {
-          const { data: row } = await supabaseAdmin
-            .from('payment_orders')
-            .select(PAYMENT_ORDER_WEBHOOK_COLUMNS)
-            .eq('dodo_payment_id', ref)
-            .maybeSingle();
-          if (row) return row as unknown as ReconcilablePaymentOrder;
-        }
-        if (checkoutSessionId) {
-          const { data: bySessionMeta } = await supabaseAdmin
-            .from('payment_orders')
-            .select(PAYMENT_ORDER_WEBHOOK_COLUMNS)
-            .eq('metadata->>session_id', checkoutSessionId)
-            .maybeSingle();
-          if (bySessionMeta) return bySessionMeta as unknown as ReconcilablePaymentOrder;
-        }
-        return null;
-      };
-
-      const existingOrder = await findOrder();
-      const reconciliation = evaluateDodoWebhookReconciliation({
-        order: existingOrder,
-        webhookUserId: typeof meta.user_id === 'string' ? meta.user_id.trim() : undefined,
-        webhookOrderType: typeof meta.order_type === 'string' ? meta.order_type.trim() : undefined,
-        webhookCurrency: typeof data.currency === 'string' ? data.currency : meta.currency,
-        webhookTotalAmountMinor:
-          typeof data.total_amount === 'number' ? data.total_amount : null,
-        webhookStatus: data.status || null,
-      });
-
-      if (reconciliation.action === 'idempotent') {
-        res.json({ received: true, idempotent: true });
-        return;
-      }
-
-      if (reconciliation.action === 'reject' || !existingOrder) {
-        res.status(reconciliation.httpStatus).json({
+      if (!existingOrder) {
+        res.status(409).json({
           received: true,
-          error: 'Payment order could not be reconciled for wallet grant.',
-          code: reconciliation.reason || 'reconciliation_rejected',
+          error: 'Payment order not found for lifecycle event.',
+          code: 'unmatched_payment_order',
         });
         return;
       }
 
-      const userId = reconciliation.userId!;
-      const creditsToGrant = reconciliation.creditsToGrant!;
-      const amountPaid = reconciliation.amountPaid!;
-      const currency = reconciliation.currency!;
-      const orderType = reconciliation.orderType!;
-      const packageSlug = reconciliation.packageSlug!;
-      const targetTier = reconciliation.targetTier;
-      const grantReferenceId = paymentId || existingOrder.dodo_payment_id;
-
-      // Atomically transition pending -> succeeded so concurrent webhooks cannot double-grant
-      const { data: locked, error: lockErr } = await supabaseAdmin
-        .from('payment_orders')
-        .update({
-          status: 'succeeded',
-          ...(paymentId && existingOrder.dodo_payment_id !== paymentId
-            ? { dodo_payment_id: paymentId }
-            : {}),
-        })
-        .eq('id', existingOrder.id)
-        .eq('status', 'pending')
-        .select('id')
-        .maybeSingle();
-
-      if (lockErr || !locked) {
-        res.json({ received: true, idempotent: true });
+      // Defense-in-depth: block cross-environment lifecycle events (test vs live)
+      const activeEnv = getDodoEnvironment();
+      const orderMetaEnv =
+        typeof existingOrder.metadata?.environment === 'string'
+          ? existingOrder.metadata.environment.trim().toLowerCase()
+          : null;
+      if (activeEnv && orderMetaEnv && orderMetaEnv !== activeEnv) {
+        res.status(409).json({
+          received: true,
+          error: 'Payment order environment does not match active gateway mode.',
+          code: 'environment_mismatch',
+        });
         return;
       }
 
-      // Grant wallet balance atomically using strictly server-reconciled credits_granted
-      const { error: grantErr } = await supabaseAdmin.rpc('grant_user_credits', {
-        p_user_id: userId,
-        p_amount: creditsToGrant,
-        p_tx_type: orderType === 'subscription' ? 'subscription_grant' : 'purchase',
-        p_reference_id: grantReferenceId,
-        p_description:
-          orderType === 'subscription'
-            ? `Membership (${packageSlug})`
-            : `Wallet Balance Top-Up (${formatFixedUsd(creditsToGrant)})`,
-      });
+      let newStatus = existingOrder.status;
+      let clawbackCredits = 0;
+      let refundAmountMinor = 0;
+      let disputeStatus: string | null = null;
+      let failureReason: string | null = null;
+      let description = `Dodo event ${eventType}`;
 
-      if (grantErr) {
-        // Revert order to pending so webhook retry can safely complete the grant
-        await supabaseAdmin
-          .from('payment_orders')
-          .update({ status: 'pending' })
-          .eq('id', existingOrder.id)
-          .eq('status', 'succeeded');
-        throw new Error(grantErr.message || 'Failed to grant wallet balance');
+      if (eventType === 'payment.failed') {
+        if (existingOrder.status !== 'pending') {
+          res.json({ received: true, idempotent: true });
+          return;
+        }
+        newStatus = 'failed';
+        failureReason = String(data.error_message || data.reason || 'payment_failed').slice(0, 240);
+      } else if (eventType === 'refund.succeeded') {
+        const expectedMinor = Math.max(1, getSmallestUnitAmount(Number(existingOrder.amount_paid)));
+        const prevRefundedMinor = Math.max(0, Math.round(Number(existingOrder.refunded_amount_minor || 0)));
+        const totalCredits = Math.max(0, Math.round(Number(existingOrder.credits_granted || 0)));
+        const prevClawedCredits = Math.min(
+          totalCredits,
+          Math.round((totalCredits * prevRefundedMinor) / expectedMinor)
+        );
+        const remainingMinor = Math.max(0, expectedMinor - prevRefundedMinor);
+        const thisRefundMinor =
+          typeof data.amount === 'number' && Number.isFinite(data.amount) && data.amount > 0
+            ? Math.round(data.amount)
+            : remainingMinor;
+        const cumulativeRefundMinor = Math.min(expectedMinor, prevRefundedMinor + thisRefundMinor);
+        const isPartial = cumulativeRefundMinor < expectedMinor;
+        refundAmountMinor = cumulativeRefundMinor;
+        newStatus = isPartial ? 'partially_refunded' : 'refunded';
+        const remainingCredits = Math.max(0, totalCredits - prevClawedCredits);
+        clawbackCredits = isPartial
+          ? Math.min(remainingCredits, Math.round((totalCredits * thisRefundMinor) / expectedMinor))
+          : remainingCredits;
+        description = isPartial
+          ? `Partial refund adjustment (${data.refund_id || primaryRef})`
+          : `Full refund adjustment (${data.refund_id || primaryRef})`;
+      } else if (eventType === 'refund.failed') {
+        // Keep order status unchanged; record event idempotently
+        res.json({ received: true, recorded: true, eventType });
+        return;
+      } else if (eventType === 'dispute.opened') {
+        newStatus = 'disputed';
+        disputeStatus = 'opened';
+      } else if (eventType === 'dispute.won' || eventType === 'dispute.cancelled') {
+        newStatus = 'succeeded';
+        disputeStatus = eventType === 'dispute.won' ? 'won' : 'cancelled';
+      } else if (eventType === 'dispute.lost' || eventType === 'dispute.expired') {
+        newStatus = 'refunded';
+        disputeStatus = eventType === 'dispute.lost' ? 'lost' : 'expired';
+        const expectedMinor = Math.max(1, getSmallestUnitAmount(Number(existingOrder.amount_paid)));
+        const prevRefundedMinor = Math.max(0, Math.round(Number(existingOrder.refunded_amount_minor || 0)));
+        const totalCredits = Math.max(0, Math.round(Number(existingOrder.credits_granted || 0)));
+        const prevClawedCredits = Math.min(
+          totalCredits,
+          Math.round((totalCredits * prevRefundedMinor) / expectedMinor)
+        );
+        clawbackCredits = Math.max(0, totalCredits - prevClawedCredits);
+        refundAmountMinor = expectedMinor;
+        description = `Chargeback/dispute lost adjustment (${data.dispute_id || primaryRef})`;
       }
 
-      // Upgrade membership tier if subscription checkout
-      if (targetTier && ['pro', 'guru'].includes(targetTier)) {
-        await supabaseAdmin
-          .from('users')
-          .update({ tier: targetTier, updated_at: new Date().toISOString() })
-          .eq('id', userId);
+      const revRef = data.refund_id || data.dispute_id || `${primaryRef}:${eventType}`;
+      const { data: revRes, error: revErr } = await supabaseAdmin.rpc('reverse_payment_order_atomic', {
+        p_order_id: existingOrder.id,
+        p_event_type: eventType,
+        p_new_status: newStatus,
+        p_refund_amount_minor: refundAmountMinor,
+        p_clawback_credits: clawbackCredits,
+        p_reference_id: revRef,
+        p_description: description,
+        p_event_id: webhookEventId,
+        p_provider: 'dodo',
+        p_dispute_status: disputeStatus,
+        p_failure_reason: failureReason,
+      });
+
+      if (revErr) {
+        res.status(503).json({
+          error: 'Payment reversal RPC unavailable or failed.',
+          code: 'REVERSAL_RPC_FAILED',
+        });
+        return;
       }
 
-      // Trigger payment-gated referral reward only if enabled in Admin settings
-      await rewardReferralIfEligible(userId);
-
-      // Emit lifecycle event for online top-up (inbox + Resend email receipt, error-isolated)
-      const { data: userRow } = await supabaseAdmin
-        .from('users')
-        .select('email, full_name')
-        .eq('id', userId)
-        .maybeSingle();
-
-      const { emitLifecycleEvent } = await import('../services/notifications');
-      void emitLifecycleEvent({
-        eventKey: 'wallet.topup.online',
-        userId,
-        recipientEmail: userRow?.email || null,
-        dedupeKey: `wallet.topup.online:${grantReferenceId}`,
-        actionUrl: '/app/billing',
-        vars: {
-          userName: userRow?.full_name || 'Seeker',
-          packageLabel: packageSlug,
-          amountFormatted: `$${(creditsToGrant / 1000).toFixed(2)}`,
-          creditsAmount: creditsToGrant.toLocaleString(),
-          currency,
-          amountPaid: Number(amountPaid || 0).toLocaleString(),
-          orderId: grantReferenceId,
-        },
-        metadata: { grantReferenceId, packageSlug, creditsToGrant },
-      });
-
-      res.json({ received: true, processed: true });
-    } catch (err) {
-      res.status(500).json({
-        error: err instanceof Error ? err.message : 'Webhook processing failed',
-      });
+      res.json({ received: true, processed: true, eventType, result: revRes });
+      return;
     }
-  };
+
+    // Success events (payment.succeeded / subscription.active / subscription.renewed)
+    const reconciliation = evaluateDodoWebhookReconciliation({
+      order: existingOrder,
+      webhookUserId: typeof meta.user_id === 'string' ? meta.user_id.trim() : undefined,
+      webhookOrderType: typeof meta.order_type === 'string' ? meta.order_type.trim() : undefined,
+      webhookCurrency: typeof data.currency === 'string' ? data.currency : meta.currency,
+      webhookTotalAmountMinor:
+        typeof data.total_amount === 'number' ? data.total_amount : null,
+      webhookTaxAmountMinor:
+        typeof data.tax === 'number' ? data.tax : null,
+      webhookSettlementAmountMinor:
+        typeof data.settlement_amount === 'number' ? data.settlement_amount : null,
+      webhookSettlementCurrency:
+        typeof data.settlement_currency === 'string' ? data.settlement_currency : null,
+      webhookStatus: data.status || null,
+      taxInclusive: true,
+      activeEnvironment: getDodoEnvironment(),
+    });
+
+    if (reconciliation.action === 'idempotent') {
+      res.json({ received: true, idempotent: true });
+      return;
+    }
+
+    if (reconciliation.action === 'reject' || !existingOrder) {
+      res.status(reconciliation.httpStatus).json({
+        received: true,
+        error: 'Payment order could not be reconciled for wallet grant.',
+        code: reconciliation.reason || 'reconciliation_rejected',
+      });
+      return;
+    }
+
+    const userId = reconciliation.userId!;
+    const creditsToGrant = reconciliation.creditsToGrant!;
+    const amountPaid = reconciliation.amountPaid!;
+    const currency = reconciliation.currency!;
+    const orderType = reconciliation.orderType!;
+    const packageSlug = reconciliation.packageSlug!;
+    const targetTier = reconciliation.targetTier;
+    const grantReferenceId = paymentId || existingOrder.dodo_payment_id;
+    const txType = orderType === 'subscription' ? 'subscription_grant' : 'purchase';
+
+    // Single-transaction atomic settlement + wallet grant + webhook deduplication
+    const { data: settleRes, error: settleErr } = await supabaseAdmin.rpc('settle_payment_order_atomic', {
+      p_order_id: existingOrder.id,
+      p_provider_payment_id: grantReferenceId,
+      p_tx_type: txType,
+      p_description:
+        orderType === 'subscription'
+          ? `Membership (${packageSlug})`
+          : `Wallet Balance Top-Up (${formatFixedUsd(creditsToGrant)})`,
+      p_event_id: webhookEventId,
+      p_provider: 'dodo',
+      p_tax_amount_minor: reconciliation.taxAmountMinor || 0,
+      p_settlement_amount_minor: reconciliation.settlementAmountMinor ?? null,
+      p_settlement_currency: reconciliation.settlementCurrency ?? null,
+      p_target_tier: targetTier,
+    });
+
+    if (settleErr) {
+      res.status(503).json({
+        error: 'Atomic payment settlement RPC unavailable. Apply migration 061 before enabling live payments.',
+        code: 'SETTLEMENT_RPC_FAILED',
+      });
+      return;
+    }
+
+    const settlePayload = (settleRes || {}) as { ok?: boolean; idempotent?: boolean; error?: string };
+    if (settlePayload.ok === false) {
+      res.status(409).json({
+        received: true,
+        error: 'Payment settlement rejected.',
+        code: settlePayload.error || 'settlement_rejected',
+      });
+      return;
+    }
+
+    if (settlePayload.idempotent) {
+      res.json({ received: true, idempotent: true });
+      return;
+    }
+
+    // Trigger payment-gated referral reward only if enabled in Admin settings
+    await rewardReferralIfEligible(userId);
+
+    // Emit lifecycle event for online top-up (inbox + Resend email receipt, error-isolated)
+    const { data: userRow } = await supabaseAdmin
+      .from('users')
+      .select('email, full_name')
+      .eq('id', userId)
+      .maybeSingle();
+
+    const { emitLifecycleEvent } = await import('../services/notifications');
+    void emitLifecycleEvent({
+      eventKey: 'wallet.topup.online',
+      userId,
+      recipientEmail: userRow?.email || null,
+      dedupeKey: `wallet.topup.online:${grantReferenceId}`,
+      actionUrl: '/app/billing',
+      vars: {
+        userName: userRow?.full_name || 'Seeker',
+        packageLabel: packageSlug,
+        amountFormatted: `$${(creditsToGrant / 1000).toFixed(2)}`,
+        creditsAmount: creditsToGrant.toLocaleString(),
+        currency,
+        amountPaid: Number(amountPaid || 0).toLocaleString(),
+        orderId: grantReferenceId,
+      },
+      metadata: { grantReferenceId, packageSlug, creditsToGrant },
+    });
+
+    res.json({ received: true, processed: true });
+  } catch (err) {
+    logger.error('[payments] webhook processing failed', { error: err });
+    res.status(500).json({
+      error: 'Webhook processing failed',
+    });
+  }
+};
 
 export const dodoWebhookMiddleware = [
   express.raw({ type: 'application/json' }),

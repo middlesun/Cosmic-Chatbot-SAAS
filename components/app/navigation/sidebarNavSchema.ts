@@ -563,6 +563,14 @@ export function buildHomeWorkspaceNavSchema(options?: SidebarNavBuildOptions): S
     },
     {
       kind: 'link',
+      id: 'home-nav-store',
+      label: 'Store',
+      to: '/app/store',
+      icon: 'shopping-bag',
+      activeMatchPaths: ['/app/store'],
+    },
+    {
+      kind: 'link',
       id: 'home-nav-videos',
       label: 'Videos',
       to: '/app/videos',
@@ -677,7 +685,7 @@ export function buildSidebarNavSchema(_options?: SidebarNavBuildOptions): Sideba
           to: '/app/store',
           icon: 'shopping-bag',
           activeMatchPaths: ['/app/store'],
-          implemented: false,
+          implemented: true,
         },
       ],
     },

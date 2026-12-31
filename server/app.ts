@@ -125,19 +125,29 @@ export function createExpressApp(): Express {
       const pricing = await getPricingConfig();
       res.setHeader('Cache-Control', 'public, max-age=120, s-maxage=300, stale-while-revalidate=600');
       res.json({
+        subscriptionsEnabled: pricing.subscriptions_enabled,
+        dodoEnabled: pricing.dodo_enabled,
+        minTopupUsd: pricing.min_topup_usd,
         signupWelcomeCredits: pricing.signup_welcome_credits,
         referralRewardCredits: pricing.referral_reward_credits,
         maxProfilesPerAccount: pricing.max_profiles_per_account,
+        chartActivationCredits: pricing.chart_activation_credits,
+        chartIntelligencePaywallEnabled: pricing.chart_intelligence_paywall_enabled,
+        chartIntelligenceUnlockCredits: pricing.chart_intelligence_unlock_credits,
+        portableMdPackCredits: pricing.portable_md_pack_credits,
+        portableMdTemporalRefreshCredits: pricing.portable_md_temporal_refresh_credits,
         checkoutCurrency: 'USD',
-        tiers: pricing.membership_tiers.map((t) => ({
-          slug: t.slug,
-          name: t.name,
-          profileLimit: pricing.max_profiles_per_account,
-          activationCostCredits: t.activationCostCredits,
-          includedMonthlyCredits: t.includedMonthlyCredits,
-          prices: t.prices,
-          features: t.features,
-        })),
+        tiers: pricing.subscriptions_enabled
+          ? pricing.membership_tiers.map((t) => ({
+              slug: t.slug,
+              name: t.name,
+              profileLimit: pricing.max_profiles_per_account,
+              activationCostCredits: t.activationCostCredits,
+              includedMonthlyCredits: t.includedMonthlyCredits,
+              prices: t.prices,
+              features: t.features,
+            }))
+          : [],
         creditPacks: pricing.credit_packs
           .filter((p) => p.is_active !== false)
           .map((p) => {
@@ -212,7 +222,22 @@ export function createExpressApp(): Express {
         freeAstrologyApi: Boolean((process.env.FREE_ASTROLOGY_API_KEY || '').trim()),
         freeAstroApi: Boolean((process.env.FREE_ASTRO_API_KEY || '').trim()),
         astrowayApi: Boolean((process.env.ASTROWAY_API_KEY || '').trim()),
-        dodoPayments: Boolean(process.env.DODO_API_KEY),
+        dodoPayments: Boolean(
+          (process.env.DODO_API_KEY || '').trim() &&
+          (process.env.DODO_WEBHOOK_SECRET || '').trim() &&
+          (process.env.DODO_CREDITS_PRODUCT_ID || '').trim()
+        ),
+        dodoConfiguredDetails: {
+          apiKey: Boolean((process.env.DODO_API_KEY || '').trim()),
+          webhookSecret: Boolean((process.env.DODO_WEBHOOK_SECRET || '').trim()),
+          creditsProductId: Boolean((process.env.DODO_CREDITS_PRODUCT_ID || '').trim()),
+          environment:
+            process.env.DODO_ENVIRONMENT === 'live'
+              ? 'live'
+              : process.env.DODO_ENVIRONMENT === 'test'
+              ? 'test'
+              : 'unconfigured',
+        },
         resend: Boolean(process.env.RESEND_API_KEY),
         sanityBlog: isSanityConfigured(),
       },

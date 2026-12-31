@@ -6,8 +6,9 @@ import { useWorkspaceDirectory } from './WorkspaceDirectoryContext';
 import CompanionDiscoveryControls from './CompanionDiscoveryControls';
 import CompanionProfileSheet from './CompanionProfileSheet';
 import ExperienceCard from './ExperienceCard';
+import { HomeCouncilQuickAsk } from './home/HomeCouncilQuickAsk';
+import { HomeSectionHeading } from './home/HomeVisualPrimitives';
 import {
-  COMPANION_LABEL_PLURAL,
   COMPANION_LABEL_SINGULAR,
   isConsultantCatalogEntryAllowed,
   matchesCompanionDiscoveryFilter,
@@ -21,7 +22,6 @@ import {
 import {
   makeExperienceKey,
   searchExperienceDirectory,
-  type ExperienceEntry,
 } from '../../lib/experienceDirectory';
 
 interface UnifiedFilterTagDef {
@@ -104,14 +104,19 @@ const CompanionsPage: React.FC = () => {
   const {
     chatEntries,
     companions,
+    councilExperts,
     lightConversations,
     chatBridge,
     isLoadingCatalog,
     isFavorite,
     toggleFavorite,
     recordVisit,
-    queueChatLaunch,
   } = useWorkspaceDirectory();
+
+  const activeProfileLabel =
+    activeProfileCtx?.activeProfile?.short_name?.trim() ||
+    activeProfileCtx?.activeProfile?.name?.trim() ||
+    null;
 
   const [activeGroup, setActiveGroup] = useState<CompanionDiscoveryTabId>('spiritual_guides');
   const [activeUnifiedTag, setActiveUnifiedTag] = useState<string>('all');
@@ -134,17 +139,6 @@ const CompanionsPage: React.FC = () => {
       })
       .sort((a, b) => (a.sort_order ?? 999) - (b.sort_order ?? 999) || a.name.localeCompare(b.name));
   }, [companions, isAdmin]);
-
-  // Vedic & Western core astrologers pinned on top of the unified directory
-  const coreCouncilEntries = useMemo(() => {
-    const entries = chatEntries.filter((e) => Boolean(e.expertSlug));
-    const rank = (entry: ExperienceEntry) => {
-      if (entry.expertSlug === 'vedic_astrologer' || entry.tradition === 'vedic') return 0;
-      if (entry.expertSlug === 'western_astrologer' || entry.tradition === 'western') return 1;
-      return 2;
-    };
-    return [...entries].sort((a, b) => rank(a) - rank(b));
-  }, [chatEntries]);
 
   // Find latest previous conversation per core expert (strict expert_slug match for tradition isolation)
   const latestConversationIdByExpert = useMemo(() => {
@@ -232,22 +226,6 @@ const CompanionsPage: React.FC = () => {
       return true;
     });
   }, [visibleCompanions, chatEntries, searchQuery, activeGroup, activeUnifiedTag]);
-
-  const handleContinueCoreExpert = (entry: ExperienceEntry, conversationId: string) => {
-    recordVisit(entry, conversationId);
-    navigate(`/app/chat/${encodeURIComponent(conversationId)}`);
-  };
-
-  const handleStartNewCoreExpert = (entry: ExperienceEntry) => {
-    recordVisit(entry);
-    queueChatLaunch({
-      kind: 'expert',
-      expertSlug: entry.expertSlug,
-      profileId: activeProfileCtx?.activeProfileId || null,
-    });
-    const sep = entry.destination.includes('?') ? '&' : '?';
-    navigate(`${entry.destination}${sep}new=1`);
-  };
 
   const handleStartPresetCompanion = async (
     card: PublicCompanionCard,
@@ -367,28 +345,43 @@ const CompanionsPage: React.FC = () => {
         </div>
       )}
 
-      {/* Unified Search + Single Deduplicated Tag Toolbar */}
-      <section className="rounded-[20px] border border-[rgba(61,56,48,0.10)] bg-[#F3EFE7] px-3.5 py-3 sm:px-4 sm:py-3.5">
-        <CompanionDiscoveryControls
-          cards={visibleCompanions}
-          activeGroup={activeGroup}
-          onChangeGroup={setActiveGroup}
-          searchQuery={searchQuery}
-          onChangeSearchQuery={setSearchQuery}
-          unifiedTags={UNIFIED_FILTER_TAGS.map((t) => ({
-            id: t.id,
-            label: t.label,
-            title: t.title,
-          }))}
-          activeUnifiedTag={activeUnifiedTag}
-          onChangeUnifiedTag={setActiveUnifiedTag}
-          singleRowFiltersOnMobile
+      {/* Main Council Astrologers — shared Ask a question module (independent of Companion filters below) */}
+      <section aria-label="Ask a question">
+        <HomeCouncilQuickAsk
+          companions={companions}
+          chatEntries={chatEntries}
+          councilExperts={councilExperts}
+          profileId={activeProfileCtx?.activeProfileId || null}
+          profileLabel={activeProfileLabel}
+          latestConversationIdByExpert={latestConversationIdByExpert}
+          layout="wide"
+          heading="Ask a question"
         />
       </section>
 
-      {/* Unified Directory Grid — Vedic & Western always pinned on top */}
-      <section className="space-y-4">
-        {isLoadingCatalog && visibleCompanions.length === 0 && coreCouncilEntries.length === 0 ? (
+      {/* Specialist Companions — strictly database companions, independently searchable & tag-filterable */}
+      <section className="space-y-4 pt-1">
+        <HomeSectionHeading title="Specialist Companions" />
+
+        <div className="rounded-[20px] border border-[rgba(61,56,48,0.10)] bg-[#F3EFE7] px-3.5 py-3 sm:px-4 sm:py-3.5">
+          <CompanionDiscoveryControls
+            cards={visibleCompanions}
+            activeGroup={activeGroup}
+            onChangeGroup={setActiveGroup}
+            searchQuery={searchQuery}
+            onChangeSearchQuery={setSearchQuery}
+            unifiedTags={UNIFIED_FILTER_TAGS.map((t) => ({
+              id: t.id,
+              label: t.label,
+              title: t.title,
+            }))}
+            activeUnifiedTag={activeUnifiedTag}
+            onChangeUnifiedTag={setActiveUnifiedTag}
+            singleRowFiltersOnMobile
+          />
+        </div>
+
+        {isLoadingCatalog && visibleCompanions.length === 0 ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
             {[0, 1, 2].map((idx) => (
               <div
@@ -412,52 +405,6 @@ const CompanionsPage: React.FC = () => {
             key={`${activeGroup}:${activeUnifiedTag}:${searchQuery.trim()}`}
             className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5"
           >
-            {/* Vedic & Western main cards always pinned at the top of the directory */}
-            {coreCouncilEntries.map((entry, idx) => {
-              const previousConvId = entry.expertSlug
-                ? latestConversationIdByExpert[entry.expertSlug] || null
-                : null;
-              return (
-                <div
-                  key={entry.id}
-                  className="min-w-0 flex flex-col [&>*]:flex-1 animate-cc-card-float"
-                  style={{ animationDelay: `${Math.min(idx * 42, 420)}ms` }}
-                >
-                  <ExperienceCard
-                    variant="chat"
-                    title={entry.title}
-                    subtitle={entry.subtitle}
-                    traditionLabel={
-                      entry.tradition === 'vedic'
-                        ? 'Vedic Sidereal'
-                        : entry.tradition === 'western'
-                        ? 'Western Tropical'
-                        : null
-                    }
-                    monogramPalette={entry.monogramPalette}
-                    avatarUrl={entry.avatarUrl}
-                    actionLabel={previousConvId ? 'Continue Chat' : 'New Chat'}
-                    onOpen={() => {
-                      if (previousConvId) {
-                        handleContinueCoreExpert(entry, previousConvId);
-                      } else {
-                        handleStartNewCoreExpert(entry);
-                      }
-                    }}
-                    secondaryActionLabel={previousConvId ? 'New Chat' : undefined}
-                    onSecondaryAction={
-                      previousConvId ? () => handleStartNewCoreExpert(entry) : undefined
-                    }
-                    isFavorite={isFavorite(entry.id)}
-                    onToggleFavorite={(e) => {
-                      e.stopPropagation();
-                      toggleFavorite(entry);
-                    }}
-                  />
-                </div>
-              );
-            })}
-
             {filteredCompanions.map((card, idx) => {
               const key = makeExperienceKey('chat', card.slug);
               const traditionLabel = inferCompanionTraditionLabel(card);
@@ -470,7 +417,7 @@ const CompanionsPage: React.FC = () => {
                   key={`${activeGroup}:${activeUnifiedTag}:${card.id || card.slug}`}
                   className="min-w-0 flex flex-col [&>*]:flex-1 animate-cc-card-float"
                   style={{
-                    animationDelay: `${Math.min((coreCouncilEntries.length + idx) * 42, 420)}ms`,
+                    animationDelay: `${Math.min(idx * 42, 420)}ms`,
                   }}
                 >
                   <ExperienceCard
@@ -505,7 +452,7 @@ const CompanionsPage: React.FC = () => {
         {hasFilters && filteredCompanions.length === 0 && !isLoadingCatalog && (
           <div className="rounded-[20px] border border-[rgba(61,56,48,0.10)] bg-[#FFFFFF] px-5 py-5 flex flex-wrap items-center justify-between gap-3">
             <p className="text-xs sm:text-sm text-[#5C5449]">
-              No additional guides matched your current filter. Try clearing the search or choosing All.
+              No companions matched your current filter. Try clearing the search or choosing All.
             </p>
             <button
               type="button"

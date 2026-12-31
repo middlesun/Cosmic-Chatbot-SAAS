@@ -255,6 +255,11 @@ export interface HomeProductPackageCardProps {
   aspectClassName?: string;
   className?: string;
   ariaLabel?: string;
+  allowTitleWrap?: boolean;
+  subtitle?: string;
+  badgeLabel?: string;
+  footerNote?: string;
+  mediaSlot?: React.ReactNode;
 }
 
 /**
@@ -275,12 +280,17 @@ export const HomeProductPackageCard: React.FC<HomeProductPackageCardProps> = ({
   aspectClassName = 'aspect-[16/10]',
   className = '',
   ariaLabel,
+  allowTitleWrap = false,
+  subtitle,
+  badgeLabel,
+  footerNote,
+  mediaSlot,
 }) => {
   const hasImage = Boolean(imageUrl && imageUrl.trim());
   const inner = (
     <>
       <div className={`relative w-full ${aspectClassName} shrink-0 overflow-hidden bg-[#F1ECE2]`}>
-        {hasImage && (
+        {hasImage ? (
           <>
             <img
               src={imageUrl as string}
@@ -301,27 +311,50 @@ export const HomeProductPackageCard: React.FC<HomeProductPackageCardProps> = ({
               className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#2A2218]/[0.14] via-transparent to-[#F6EBDA]/[0.05] transition-opacity duration-500 ease-out group-hover:opacity-50"
             />
           </>
+        ) : (
+          mediaSlot ?? null
         )}
       </div>
       <div className="flex flex-1 flex-col justify-between gap-2 border-t border-[#3D3830]/[0.08] bg-[#FDFBF7] px-3 py-2.5 sm:px-3.5 sm:py-3 text-left min-w-0">
-        <p
-          title={title}
-          className="truncate text-[12.5px] sm:text-[13.5px] font-semibold tracking-[-0.015em] text-[#2D2923] leading-[1.3]"
-        >
-          {title}
-        </p>
-        <div className="flex items-center justify-between gap-2 border-t border-[#3D3830]/[0.08] pt-2">
-          <span className="font-mono tabular-nums text-[12px] sm:text-[12.5px] font-semibold tracking-[-0.01em] text-[#6A5736] leading-none">
-            {priceLabel}
-          </span>
-          <ArrowRight
-            className={`h-3.5 w-3.5 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5 motion-reduce:transition-none motion-reduce:group-hover:translate-x-0 ${
-              selected
-                ? 'text-[#6A5736]'
-                : 'text-[#8B7355]/70 group-hover:text-[#6A5736]'
-            }`}
-            aria-hidden="true"
-          />
+        <div className="space-y-1 min-w-0">
+          {badgeLabel && (
+            <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#8B7355] leading-none">
+              {badgeLabel}
+            </p>
+          )}
+          <p
+            title={title}
+            className={`${
+              allowTitleWrap ? 'whitespace-normal break-words' : 'truncate'
+            } text-[12.5px] sm:text-[13.5px] font-semibold tracking-[-0.015em] text-[#2D2923] leading-[1.3]`}
+          >
+            {title}
+          </p>
+          {subtitle && (
+            <p className="text-[11px] sm:text-[11.5px] text-[#6E665B] leading-[1.4] line-clamp-3">
+              {subtitle}
+            </p>
+          )}
+        </div>
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between gap-2 border-t border-[#3D3830]/[0.08] pt-2">
+            <span className="font-mono tabular-nums text-[12px] sm:text-[12.5px] font-semibold tracking-[-0.01em] text-[#6A5736] leading-none">
+              {priceLabel}
+            </span>
+            <ArrowRight
+              className={`h-3.5 w-3.5 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5 motion-reduce:transition-none motion-reduce:group-hover:translate-x-0 ${
+                selected
+                  ? 'text-[#6A5736]'
+                  : 'text-[#8B7355]/70 group-hover:text-[#6A5736]'
+              }`}
+              aria-hidden="true"
+            />
+          </div>
+          {footerNote && (
+            <p className="text-[10px] text-[#8B8275] leading-tight">
+              {footerNote}
+            </p>
+          )}
         </div>
       </div>
     </>

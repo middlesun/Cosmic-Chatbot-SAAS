@@ -20,7 +20,7 @@ import type { NatalDedupDocument, TemporalDedupDocument } from './dedupTypes';
 import { renderHybridMarkdown, renderTemporalHybridMarkdown } from './markdownRenderer';
 
 export const PORTABLE_MD_EXPORT_VERSION = 'portable_md.v2' as const;
-export const PORTABLE_MD_PACK_PRICE_USD = 24 as const;
+export const PORTABLE_MD_PACK_PRICE_USD = 2.5 as const;
 export const PORTABLE_MD_PACK_PRICE_CREDITS = 2500 as const;
 export const PORTABLE_MD_TEMPORAL_REFRESH_CREDITS = 250 as const;
 

@@ -25,6 +25,7 @@ import {
   unitsToUsd,
   usdToUnits,
 } from '../../lib/currency';
+import AdminPaywallProductsSection from './AdminPaywallProductsSection';
 
 type SupportedCurrency = 'INR' | 'USD' | 'AED' | 'EUR';
 
@@ -58,6 +59,16 @@ interface PricingConfig {
   custom_dual_chart_credits?: number;
   max_profiles_per_account?: number;
   cross_account_duplicate_chart_block_enabled?: boolean;
+  subscriptions_enabled?: boolean;
+  dodo_enabled?: boolean;
+  dodo_credits_product_id?: string;
+  min_topup_usd?: number;
+  chart_activation_credits?: number;
+  chart_intelligence_paywall_enabled?: boolean;
+  chart_intelligence_unlock_credits?: number;
+  portable_md_pack_credits?: number;
+  portable_md_temporal_refresh_credits?: number;
+  almanac_credit_cost?: number;
   chat_billing: ChatBillingWeights;
   credit_packs: CreditPackConfig[];
   membership_tiers: MembershipTierConfig[];
@@ -98,6 +109,7 @@ interface MarginSnapshotResponse {
 interface AdminPricingPlansProps {
   getAccessToken: () => Promise<string | null>;
   onNavigateToReports?: () => void;
+  onNavigate?: (path: string) => void;
 }
 
 const CURRENCIES: SupportedCurrency[] = ['INR', 'USD', 'AED', 'EUR'];
@@ -105,6 +117,7 @@ const CURRENCIES: SupportedCurrency[] = ['INR', 'USD', 'AED', 'EUR'];
 const AdminPricingPlans: React.FC<AdminPricingPlansProps> = ({
   getAccessToken,
   onNavigateToReports,
+  onNavigate,
 }) => {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -354,6 +367,139 @@ const AdminPricingPlans: React.FC<AdminPricingPlansProps> = ({
         </div>
       )}
 
+      {/* 0. Payment Gateway & Commercial Mode */}
+      <section className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-5 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="h-9 w-9 rounded-2xl bg-[#EAE3D7]/80 flex items-center justify-center text-[#3D3830]">
+              <CreditCard className="h-4 w-4" />
+            </div>
+            <div>
+              <h3 className="text-sm font-semibold text-[#3D3830]">
+                Payment Gateway &amp; Commercial Mode
+              </h3>
+              <p className="text-xs text-[#8B8275]">
+                Credit-only launch runs through a single Dodo PWYW credits product. Server credentials stay in environment variables.
+              </p>
+            </div>
+          </div>
+          {onNavigate && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[
+                { label: 'Instant Clarity', path: '/app/admin/reports' },
+                { label: 'Life Portrait', path: '/app/admin/life-portrait' },
+                { label: 'Store', path: '/app/admin/store' },
+              ].map((link) => (
+                <button
+                  key={link.path}
+                  type="button"
+                  onClick={() => onNavigate(link.path)}
+                  className="inline-flex items-center gap-1 rounded-full border border-[#3D3830]/15 bg-[#FAF7F2] px-3 py-1 text-[11px] font-medium text-[#3D3830] hover:bg-[#EAE3D7]/70 transition-colors cursor-pointer"
+                >
+                  <span>{link.label}</span>
+                  <ArrowRight className="h-3 w-3" />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <label className="flex items-start gap-2.5 rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2] p-3 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={pricing.dodo_enabled !== false}
+              onChange={(e) =>
+                setPricing((prev) => (prev ? { ...prev, dodo_enabled: e.target.checked } : prev))
+              }
+              className="mt-0.5 h-4 w-4 accent-[#4A453D]"
+            />
+            <span className="text-xs text-[#3D3830]">
+              <span className="font-semibold block">Dodo Payments Checkout</span>
+              <span className="text-[11px] text-[#8B8275]">
+                Disable to pause new wallet checkouts immediately.
+              </span>
+            </span>
+          </label>
+
+          <label className="flex items-start gap-2.5 rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2] p-3 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={Boolean(pricing.subscriptions_enabled)}
+              onChange={(e) =>
+                setPricing((prev) =>
+                  prev ? { ...prev, subscriptions_enabled: e.target.checked } : prev
+                )
+              }
+              className="mt-0.5 h-4 w-4 accent-[#4A453D]"
+            />
+            <span className="text-xs text-[#3D3830]">
+              <span className="font-semibold block">Subscriptions Enabled</span>
+              <span className="text-[11px] text-[#8B8275]">
+                Off for credit-only launch (hides Plans UI &amp; blocks checkout).
+              </span>
+            </span>
+          </label>
+
+          <div>
+            <label className="block text-[11px] font-medium text-[#5C5449] mb-1">
+              Platform Min Top-Up (USD, min $2)
+            </label>
+            <input
+              type="number"
+              min={2}
+              step="1"
+              value={pricing.min_topup_usd ?? 5}
+              onChange={(e) =>
+                setPricing((prev) =>
+                  prev
+                    ? { ...prev, min_topup_usd: Math.max(2, Number(e.target.value) || 2) }
+                    : prev
+                )
+              }
+              className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3 py-2 font-mono text-xs tabular-nums text-[#3D3830]"
+            />
+            <p className="mt-0.5 text-[10px] text-[#8B8275]">
+              Dodo PWYW floor is $2.00; packs below this floor fail validation.
+            </p>
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-medium text-[#5C5449] mb-1">
+              Single Dodo Credits Product ID
+            </label>
+            <input
+              type="text"
+              value={pricing.dodo_credits_product_id || ''}
+              onChange={(e) =>
+                setPricing((prev) =>
+                  prev ? { ...prev, dodo_credits_product_id: e.target.value } : prev
+                )
+              }
+              placeholder="pdt_... (fallback to env)"
+              className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3 py-2 font-mono text-xs text-[#5C5449]"
+            />
+            <p className="mt-0.5 text-[10px] text-[#8B8275]">
+              PWYW one-time product ID; leave blank to use DODO_CREDITS_PRODUCT_ID env var.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* 0B. Paywall Products & Permanent Unlocks */}
+      <AdminPaywallProductsSection
+        getAccessToken={getAccessToken}
+        values={{
+          chart_activation_credits: pricing.chart_activation_credits,
+          chart_intelligence_paywall_enabled: pricing.chart_intelligence_paywall_enabled,
+          chart_intelligence_unlock_credits: pricing.chart_intelligence_unlock_credits,
+          portable_md_pack_credits: pricing.portable_md_pack_credits,
+          portable_md_temporal_refresh_credits: pricing.portable_md_temporal_refresh_credits,
+        }}
+        onChange={(patch) => setPricing((prev) => (prev ? { ...prev, ...patch } : prev))}
+        onNavigate={onNavigate}
+      />
+
       {/* 1. Credit Economy & Chat Metering */}
       <section className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -582,6 +728,31 @@ const AdminPricingPlans: React.FC<AdminPricingPlansProps> = ({
               }
               className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3 py-2 font-mono text-xs tabular-nums text-[#3D3830]"
             />
+          </div>
+          <div>
+            <label className="block text-[11px] font-medium text-[#5C5449] mb-1">
+              Almanac Request Cost (USD)
+            </label>
+            <input
+              type="number"
+              step="0.001"
+              min={0}
+              value={unitsToUsd(pricing.almanac_credit_cost ?? 15)}
+              onChange={(e) =>
+                setPricing((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        almanac_credit_cost: Math.max(0, usdToUnits(e.target.value)),
+                      }
+                    : prev
+                )
+              }
+              className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] px-3 py-2 font-mono text-xs tabular-nums text-[#3D3830]"
+            />
+            <p className="mt-0.5 text-[10px] text-[#8B8275] font-mono tabular-nums">
+              {(pricing.almanac_credit_cost ?? 15).toLocaleString()} units
+            </p>
           </div>
         </div>
 
@@ -1137,16 +1308,25 @@ const AdminPricingPlans: React.FC<AdminPricingPlansProps> = ({
 
       {/* 3. Membership Tiers */}
       <section className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/12 p-5 sm:p-6 space-y-4">
-        <div className="flex items-center gap-2.5">
-          <div className="h-9 w-9 rounded-2xl bg-[#EAE3D7]/80 flex items-center justify-center text-[#3D3830]">
-            <Crown className="h-4 w-4" />
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5">
+            <div className="h-9 w-9 rounded-2xl bg-[#EAE3D7]/80 flex items-center justify-center text-[#3D3830]">
+              <Crown className="h-4 w-4" />
+            </div>
+            <div>
+              <h3 className="text-sm font-semibold text-[#3D3830]">Membership Plans (Personal · Pro · Guru)</h3>
+              <p className="text-xs text-[#8B8275]">
+                {pricing.subscriptions_enabled
+                  ? 'Active: prices and included monthly wallet value apply to Dodo upgrades.'
+                  : 'Paused for credit-only launch (enable Subscriptions above to activate). Underlying tiers remain preserved.'}
+              </p>
+            </div>
           </div>
-          <div>
-            <h3 className="text-sm font-semibold text-[#3D3830]">Membership Plans (Personal · Pro · Guru)</h3>
-            <p className="text-xs text-[#8B8275]">
-              Profile limits enforce globally across non-admin accounts; prices and included monthly wallet value apply to Dodo upgrades.
-            </p>
-          </div>
+          {!pricing.subscriptions_enabled && (
+            <span className="rounded-full border border-[#8B7355]/25 bg-[#F1ECE3] px-3 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-[#6A5736]">
+              Paused
+            </span>
+          )}
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">

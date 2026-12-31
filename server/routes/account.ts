@@ -716,12 +716,20 @@ export function createAccountRouter(deps: AccountRouterDeps = {}): Router {
           href: '/app/profiles',
           receipt_url: `/api/account/receipts/tx/${tx.id}`,
         });
-      } else if (tx.tx_type === 'portable_export' && tx.amount < 0) {
+      } else if (
+        (tx.tx_type === 'portable_export' ||
+          tx.tx_type === 'portable_md_pack' ||
+          tx.tx_type === 'portable_md_temporal') &&
+        tx.amount < 0
+      ) {
         purchases.push({
           id: tx.id,
           kind: 'tx',
           category: 'portable_pack',
-          title: 'Portable Chart Pack',
+          title:
+            tx.tx_type === 'portable_md_temporal'
+              ? 'Portable Chart Timing Refresh'
+              : 'Portable AI Chart Pack',
           subtitle: tx.description || 'Digital chart export',
           status: 'completed',
           amount_credits: Math.abs(tx.amount),
@@ -729,7 +737,10 @@ export function createAccountRouter(deps: AccountRouterDeps = {}): Router {
           href: '/app/store',
           receipt_url: `/api/account/receipts/tx/${tx.id}`,
         });
-      } else if (tx.tx_type === 'life_portrait' && tx.amount < 0) {
+      } else if (
+        (tx.tx_type === 'life_portrait' || tx.tx_type === 'life_portrait_unlock') &&
+        tx.amount < 0
+      ) {
         purchases.push({
           id: tx.id,
           kind: 'tx',
@@ -740,6 +751,19 @@ export function createAccountRouter(deps: AccountRouterDeps = {}): Router {
           amount_credits: Math.abs(tx.amount),
           created_at: tx.created_at,
           href: '/app/life-portrait',
+          receipt_url: `/api/account/receipts/tx/${tx.id}`,
+        });
+      } else if (tx.tx_type === 'chart_intelligence_unlock' && tx.amount < 0) {
+        purchases.push({
+          id: tx.id,
+          kind: 'tx',
+          category: 'other',
+          title: 'Chart Intelligence Dashboard',
+          subtitle: tx.description || 'Permanent per-profile analytical unlock',
+          status: 'completed',
+          amount_credits: Math.abs(tx.amount),
+          created_at: tx.created_at,
+          href: '/app/intelligence',
           receipt_url: `/api/account/receipts/tx/${tx.id}`,
         });
       }

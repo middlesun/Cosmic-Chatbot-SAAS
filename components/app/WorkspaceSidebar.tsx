@@ -341,10 +341,14 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
             })
             .map((c) => {
               const isCompanion = c.pillar === 'companion';
+              const resolvedExpertSlug = !isCompanion
+                ? (c.expert_slug || 'vedic_astrologer').trim()
+                : '';
               const match = c.companion_slug
                 ? chatEntryBySlug.get(c.companion_slug.toLowerCase())
                 : !isCompanion
-                ? chatEntryBySlug.get('vedic_astrologer')
+                ? chatEntryBySlug.get(resolvedExpertSlug.toLowerCase()) ||
+                  chatEntryBySlug.get('vedic_astrologer')
                 : undefined;
               return {
                 id: c.id,
@@ -353,7 +357,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
                 avatarUrl: match?.avatarUrl ?? null,
                 avatarName: c.companion_name || match?.title || (isCompanion ? 'Companion' : 'Astrologer'),
                 palette: match?.monogramPalette ?? undefined,
-                expertSlug: 'vedic_astrologer',
+                expertSlug: resolvedExpertSlug || 'vedic_astrologer',
               };
             })
     ).slice(0, 8);
@@ -499,10 +503,14 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
       .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime())
       .map((c) => {
         const isCompanion = c.pillar === 'companion';
+        const resolvedExpertSlug = !isCompanion
+          ? (c.expert_slug || 'vedic_astrologer').trim()
+          : '';
         const matchEntry = c.companion_slug
           ? chatEntryBySlug.get(c.companion_slug.toLowerCase())
           : !isCompanion
-          ? chatEntryBySlug.get('vedic_astrologer')
+          ? chatEntryBySlug.get(resolvedExpertSlug.toLowerCase()) ||
+            chatEntryBySlug.get('vedic_astrologer')
           : undefined;
         return {
           id: c.id,
@@ -511,7 +519,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
           avatarUrl: matchEntry?.avatarUrl ?? null,
           avatarName: c.companion_name || matchEntry?.title || (isCompanion ? 'Companion' : 'Astrologer'),
           palette: matchEntry?.monogramPalette ?? undefined,
-          expertSlug: 'vedic_astrologer',
+          expertSlug: resolvedExpertSlug || 'vedic_astrologer',
         };
       });
   }, [chatBridge, lightConversations, chatEntryBySlug]);
@@ -1714,10 +1722,14 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
                 const renderLightConvRow = (conv: (typeof lightConversations)[number], keyPrefix = '') => {
                   const isActiveConv = location.pathname === `/app/chat/${conv.id}`;
                   const isCompanion = conv.pillar === 'companion';
+                  const resolvedExpertSlug = !isCompanion
+                    ? (conv.expert_slug || 'vedic_astrologer').trim()
+                    : '';
                   const matchEntry = conv.companion_slug
                     ? chatEntryBySlug.get(conv.companion_slug.toLowerCase())
                     : !isCompanion
-                    ? chatEntryBySlug.get('vedic_astrologer')
+                    ? chatEntryBySlug.get(resolvedExpertSlug.toLowerCase()) ||
+                      chatEntryBySlug.get('vedic_astrologer')
                     : undefined;
                   return (
                     <button
@@ -1739,7 +1751,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
                       ) : (
                         <AstrologerAvatar
                           name={matchEntry?.title || 'Astrologer'}
-                          slug={matchEntry?.expertSlug || 'vedic_astrologer'}
+                          slug={matchEntry?.expertSlug || resolvedExpertSlug || 'vedic_astrologer'}
                           avatarUrl={matchEntry?.avatarUrl ?? null}
                           size="xs"
                         />

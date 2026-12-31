@@ -143,6 +143,13 @@ export function buildInitialAndMergedStoreItems(params: {
   const autoItems: StoreItemConfig[] = [];
   let cursor = 10;
 
+  const packCredits = Math.max(
+    0,
+    Math.round(Number(params.pricing.portable_md_pack_credits ?? PORTABLE_MD_PACK_PRICE_CREDITS))
+  );
+  const packUsd = packCredits / 1000;
+  const formattedPackUsd = `$${packUsd.toFixed(2)}`;
+
   // 1. Portable AI Chart Pack (existing real product)
   autoItems.push({
     id: `portable_export:${PORTABLE_MD_EXPORT_VERSION}`,
@@ -152,14 +159,105 @@ export function buildInitialAndMergedStoreItems(params: {
     shortDescription:
       'Download your deterministic Vedic natal chart as a structured Markdown dossier for any AI assistant. Includes optional live timing refreshes.',
     coverImageUrl: null,
-    priceLabel: `${PORTABLE_MD_PACK_PRICE_CREDITS.toLocaleString()} credits (~$${PORTABLE_MD_PACK_PRICE_USD})`,
-    creditCost: PORTABLE_MD_PACK_PRICE_CREDITS,
+    priceLabel: formattedPackUsd,
+    creditCost: packCredits,
     enabled: true,
     featured: true,
     sortOrder: cursor,
     targetRoute: '/app/intelligence',
     actionKind: 'portable_export',
     sourceKey: `portable_export:${PORTABLE_MD_EXPORT_VERSION}`,
+    isCustom: false,
+  });
+  cursor += 10;
+
+  // 1b. Upgrades: Life Portrait, Chart Intelligence Dashboard, Additional Chart Activation
+  const ciCredits = Math.max(0, Math.round(Number(params.pricing.chart_intelligence_unlock_credits ?? 20000)));
+  const activationCredits = Math.max(0, Math.round(Number(params.pricing.chart_activation_credits ?? 5000)));
+
+  autoItems.push({
+    id: 'upgrade:life_portrait',
+    skuRef: 'life_portrait',
+    category: 'upgrades',
+    title: 'Life Portrait',
+    shortDescription:
+      'Deep chapter-by-chapter editorial synthesis across life, relationships, career, wealth, wellbeing, and evolution. First Life chapter complimentary per account.',
+    coverImageUrl: null,
+    priceLabel: 'From Free',
+    creditCost: 0,
+    enabled: true,
+    featured: true,
+    sortOrder: cursor,
+    targetRoute: '/app/life-portrait',
+    actionKind: 'route',
+    sourceKey: 'upgrade:life_portrait',
+    isCustom: false,
+  });
+  cursor += 10;
+
+  if (params.pricing.chart_intelligence_paywall_enabled !== false) {
+    autoItems.push({
+      id: 'upgrade:chart_intelligence',
+      skuRef: 'chart_intelligence',
+      category: 'upgrades',
+      title: 'Chart Intelligence Dashboard',
+      shortDescription:
+        'One-time permanent unlock per activated profile covering Foundations, Planets, Houses, Yogas & Doshas, Structure, Divisional, Potential, Domains, Timing, Reliability, and Analytical Tools.',
+      coverImageUrl: null,
+      priceLabel: ciCredits > 0 ? `$${(ciCredits / 1000).toFixed(2)}` : 'Included',
+      creditCost: ciCredits,
+      enabled: true,
+      featured: true,
+      sortOrder: cursor,
+      targetRoute: '/app/intelligence',
+      actionKind: 'route',
+      sourceKey: 'upgrade:chart_intelligence',
+      isCustom: false,
+    });
+    cursor += 10;
+  }
+
+  autoItems.push({
+    id: 'upgrade:chart_activation',
+    skuRef: 'chart_activation',
+    category: 'upgrades',
+    title: 'Additional Chart Activation',
+    shortDescription:
+      'One-time permanent activation for any saved birth chart profile. Unlocks Overview, Basic Birth Chart, Life Portrait eligibility, and Chart Intelligence.',
+    coverImageUrl: null,
+    priceLabel: activationCredits > 0 ? `$${(activationCredits / 1000).toFixed(2)}` : 'Free',
+    creditCost: activationCredits,
+    enabled: true,
+    featured: false,
+    sortOrder: cursor,
+    targetRoute: '/app/profiles',
+    actionKind: 'route',
+    sourceKey: 'upgrade:chart_activation',
+    isCustom: false,
+  });
+  cursor += 10;
+
+  // 1c. Custom Consultation (Instant Clarity)
+  const customSingleCredits = Math.max(
+    0,
+    Math.round(Number(params.pricing.custom_single_chart_credits ?? 5000))
+  );
+  autoItems.push({
+    id: 'report:custom_consultation',
+    skuRef: 'custom_consultation',
+    category: 'reports',
+    title: 'Custom Consultation',
+    shortDescription:
+      'Submit your own specific single-chart or dual-chart question for a structured, chart-grounded Vedic consultation.',
+    coverImageUrl: null,
+    priceLabel: `From $${(customSingleCredits / 1000).toFixed(2)}`,
+    creditCost: customSingleCredits,
+    enabled: true,
+    featured: false,
+    sortOrder: cursor,
+    targetRoute: '/app/reports?tab=custom',
+    actionKind: 'route',
+    sourceKey: 'report:custom_consultation',
     isCustom: false,
   });
   cursor += 10;
@@ -218,36 +316,38 @@ export function buildInitialAndMergedStoreItems(params: {
     cursor += 10;
   }
 
-  // 4. Subscription Plans (Dodo Payments via /app/billing)
-  for (const tier of params.pricing.membership_tiers || []) {
-    const priceLabel = formatCurrencyPrice(tier.prices, currency);
-    const monthlyText =
-      tier.prices && (tier.prices[currency] ?? tier.prices.USD ?? 0) > 0 && priceLabel
-        ? `${priceLabel}/mo`
-        : priceLabel || 'Free';
-    autoItems.push({
-      id: `plan:${tier.slug}`,
-      skuRef: tier.slug,
-      category: 'plans',
-      title: `${tier.name} Plan`,
-      shortDescription:
-        (Array.isArray(tier.features) && tier.features.length > 0
-          ? tier.features.slice(0, 2).join(' · ')
-          : `Up to ${params.pricing.max_profiles_per_account} saved profiles with ${Number(
-              tier.includedMonthlyCredits || 0
-            ).toLocaleString()} monthly credits.`),
-      coverImageUrl: null,
-      priceLabel: monthlyText,
-      creditCost: null,
-      enabled: true,
-      featured: false,
-      sortOrder: cursor,
-      targetRoute: `/app/billing?plan=${encodeURIComponent(tier.slug)}`,
-      actionKind: 'billing_plan',
-      sourceKey: `plan:${tier.slug}`,
-      isCustom: false,
-    });
-    cursor += 10;
+  // 4. Subscription Plans (hidden when subscriptions_enabled is false for credit-only launch)
+  if (params.pricing.subscriptions_enabled) {
+    for (const tier of params.pricing.membership_tiers || []) {
+      const priceLabel = formatCurrencyPrice(tier.prices, currency);
+      const monthlyText =
+        tier.prices && (tier.prices[currency] ?? tier.prices.USD ?? 0) > 0 && priceLabel
+          ? `${priceLabel}/mo`
+          : priceLabel || 'Free';
+      autoItems.push({
+        id: `plan:${tier.slug}`,
+        skuRef: tier.slug,
+        category: 'plans',
+        title: `${tier.name} Plan`,
+        shortDescription:
+          (Array.isArray(tier.features) && tier.features.length > 0
+            ? tier.features.slice(0, 2).join(' · ')
+            : `Up to ${params.pricing.max_profiles_per_account} saved profiles with ${Number(
+                tier.includedMonthlyCredits || 0
+              ).toLocaleString()} monthly credits.`),
+        coverImageUrl: null,
+        priceLabel: monthlyText,
+        creditCost: null,
+        enabled: true,
+        featured: false,
+        sortOrder: cursor,
+        targetRoute: `/app/billing?plan=${encodeURIComponent(tier.slug)}`,
+        actionKind: 'billing_plan',
+        sourceKey: `plan:${tier.slug}`,
+        isCustom: false,
+      });
+      cursor += 10;
+    }
   }
 
   const storedList = Array.isArray(params.storedItems) ? params.storedItems : [];
@@ -429,7 +529,9 @@ export async function resolveStoreCatalog(options?: {
     currency,
   });
 
-  const filtered = options?.includeDisabled ? merged : merged.filter((i) => i.enabled);
+  const filtered = (options?.includeDisabled ? merged : merged.filter((i) => i.enabled)).filter(
+    (i) => pricing.subscriptions_enabled || i.actionKind !== 'billing_plan'
+  );
 
   // Build quick lookup maps for live price/credits metadata
   const packBySlug = new Map(pricing.credit_packs.map((p) => [p.slug, p]));
@@ -532,11 +634,23 @@ export async function resolveStoreCatalog(options?: {
         };
       }
     } else if (item.actionKind === 'portable_export') {
-      out.temporalRefreshCredits = PORTABLE_MD_TEMPORAL_REFRESH_CREDITS;
+      const liveRefreshCredits = Math.max(
+        0,
+        Math.round(
+          Number(pricing.portable_md_temporal_refresh_credits ?? PORTABLE_MD_TEMPORAL_REFRESH_CREDITS)
+        )
+      );
+      const livePackCredits = Math.max(
+        0,
+        Math.round(Number(pricing.portable_md_pack_credits ?? PORTABLE_MD_PACK_PRICE_CREDITS))
+      );
+      out.creditCost = livePackCredits;
+      out.priceLabel = `$${(livePackCredits / 1000).toFixed(2)}`;
+      out.temporalRefreshCredits = liveRefreshCredits;
       out.ownership = {
         owned: portableOwnedForActiveProfile,
         profileId: options?.activeProfileId || null,
-        temporalRefreshCredits: PORTABLE_MD_TEMPORAL_REFRESH_CREDITS,
+        temporalRefreshCredits: liveRefreshCredits,
         lastTemporalDate: lastTemporalDateForActiveProfile,
       };
     } else if (item.actionKind === 'billing_pack') {

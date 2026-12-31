@@ -362,7 +362,8 @@ router.get('/', requireAuth, async (req: AuthenticatedRequest, res) => {
         0,
         Math.round(
           Number(
-            tierConfig?.activationCostCredits ??
+            pricing.chart_activation_credits ??
+              tierConfig?.activationCostCredits ??
               TIER_ACTIVATION_CREDITS[req.appUser.tier] ??
               DEFAULT_CHART_ACTIVATION_CREDITS
           )
@@ -583,7 +584,8 @@ router.get('/:id', requireAuth, async (req: AuthenticatedRequest, res) => {
           0,
           Math.round(
             Number(
-              viewTierCfg?.activationCostCredits ??
+              pricingForView.chart_activation_credits ??
+                viewTierCfg?.activationCostCredits ??
                 TIER_ACTIVATION_CREDITS[req.appUser.tier] ??
                 DEFAULT_CHART_ACTIVATION_CREDITS
             )
@@ -1112,7 +1114,8 @@ router.post('/', requireAuth, async (req: AuthenticatedRequest, res) => {
         0,
         Math.round(
           Number(
-            createTierCfg?.activationCostCredits ??
+            pricing.chart_activation_credits ??
+              createTierCfg?.activationCostCredits ??
               TIER_ACTIVATION_CREDITS[req.appUser.tier] ??
               DEFAULT_CHART_ACTIVATION_CREDITS
           )
@@ -1624,7 +1627,8 @@ router.post('/:id/activate', requireAuth, async (req: AuthenticatedRequest, res)
       0,
       Math.round(
         Number(
-          activationTierCfg?.activationCostCredits ??
+          activationPricing.chart_activation_credits ??
+            activationTierCfg?.activationCostCredits ??
             TIER_ACTIVATION_CREDITS[actorUser.tier] ??
             DEFAULT_CHART_ACTIVATION_CREDITS
         )

@@ -484,15 +484,30 @@ export type { ChatBillingWeights };
 export const DEFAULT_CUSTOM_SINGLE_CHART_CREDITS = 5000;
 export const DEFAULT_CUSTOM_DUAL_CHART_CREDITS = 10000;
 export const DEFAULT_CHART_ACTIVATION_CREDITS = 5000; // $5.00 one-time per chart activation
+export const DEFAULT_CHART_INTELLIGENCE_UNLOCK_CREDITS = 20000; // $20.00 one-time per profile
+export const DEFAULT_PORTABLE_MD_PACK_CREDITS = 2500; // $2.50 one-time per profile
+export const DEFAULT_PORTABLE_MD_TEMPORAL_REFRESH_CREDITS = 250; // $0.25 per temporal refresh
+export const DEFAULT_ALMANAC_CREDIT_COST = 15;
+export const DEFAULT_MIN_TOPUP_USD = 5;
 export const DEFAULT_MAX_PROFILES_PER_ACCOUNT = 20;
 export const DEFAULT_CROSS_ACCOUNT_DUPLICATE_CHART_BLOCK_ENABLED = false;
 
 export interface PricingConfig {
+  subscriptions_enabled: boolean;
+  dodo_enabled: boolean;
+  dodo_credits_product_id?: string;
+  min_topup_usd: number;
   signup_welcome_credits: number;
   referral_reward_credits: number;
   min_credits_to_chat: number;
   custom_single_chart_credits: number;
   custom_dual_chart_credits: number;
+  chart_activation_credits: number;
+  chart_intelligence_paywall_enabled: boolean;
+  chart_intelligence_unlock_credits: number;
+  portable_md_pack_credits: number;
+  portable_md_temporal_refresh_credits: number;
+  almanac_credit_cost: number;
   max_profiles_per_account: number;
   cross_account_duplicate_chart_block_enabled: boolean;
   chat_billing: ChatBillingWeights;
@@ -1323,11 +1338,20 @@ export const DEFAULT_MINI_APPS_CONFIG: MiniAppsGovernanceConfig = {
 };
 
 export const DEFAULT_PRICING_CONFIG: PricingConfig = {
-  signup_welcome_credits: 5000, // $5.00 canonical welcome balance
+  subscriptions_enabled: false,
+  dodo_enabled: false,
+  min_topup_usd: DEFAULT_MIN_TOPUP_USD,
+  signup_welcome_credits: 5000, // $5.00 canonical welcome balance (Admin-preserved)
   referral_reward_credits: 0,  // Disabled for launch (Admin-configurable)
   min_credits_to_chat: 25,
   custom_single_chart_credits: DEFAULT_CUSTOM_SINGLE_CHART_CREDITS,
   custom_dual_chart_credits: DEFAULT_CUSTOM_DUAL_CHART_CREDITS,
+  chart_activation_credits: DEFAULT_CHART_ACTIVATION_CREDITS,
+  chart_intelligence_paywall_enabled: true,
+  chart_intelligence_unlock_credits: DEFAULT_CHART_INTELLIGENCE_UNLOCK_CREDITS,
+  portable_md_pack_credits: DEFAULT_PORTABLE_MD_PACK_CREDITS,
+  portable_md_temporal_refresh_credits: DEFAULT_PORTABLE_MD_TEMPORAL_REFRESH_CREDITS,
+  almanac_credit_cost: DEFAULT_ALMANAC_CREDIT_COST,
   max_profiles_per_account: DEFAULT_MAX_PROFILES_PER_ACCOUNT,
   cross_account_duplicate_chart_block_enabled: DEFAULT_CROSS_ACCOUNT_DUPLICATE_CHART_BLOCK_ENABLED,
   chat_billing: {
@@ -3383,6 +3407,24 @@ export async function getPricingConfig(): Promise<PricingConfig> {
 
   const stored = await readSettingRow<PricingConfig>('pricing_config');
   const merged: PricingConfig = {
+    subscriptions_enabled:
+      typeof stored?.subscriptions_enabled === 'boolean'
+        ? stored.subscriptions_enabled
+        : DEFAULT_PRICING_CONFIG.subscriptions_enabled,
+    dodo_enabled:
+      typeof stored?.dodo_enabled === 'boolean'
+        ? stored.dodo_enabled
+        : DEFAULT_PRICING_CONFIG.dodo_enabled,
+    dodo_credits_product_id:
+      typeof stored?.dodo_credits_product_id === 'string' && stored.dodo_credits_product_id.trim()
+        ? stored.dodo_credits_product_id.trim()
+        : undefined,
+    min_topup_usd:
+      typeof stored?.min_topup_usd === 'number' &&
+      Number.isFinite(stored.min_topup_usd) &&
+      stored.min_topup_usd >= 2
+        ? Math.round(stored.min_topup_usd * 100) / 100
+        : DEFAULT_PRICING_CONFIG.min_topup_usd,
     signup_welcome_credits:
       typeof stored?.signup_welcome_credits === 'number' && stored.signup_welcome_credits >= 0
         ? Math.round(stored.signup_welcome_credits)
@@ -3407,6 +3449,40 @@ export async function getPricingConfig(): Promise<PricingConfig> {
       stored.custom_dual_chart_credits > 0
         ? Math.round(stored.custom_dual_chart_credits)
         : DEFAULT_PRICING_CONFIG.custom_dual_chart_credits,
+    chart_activation_credits:
+      typeof stored?.chart_activation_credits === 'number' &&
+      Number.isFinite(stored.chart_activation_credits) &&
+      stored.chart_activation_credits >= 0
+        ? Math.round(stored.chart_activation_credits)
+        : DEFAULT_PRICING_CONFIG.chart_activation_credits,
+    chart_intelligence_paywall_enabled:
+      typeof stored?.chart_intelligence_paywall_enabled === 'boolean'
+        ? stored.chart_intelligence_paywall_enabled
+        : DEFAULT_PRICING_CONFIG.chart_intelligence_paywall_enabled,
+    chart_intelligence_unlock_credits:
+      typeof stored?.chart_intelligence_unlock_credits === 'number' &&
+      Number.isFinite(stored.chart_intelligence_unlock_credits) &&
+      stored.chart_intelligence_unlock_credits >= 0
+        ? Math.round(stored.chart_intelligence_unlock_credits)
+        : DEFAULT_PRICING_CONFIG.chart_intelligence_unlock_credits,
+    portable_md_pack_credits:
+      typeof stored?.portable_md_pack_credits === 'number' &&
+      Number.isFinite(stored.portable_md_pack_credits) &&
+      stored.portable_md_pack_credits >= 0
+        ? Math.round(stored.portable_md_pack_credits)
+        : DEFAULT_PRICING_CONFIG.portable_md_pack_credits,
+    portable_md_temporal_refresh_credits:
+      typeof stored?.portable_md_temporal_refresh_credits === 'number' &&
+      Number.isFinite(stored.portable_md_temporal_refresh_credits) &&
+      stored.portable_md_temporal_refresh_credits >= 0
+        ? Math.round(stored.portable_md_temporal_refresh_credits)
+        : DEFAULT_PRICING_CONFIG.portable_md_temporal_refresh_credits,
+    almanac_credit_cost:
+      typeof stored?.almanac_credit_cost === 'number' &&
+      Number.isFinite(stored.almanac_credit_cost) &&
+      stored.almanac_credit_cost >= 0
+        ? Math.round(stored.almanac_credit_cost)
+        : DEFAULT_PRICING_CONFIG.almanac_credit_cost,
     max_profiles_per_account:
       typeof stored?.max_profiles_per_account === 'number' &&
       Number.isFinite(stored.max_profiles_per_account) &&

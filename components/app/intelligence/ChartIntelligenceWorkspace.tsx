@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Clock, MessageSquare, RefreshCw, X } from 'lucide-react';
+import { Clock, Lock, MessageSquare, RefreshCw, X } from 'lucide-react';
+import { useAuth } from '../AuthContext';
+import { formatBalanceUsd, formatFixedUsd } from '../../../lib/currency';
 import type { VedicTabId } from '../ChartViewer';
 import ChartActivationShowcase from '../ChartActivationShowcase';
 import BirthChartFullView from './BirthChartFullView';
@@ -73,6 +75,18 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const seededEntityRefKey = useRef<string>('');
+  const { appUser, getAccessToken, refreshUser } = useAuth();
+
+  const [ciUnlockStatus, setCiUnlockStatus] = useState<{
+    profileId: string;
+    paywallEnabled: boolean;
+    isUnlocked: boolean;
+    unlockCredits: number;
+    creditsBalance: number;
+    isAdminExempt: boolean;
+  } | null>(null);
+  const [ciUnlocking, setCiUnlocking] = useState(false);
+  const [ciUnlockError, setCiUnlockError] = useState<string | null>(null);
 
   const {
     profiles,
@@ -289,10 +303,120 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
     setActiveViewSliceKey(nextSliceKey);
   }, [activeView.sliceKey, isBirthChartView, isWorkstationMode, setActiveViewSliceKey]);
 
+  // Load Chart Intelligence per-profile unlock status
+  useEffect(() => {
+    if (isPreviewMode || !activeProfileId) {
+      setCiUnlockStatus(null);
+      return;
+    }
+    let cancelled = false;
+    setCiUnlockError(null);
+    (async () => {
+      try {
+        const token = await getAccessToken();
+        if (!token) return;
+        const res = await fetch(
+          `/api/intelligence/profiles/${encodeURIComponent(activeProfileId)}/unlock-status`,
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          paywallEnabled?: boolean;
+          isUnlocked?: boolean;
+          unlockCredits?: number;
+          creditsBalance?: number;
+          isAdminExempt?: boolean;
+        };
+        if (!cancelled) {
+          setCiUnlockStatus({
+            profileId: activeProfileId,
+            paywallEnabled: data.paywallEnabled !== false,
+            isUnlocked: Boolean(data.isUnlocked),
+            unlockCredits: Number(data.unlockCredits ?? 20000),
+            creditsBalance: Number(data.creditsBalance ?? appUser?.credits_balance ?? 0),
+            isAdminExempt: Boolean(data.isAdminExempt),
+          });
+        }
+      } catch {
+        // non-blocking; server enforces lock authoritatively on slice routes
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeProfileId, appUser?.credits_balance, getAccessToken, isPreviewMode]);
+
+  const isCiViewLocked =
+    !isPreviewMode &&
+    !isBirthChartView &&
+    activeView.sliceKey !== 'overview' &&
+    !activePillar.adminOnly &&
+    ciUnlockStatus?.profileId === activeProfileId &&
+    ciUnlockStatus.paywallEnabled &&
+    !ciUnlockStatus.isUnlocked;
+
+  const handleUnlockChartIntelligence = useCallback(async () => {
+    if (!activeProfileId || isPreviewMode) return;
+    setCiUnlocking(true);
+    setCiUnlockError(null);
+    try {
+      const token = await getAccessToken();
+      if (!token) throw new Error('Please sign in to unlock Chart Intelligence.');
+      const res = await fetch(
+        `/api/intelligence/profiles/${encodeURIComponent(activeProfileId)}/unlock`,
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (res.status === 402 && data.code === 'INSUFFICIENT_CREDITS') {
+          setCiUnlockError(
+            `Insufficient wallet balance. Required: ${formatFixedUsd(
+              Number(data.requiredCredits ?? ciUnlockStatus?.unlockCredits ?? 20000)
+            )}. Please add funds in Billing.`
+          );
+          return;
+        }
+        throw new Error(data.error || 'Unable to unlock Chart Intelligence right now.');
+      }
+      setCiUnlockStatus((prev) => ({
+        profileId: activeProfileId,
+        paywallEnabled: prev?.paywallEnabled ?? true,
+        isUnlocked: true,
+        unlockCredits: prev?.unlockCredits ?? 20000,
+        creditsBalance: Number(data.creditsBalanceAfter ?? prev?.creditsBalance ?? 0),
+        isAdminExempt: Boolean(prev?.isAdminExempt),
+      }));
+      await refreshUser();
+      if (!isWorkstationMode && !isBirthChartView && activeView.sliceKey !== 'overview') {
+        void loadSlice(activeView.sliceKey);
+      }
+    } catch (err) {
+      setCiUnlockError(
+        err instanceof Error ? err.message : 'Unable to unlock Chart Intelligence.'
+      );
+    } finally {
+      setCiUnlocking(false);
+    }
+  }, [
+    activeProfileId,
+    activeView.sliceKey,
+    ciUnlockStatus?.unlockCredits,
+    getAccessToken,
+    isBirthChartView,
+    isPreviewMode,
+    isWorkstationMode,
+    loadSlice,
+    refreshUser,
+  ]);
+
   // Trigger slice fetch for standard single-view mode once initial bootstrap for current config completes
   useEffect(() => {
     if (!activeProfileId || isWorkstationMode) return;
     if (isBirthChartView || activeView.sliceKey === 'overview') return;
+    if (isCiViewLocked) return;
     if (preparingState?.active) return;
     if (!hasBootstrappedCurrentConfig) return;
     void loadSlice(activeView.sliceKey);
@@ -302,6 +426,7 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
     hasBootstrappedCurrentConfig,
     houseFrame,
     isBirthChartView,
+    isCiViewLocked,
     isLabMode,
     isWorkstationMode,
     loadSlice,
@@ -310,6 +435,12 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
   ]);
 
   // Deduplicated unique (sliceKey, houseFrame, targetDate) loader for all mounted Workstation Canvas panels
+  const isCiProfileLocked =
+    !isPreviewMode &&
+    ciUnlockStatus?.profileId === activeProfileId &&
+    ciUnlockStatus.paywallEnabled &&
+    !ciUnlockStatus.isUnlocked;
+
   const neededWorkstationSliceRequests = useMemo<
     Array<{
       sliceKey: ChartIntelligenceSliceKey;
@@ -331,6 +462,7 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
       effFrame: ChartIntelligenceHouseFrame,
       effDate: string
     ) => {
+      if (isCiProfileLocked && sliceKey !== 'overview') return;
       const k = `${sliceKey}::${effFrame}::${effDate}`;
       if (!reqMap.has(k)) {
         reqMap.set(k, { sliceKey, houseFrame: effFrame, targetDate: effDate });
@@ -910,6 +1042,45 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
           );
         }
 
+        if (isCiProfileLocked && sliceKey !== 'overview' && ciUnlockStatus) {
+          return (
+            <div className="rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2] p-5 space-y-3 text-left">
+              <div className="flex items-center gap-2 text-[#6A5736]">
+                <Lock className="h-4 w-4 shrink-0" />
+                <p className="text-xs font-semibold">Chart Intelligence Locked</p>
+              </div>
+              <p className="text-[11.5px] text-[#5C5449] leading-relaxed">
+                Overview and Birth Chart remain open. Unlock this profile once for{' '}
+                <strong className="font-mono tabular-nums text-[#3D3830]">
+                  {formatFixedUsd(ciUnlockStatus.unlockCredits)}
+                </strong>{' '}
+                to open this panel.
+              </p>
+              <button
+                type="button"
+                disabled={ciUnlocking}
+                onClick={() =>
+                  ciUnlockStatus.creditsBalance < ciUnlockStatus.unlockCredits &&
+                  !ciUnlockStatus.isAdminExempt
+                    ? navigate('/app/billing')
+                    : void handleUnlockChartIntelligence()
+                }
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#4A453D] px-3.5 py-1.5 text-[11px] font-semibold text-[#FAF7F2] hover:bg-[#38342E] disabled:opacity-60 cursor-pointer"
+              >
+                <Lock className="h-3 w-3 text-[#C9B48C]" />
+                <span>
+                  {ciUnlocking
+                    ? 'Unlocking…'
+                    : ciUnlockStatus.creditsBalance < ciUnlockStatus.unlockCredits &&
+                      !ciUnlockStatus.isAdminExempt
+                    ? 'Add Funds to Unlock'
+                    : `Unlock (${formatFixedUsd(ciUnlockStatus.unlockCredits)})`}
+                </span>
+              </button>
+            </div>
+          );
+        }
+
         const panelSlice = getCachedSlice(sliceKey, sliceOpts);
         const panelError = getSliceError(sliceKey, sliceOpts);
 
@@ -975,13 +1146,18 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
     [
       activeBridge,
       checkSnapshotReady,
+      ciUnlockStatus,
+      ciUnlocking,
       effectiveLabMode,
       focusPanelTemporarily,
       getCachedSlice,
       getSliceError,
       handleNavigatePanelView,
+      handleUnlockChartIntelligence,
       hasMatchingOverview,
       houseFrame,
+      isCiProfileLocked,
+      navigate,
       openInspector,
       preparingState,
       retrySlice,
@@ -1199,6 +1375,89 @@ const WorkspaceShellInner: React.FC<WorkspaceShellInnerProps> = ({
                 Open Profiles
               </button>
             </div>
+          ) : isCiViewLocked && ciUnlockStatus ? (
+            <section className="rounded-3xl border border-[#3D3830]/12 bg-[#FDFBF7] overflow-hidden shadow-[0_18px_42px_-26px_rgba(45,41,35,0.28)]">
+              <div className="bg-gradient-to-br from-[#1F2229] via-[#262A32] to-[#302C25] px-6 py-7 sm:px-8 text-[#FAF7F2]">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div className="space-y-2 max-w-2xl">
+                    <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#C9B48C]">
+                      <Lock className="h-3.5 w-3.5" />
+                      <span>One-Time Profile Unlock</span>
+                    </p>
+                    <h2 className="ci-serif-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#FAF7F2]">
+                      Unlock Full Chart Intelligence
+                    </h2>
+                    <p className="text-xs sm:text-[13px] text-[#FAF7F2]/80 leading-relaxed">
+                      Overview and your complete Vedic birth chart remain open. Unlock full Chart Intelligence once for{' '}
+                      <strong className="text-[#FAF7F2]">
+                        {activeProfileMeta?.name || 'this profile'}
+                      </strong>{' '}
+                      to permanently access every planetary strength analysis, divisional harmony, yoga ledger, and temporal timing view.
+                    </p>
+                  </div>
+                  <div className="rounded-2xl border border-[#C9B48C]/30 bg-[#FAF7F2]/[0.06] px-5 py-3.5 text-left sm:text-right shrink-0">
+                    <p className="text-[10.5px] uppercase tracking-[0.1em] text-[#C9B48C]">
+                      One-time price
+                    </p>
+                    <p className="font-mono tabular-nums text-2xl font-semibold text-[#FAF7F2] mt-0.5">
+                      {formatFixedUsd(ciUnlockStatus.unlockCredits)}
+                    </p>
+                    <p className="text-[11px] text-[#FAF7F2]/70 mt-0.5">
+                      Balance: {formatBalanceUsd(ciUnlockStatus.creditsBalance)}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="px-6 py-5 sm:px-8 space-y-4">
+                {ciUnlockError && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#7A3E36]/25 bg-[#7A3E36]/8 px-4 py-3 text-xs text-[#7A3E36]">
+                    <span>{ciUnlockError}</span>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/app/billing')}
+                      className="font-semibold underline underline-offset-4 cursor-pointer shrink-0"
+                    >
+                      Add funds
+                    </button>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-xs text-[#5C5449]">
+                    Permanent entitlement scoped to this profile. Charged atomically from your USD wallet.
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    {ciUnlockStatus.creditsBalance < ciUnlockStatus.unlockCredits &&
+                    !ciUnlockStatus.isAdminExempt ? (
+                      <button
+                        type="button"
+                        onClick={() => navigate('/app/billing')}
+                        className="inline-flex items-center gap-2 rounded-full bg-[#4A453D] px-5 py-2.5 text-xs font-semibold text-[#FAF7F2] hover:bg-[#38342E] transition-colors cursor-pointer"
+                      >
+                        <span>Add Funds to Unlock</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={ciUnlocking}
+                        onClick={() => void handleUnlockChartIntelligence()}
+                        className="inline-flex items-center gap-2 rounded-full bg-[#4A453D] px-5 py-2.5 text-xs font-semibold text-[#FAF7F2] hover:bg-[#38342E] disabled:opacity-60 transition-colors cursor-pointer"
+                      >
+                        <Lock className="h-3.5 w-3.5 text-[#C9B48C]" />
+                        <span>
+                          {ciUnlocking
+                            ? 'Unlocking…'
+                            : `Unlock Chart Intelligence (${formatFixedUsd(
+                                ciUnlockStatus.unlockCredits
+                              )})`}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </section>
           ) : isWorkstationMode ? (
             <WorkstationCanvas
               renderPanelContent={renderPanelContent}

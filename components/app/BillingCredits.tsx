@@ -235,6 +235,8 @@ const BillingCredits: React.FC<BillingCreditsProps> = ({
   const [usageSummary, setUsageSummary] = useState<UsageSummaryResponse | null>(null);
   const [referralRewardCredits, setReferralRewardCredits] = useState<number>(0);
   const [dodoConfigured, setDodoConfigured] = useState(true);
+  const [subscriptionsEnabled, setSubscriptionsEnabled] = useState(false);
+  const [dodoEnabled, setDodoEnabled] = useState(true);
   const [isLoading, setIsLoading] = useState(true);
   const [checkoutLoadingSlug, setCheckoutLoadingSlug] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -315,6 +317,8 @@ const BillingCredits: React.FC<BillingCreditsProps> = ({
         setReferrals(data.referrals || []);
         setReferralRewardCredits(Number(data.referralRewardCredits ?? 0));
         setDodoConfigured(Boolean(data.dodoConfigured));
+        setSubscriptionsEnabled(Boolean(data.subscriptionsEnabled));
+        setDodoEnabled(data.dodoEnabled !== false);
       }
       if (usageRes && usageRes.ok) {
         const uData = (await usageRes.json()) as UsageSummaryResponse;
@@ -329,14 +333,67 @@ const BillingCredits: React.FC<BillingCreditsProps> = ({
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get('payment') === 'returned') {
+    const returned = params.get('payment') === 'returned';
+    const orderRef =
+      params.get('payment_id') || params.get('ref') || params.get('order_id');
+    let pollTimer: ReturnType<typeof setInterval> | null = null;
+
+    if (returned) {
       setStatusMessage(
-        'Returned from checkout. Your wallet balance and plan updates reflect automatically once payment confirmation completes.'
+        'Returned from checkout. Confirming your payment status automatically…'
       );
       void refreshUser();
+
+      if (!isPreviewMode && orderRef) {
+        let attempts = 0;
+        const pollStatus = async () => {
+          attempts += 1;
+          try {
+            const token = await getAccessToken();
+            if (!token) return;
+            const r = await fetch(`/api/payments/orders/${encodeURIComponent(orderRef)}/status`, {
+              headers: { Authorization: `Bearer ${token}` },
+            });
+            if (r.ok) {
+              const s = (await r.json()) as {
+                order?: { status?: string; credits_granted?: number };
+                creditsBalance?: number;
+              };
+              const orderStatus = s.order?.status;
+              const creditsGranted = s.order?.credits_granted;
+              if (orderStatus === 'succeeded') {
+                setStatusMessage(
+                  `Payment confirmed. Your wallet balance has been updated${
+                    creditsGranted ? ` (+${formatFixedUsd(creditsGranted)})` : ''
+                  }.`
+                );
+                void refreshUser();
+                void loadBillingData();
+                if (pollTimer) clearInterval(pollTimer);
+              } else if (orderStatus === 'failed' || orderStatus === 'cancelled') {
+                setStatusMessage('Checkout did not complete. No funds were added to your wallet.');
+                if (pollTimer) clearInterval(pollTimer);
+              }
+            }
+          } catch {
+            // keep polling briefly
+          }
+          if (attempts >= 8 && pollTimer) {
+            clearInterval(pollTimer);
+            setStatusMessage(
+              'Payment is still confirming. Your balance updates automatically as soon as the webhook arrives.'
+            );
+          }
+        };
+        void pollStatus();
+        pollTimer = setInterval(() => void pollStatus(), 3000);
+      }
     }
     void loadBillingData();
-  }, [loadBillingData, refreshUser]);
+    return () => {
+      if (pollTimer) clearInterval(pollTimer);
+    };
+  }, [getAccessToken, isPreviewMode, loadBillingData, refreshUser]);
 
   const handleCurrencySwitch = async (next: BillingCurrency) => {
     if (onCurrencyChange) {
@@ -436,7 +493,7 @@ const BillingCredits: React.FC<BillingCreditsProps> = ({
       : 'Personal Plan';
 
   const creditBaseline =
-    appUser?.tier === 'guru' ? 80000 : appUser?.tier === 'pro' ? 25000 : 500;
+    appUser?.tier === 'guru' ? 80000 : appUser?.tier === 'pro' ? 25000 : 5000;
   const lowCreditsThreshold =
     usageSummary?.lowCreditsThreshold ?? Math.round(creditBaseline * 0.1);
   const isLowCredits =
@@ -457,6 +514,8 @@ const BillingCredits: React.FC<BillingCreditsProps> = ({
     setTimeout(() => setCopiedReferral(false), 2000);
   };
 
+  const showSubscriptionsUi = subscriptionsEnabled && tiers.length > 0;
+
   return (
     <div className={embedded ? 'space-y-8' : 'min-h-full bg-[#FAF7F2] px-4 sm:px-6 lg:px-10 py-6 sm:py-8'}>
       <div className={embedded ? 'space-y-8' : 'mx-auto max-w-6xl space-y-8'}>
@@ -468,7 +527,9 @@ const BillingCredits: React.FC<BillingCreditsProps> = ({
               Billing
             </h1>
             <p className="mt-1 text-sm text-[#5C5449]">
-              Manage your wallet balance, funding packs, plan settings, usage summary, and account activity.
+              {showSubscriptionsUi
+                ? 'Manage your wallet balance, funding packs, plan settings, usage summary, and account activity.'
+                : 'Manage your USD wallet balance, one-time funding packs, usage summary, and account activity.'}
             </p>
           </div>
 
@@ -478,7 +539,7 @@ const BillingCredits: React.FC<BillingCreditsProps> = ({
           >
             {[
               { id: 'top-up', label: 'Add funds' },
-              { id: 'upgrade', label: 'Upgrade' },
+              ...(showSubscriptionsUi ? [{ id: 'upgrade', label: 'Upgrade' }] : []),
               { id: 'usage', label: 'Usage' },
               { id: 'history', label: 'Activity' },
             ].map((item) => (
@@ -526,11 +587,11 @@ const BillingCredits: React.FC<BillingCreditsProps> = ({
             </div>
           </div>
 
-          {/* Card 2: Current Plan */}
+          {/* Card 2: Current Plan / Account Access */}
           <div className="rounded-3xl bg-[#FDFBF7] p-6 border border-[#3D3830]/12 flex flex-col justify-between min-h-[168px]">
             <div className="flex items-center justify-between gap-2">
               <Shield className="h-5 w-5 text-[#8B7355]" />
-              {appUser?.tier !== 'guru' && (
+              {showSubscriptionsUi && appUser?.tier !== 'guru' && (
                 <button
                   type="button"
                   onClick={() => scrollToSection('upgrade')}
@@ -541,12 +602,16 @@ const BillingCredits: React.FC<BillingCreditsProps> = ({
               )}
             </div>
             <div className="mt-4">
-              <p className="text-xs text-[#8B8275]">Current Plan</p>
+              <p className="text-xs text-[#8B8275]">
+                {showSubscriptionsUi ? 'Current Plan' : 'Account Access'}
+              </p>
               <h2 className="mt-1 font-cc-display text-2xl font-medium text-[#3D3830]">
-                {currentTierLabel}
+                {showSubscriptionsUi ? currentTierLabel : 'Pay-As-You-Go Wallet'}
               </h2>
               <p className="mt-1 text-xs text-[#5C5449]">
-                Up to {tierProfileLimit} saved birth profiles
+                {showSubscriptionsUi
+                  ? `Up to ${tierProfileLimit} saved birth profiles`
+                  : 'One-time USD funding packs · No recurring fees'}
               </p>
             </div>
           </div>
@@ -638,9 +703,11 @@ const BillingCredits: React.FC<BillingCreditsProps> = ({
           </div>
         )}
 
-        {!dodoConfigured && !isPreviewMode && (
+        {(!dodoConfigured || !dodoEnabled) && !isPreviewMode && (
           <div className="rounded-2xl bg-[#F1ECE3] border border-[#3D3830]/15 px-5 py-3.5 text-xs text-[#5C5449]">
-            Checkout is currently awaiting payment configuration in backend environment settings. Pricing and tiers shown below reflect your live catalog.
+            {!dodoEnabled
+              ? 'Wallet checkout is temporarily paused. Existing wallet balances remain active for consultations and unlocks.'
+              : 'Checkout is currently awaiting payment configuration in backend environment settings. Pricing shown below reflects your live catalog.'}
           </div>
         )}
 
@@ -652,13 +719,15 @@ const BillingCredits: React.FC<BillingCreditsProps> = ({
             onSelectSlug={setSelectedPackSlug}
             onSubmit={(slug) => void handleStartCheckout('credit_pack', slug)}
             loadingSlug={checkoutLoadingSlug}
+            disabled={!isPreviewMode && (!dodoConfigured || !dodoEnabled)}
             isLoading={isLoading}
             checkoutCurrency="USD"
-            disclosureNote="Checkout charged in USD"
+            disclosureNote="One-time purchase · Checkout charged in USD"
           />
         </section>
 
-        {/* Plans for Consultants */}
+        {/* Plans for Consultants (hidden for credit-only launch) */}
+        {showSubscriptionsUi && (
         <section id="upgrade" className="space-y-4 scroll-mt-8">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div>
@@ -770,6 +839,7 @@ const BillingCredits: React.FC<BillingCreditsProps> = ({
             })}
           </div>
         </section>
+        )}
 
         {/* 30-Day Usage Summary */}
         {usageSummary && (
@@ -882,10 +952,21 @@ const BillingCredits: React.FC<BillingCreditsProps> = ({
                       const isFixedTx =
                         tx.tx_type === 'purchase' ||
                         tx.tx_type === 'topup' ||
+                        tx.tx_type === 'manual_topup' ||
+                        tx.tx_type === 'welcome_bonus' ||
                         tx.tx_type === 'signup_bonus' ||
                         tx.tx_type === 'referral_bonus' ||
+                        tx.tx_type === 'admin_bonus' ||
+                        tx.tx_type === 'promo_bonus' ||
                         tx.tx_type === 'report_order' ||
-                        tx.tx_type === 'report_refund';
+                        tx.tx_type === 'report_refund' ||
+                        tx.tx_type === 'profile_activation' ||
+                        tx.tx_type === 'life_portrait_unlock' ||
+                        tx.tx_type === 'chart_intelligence_unlock' ||
+                        tx.tx_type === 'portable_md_pack' ||
+                        tx.tx_type === 'portable_md_temporal' ||
+                        tx.tx_type === 'refund' ||
+                        tx.tx_type === 'account_adjustment';
                       return (
                         <tr key={tx.id}>
                           <td className="px-5 py-3 font-mono tabular-nums text-[#8B8275] whitespace-nowrap">

@@ -460,9 +460,10 @@ export const WorkspaceDirectoryProvider: React.FC<{ children: React.ReactNode }>
       buildExperienceDirectory({
         companions: effectiveCompanions,
         miniApps,
+        councilExperts: effectiveChatCatalog ? effectiveChatCatalog.experts : undefined,
         isAdmin,
       }),
-    [effectiveCompanions, miniApps, isAdmin]
+    [effectiveCompanions, miniApps, effectiveChatCatalog, isAdmin]
   );
 
   const chatEntries = useMemo(() => entries.filter((e) => e.type === 'chat'), [entries]);

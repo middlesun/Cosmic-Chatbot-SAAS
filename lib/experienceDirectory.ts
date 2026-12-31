@@ -9,7 +9,7 @@
 
 import { CLIENT_MINI_APPS } from '../components/app/miniAppsClientData';
 import type { MiniAppCategory, MiniAppDefinition } from '../components/app/miniAppsTypes';
-import type { PublicCompanionCard } from '../components/app/chatTypes';
+import type { ChatCatalogOption, PublicCompanionCard } from '../components/app/chatTypes';
 import {
   CONSULTANTS_ONLY_MODE,
   isConsultantCatalogEntryAllowed,
@@ -434,12 +434,80 @@ function buildMiniAppAliases(app: MiniAppDefinition): string[] {
   return Array.from(tokens);
 }
 
+const VEDIC_COUNCIL_SLUGS = new Set([
+  'vedic_astrologer',
+  'parashari',
+  'kp_precision',
+  'jaimini',
+  'learn_astrology',
+]);
+const WESTERN_COUNCIL_SLUGS = new Set([
+  'western_astrologer',
+  'hellenistic_astrologer',
+  'modern_astrologer',
+]);
+
+function inferCouncilExpertTradition(slug: string): ExperienceEntry['tradition'] {
+  const s = slug.toLowerCase();
+  if (VEDIC_COUNCIL_SLUGS.has(s)) return 'vedic';
+  if (WESTERN_COUNCIL_SLUGS.has(s)) return 'western';
+  if (s === 'tarot_reader' || s === 'numerologist') return 'universal';
+  return null;
+}
+
+function getCouncilExpertMonogramPalette(slug: string): ExperienceMonogramPalette {
+  const s = slug.toLowerCase();
+  if (s === 'western_astrologer' || s === 'hellenistic_astrologer' || s === 'modern_astrologer') {
+    return { bg: '#E6E9EE', ring: '#6F809B', ink: '#2F3642' };
+  }
+  if (s === 'tarot_reader') {
+    return { bg: '#EDE6EE', ring: '#74577A', ink: '#3B2B3F' };
+  }
+  if (s === 'numerologist') {
+    return { bg: '#E4ECE8', ring: '#4E7466', ink: '#273D35' };
+  }
+  return { bg: '#EAE3D7', ring: '#B8965A', ink: '#3D3830' };
+}
+
+function classifyCouncilExpertCategory(slug: string): {
+  category: string;
+  categoryLabel: string;
+} {
+  const s = slug.toLowerCase();
+  if (s === 'tarot_reader' || s === 'numerologist') {
+    return { category: 'tarot_divination', categoryLabel: 'Tarot & Divination' };
+  }
+  return { category: 'astrologers', categoryLabel: 'Astrologers' };
+}
+
+function buildCouncilExpertAliases(exp: ChatCatalogOption, seed?: ExperienceEntry): string[] {
+  const base = seed?.aliases ? [...seed.aliases] : [];
+  const s = exp.slug.toLowerCase();
+  if (s === 'tarot_reader') {
+    base.push('tarot', 'cards', 'spread', 'divination', 'oracle', 'reading');
+  } else if (s === 'numerologist') {
+    base.push('numerology', 'numbers', 'life path', 'destiny', 'pythagorean');
+  } else if (s === 'parashari') {
+    base.push('parashari', 'jyotish', 'bphs', 'vedic', 'dasha', 'yoga', 'varga');
+  } else if (s === 'kp_precision') {
+    base.push('kp', 'krishnamurti', 'sub-lord', 'cuspal', 'vedic', 'precision');
+  } else if (s === 'jaimini') {
+    base.push('jaimini', 'karaka', 'arudha', 'chara dasha', 'vedic');
+  } else if (s === 'hellenistic_astrologer') {
+    base.push('hellenistic', 'whole sign', 'profections', 'sect', 'western');
+  } else if (s === 'learn_astrology') {
+    base.push('learn', 'study', 'teach', 'jyotish', 'tutorial');
+  }
+  return Array.from(new Set(base.filter(Boolean)));
+}
+
 export function buildExperienceDirectory(params: {
   companions?: PublicCompanionCard[];
   miniApps?: MiniAppDefinition[];
+  councilExperts?: ChatCatalogOption[];
   isAdmin?: boolean;
 }): ExperienceEntry[] {
-  const { companions = [], miniApps = CLIENT_MINI_APPS, isAdmin = false } = params;
+  const { companions = [], miniApps = CLIENT_MINI_APPS, councilExperts, isAdmin = false } = params;
   const entries: ExperienceEntry[] = [];
   const seenIds = new Set<string>();
 
@@ -449,9 +517,55 @@ export function buildExperienceDirectory(params: {
     entries.push(entry);
   };
 
-  // 1. Core Council Astrologers
-  for (const core of CORE_CHAT_EXPERIENCES) {
-    pushUnique(core);
+  // 1. Core Council Astrologers (reflect live Admin -> Chatbot config when loaded)
+  if (councilExperts !== undefined) {
+    const coreSeedBySlug = new Map(CORE_CHAT_EXPERIENCES.map((e) => [e.slug.toLowerCase(), e]));
+    for (const exp of councilExperts) {
+      if (!exp?.slug) continue;
+      const slug = exp.slug.trim();
+      const seed = coreSeedBySlug.get(slug.toLowerCase());
+      const { category, categoryLabel } = seed
+        ? { category: seed.category, categoryLabel: seed.categoryLabel }
+        : classifyCouncilExpertCategory(slug);
+      const liveAvatar =
+        typeof exp.avatar_url === 'string' && exp.avatar_url.trim().length > 0
+          ? exp.avatar_url.trim()
+          : null;
+      const title = exp.displayName?.trim() || seed?.title || slug;
+      const subtitle = exp.subtitle?.trim() || seed?.subtitle || '';
+      const tradition = seed?.tradition ?? inferCouncilExpertTradition(slug);
+      pushUnique({
+        id: makeExperienceKey('chat', slug),
+        slug,
+        type: 'chat',
+        title,
+        subtitle,
+        category,
+        categoryLabel,
+        tags: Array.from(
+          new Set(
+            [
+              ...(seed?.tags || []),
+              slug.toLowerCase().replace(/_/g, ' '),
+              tradition || '',
+            ].filter(Boolean)
+          )
+        ),
+        aliases: buildCouncilExpertAliases(exp, seed),
+        iconKey: seed?.iconKey || (slug === 'tarot_reader' ? 'layers' : slug === 'numerologist' ? 'hash' : 'sparkles'),
+        avatarUrl: liveAvatar,
+        monogramPalette: seed?.monogramPalette || getCouncilExpertMonogramPalette(slug),
+        destination: `/app/chat?expert=${encodeURIComponent(slug)}`,
+        publishStatus: 'published',
+        featured: seed ? seed.featured : false,
+        tradition,
+        expertSlug: slug,
+      });
+    }
+  } else {
+    for (const core of CORE_CHAT_EXPERIENCES) {
+      pushUnique(core);
+    }
   }
 
   // 2. Public Companions / Consultants (respecting CONSULTANTS_ONLY_MODE & publishing status)

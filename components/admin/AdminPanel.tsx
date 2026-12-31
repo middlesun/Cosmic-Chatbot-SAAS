@@ -1089,6 +1089,7 @@ const AdminPanel: React.FC = () => {
             <AdminPricingPlans
               getAccessToken={getAccessToken}
               onNavigateToReports={() => navigate('/app/admin/reports')}
+              onNavigate={(path) => navigate(path)}
             />
           )}
 

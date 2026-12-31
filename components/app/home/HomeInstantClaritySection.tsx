@@ -11,7 +11,7 @@ import { HOME_BUTTON_STYLES, HomeProductPackageCard } from './HomeVisualPrimitiv
 
 const PEXELS_CARD_QUERY = 'auto=compress&cs=tinysrgb&w=800&h=520&fit=crop';
 
-function buildPexelsCardUrl(photoId: string): string {
+export function buildPexelsCardUrl(photoId: string): string {
   return `https://images.pexels.com/photos/${photoId}/pexels-photo-${photoId}.jpeg?${PEXELS_CARD_QUERY}`;
 }
 
@@ -160,14 +160,14 @@ const INSTANT_CLARITY_CURATED_BY_TITLE: Readonly<Record<string, readonly string[
   'your career life arc': INSTANT_CLARITY_CURATED_PHOTO_IDS['career-life-arc'],
 };
 
-function getCuratedPhotoPool(pkg: InstantClarityProductDTO): readonly string[] {
+export function getCuratedPhotoPool(pkg: InstantClarityProductDTO): readonly string[] {
   const bySlug = pkg.slug ? INSTANT_CLARITY_CURATED_PHOTO_IDS[pkg.slug] : undefined;
   if (bySlug) return bySlug;
   const normalizedName = (pkg.name || '').trim().toLowerCase();
   return INSTANT_CLARITY_CURATED_BY_TITLE[normalizedName] || [];
 }
 
-function buildInstantClarityPackageHref(pkg: InstantClarityProductDTO): string {
+export function buildInstantClarityPackageHref(pkg: InstantClarityProductDTO): string {
   const params = new URLSearchParams({ tab: 'packages', product: pkg.slug });
   if (pkg.topicSlug) {
     params.set('topic', pkg.topicSlug);

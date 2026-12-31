@@ -123,17 +123,14 @@ const TermsPage: React.FC = () => {
 
             <section className="space-y-3">
               <h2 className="font-cc-display text-2xl font-medium text-[#3D3830]">
-                4. Wallet Balance, Membership Plans &amp; Payments
+                4. Wallet Balance, Credits &amp; Payments
               </h2>
               <ul className="list-disc pl-6 space-y-2">
                 <li>
-                  <strong className="font-semibold text-[#3D3830]">Wallet Balance:</strong> Added funds and welcome balance are denominated in USD and may be used across CosmicCouncil chat consultations and deep-research reports. Purchased wallet funds do not expire while your account remains active.
+                  <strong className="font-semibold text-[#3D3830]">Wallet Balance:</strong> Added funds and welcome balance are denominated in USD and may be used across CosmicCouncil chat consultations, Instant Clarity analyses, profile activations, permanent feature unlocks, and downloadable chart packs. Purchased wallet funds do not expire while your account remains active.
                 </li>
                 <li>
-                  <strong className="font-semibold text-[#3D3830]">Membership Plans:</strong> Paid plans (such as Professional and Guru) include recurring monthly wallet value as displayed at checkout.
-                </li>
-                <li>
-                  <strong className="font-semibold text-[#3D3830]">Checkout &amp; Billing:</strong> Payments are processed securely through Dodo Payments. Wallet funding packs settle in USD; prices and plan inclusions may be updated prospectively.
+                  <strong className="font-semibold text-[#3D3830]">Checkout &amp; Billing:</strong> Payments are processed securely through Dodo Payments. Wallet funding packs are one-time purchases that settle in USD; prices and pack inclusions may be updated prospectively.
                 </li>
                 <li>
                   <strong className="font-semibold text-[#3D3830]">Refunds &amp; Billing Support:</strong> Because digital consultations and reports are fulfilled immediately upon generation, used balance is generally non-refundable unless required by law or due to a verified technical error. For billing assistance, contact{' '}

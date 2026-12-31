@@ -1155,7 +1155,7 @@ async function sendActivationRequired402(
       const pricing = await getPricingConfig();
       const tierSlug = actorUser.tier || 'personal';
       const tierCfg = pricing.membership_tiers?.find((t) => t.slug === tierSlug);
-      const rawCost = tierCfg?.activationCostCredits;
+      const rawCost = pricing.chart_activation_credits ?? tierCfg?.activationCostCredits;
       activationCostCredits =
         typeof rawCost === 'number' && Number.isFinite(rawCost) && rawCost >= 0
           ? Math.round(rawCost)
@@ -1199,6 +1199,260 @@ async function sendActivationRequired402(
     },
   });
 }
+
+// ─── Chart Intelligence Paywall Helpers (One-time permanent unlock per profile) ─
+async function resolveCiUnlockStatus(
+  profileId: string,
+  actorUser: NonNullable<AuthenticatedRequest['appUser']>
+): Promise<{
+  paywallEnabled: boolean;
+  isUnlocked: boolean;
+  unlockCostCredits: number;
+  isAdminExempt: boolean;
+  unlockSource: string | null;
+  unlockedAt: string | null;
+}> {
+  const pricing = await getPricingConfig();
+  const paywallEnabled = pricing.chart_intelligence_paywall_enabled !== false;
+  const unlockCostCredits = Math.max(
+    0,
+    Math.round(Number(pricing.chart_intelligence_unlock_credits ?? 20000))
+  );
+  const isAdminExempt = Boolean(actorUser.is_admin);
+
+  if (!paywallEnabled || isAdminExempt || unlockCostCredits === 0) {
+    return {
+      paywallEnabled,
+      isUnlocked: true,
+      unlockCostCredits,
+      isAdminExempt,
+      unlockSource: isAdminExempt ? 'admin_grant' : 'complimentary',
+      unlockedAt: null,
+    };
+  }
+
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin) {
+    return {
+      paywallEnabled,
+      isUnlocked: false,
+      unlockCostCredits,
+      isAdminExempt: false,
+      unlockSource: null,
+      unlockedAt: null,
+    };
+  }
+
+  const { data: unlockRow, error } = await supabaseAdmin
+    .from('chart_intelligence_unlocks')
+    .select('id, unlock_source, unlocked_at')
+    .eq('profile_id', profileId)
+    .eq('user_id', actorUser.id)
+    .is('refunded_at', null)
+    .maybeSingle();
+
+  if (!error && unlockRow) {
+    return {
+      paywallEnabled,
+      isUnlocked: true,
+      unlockCostCredits,
+      isAdminExempt: false,
+      unlockSource: String(unlockRow.unlock_source || 'credits'),
+      unlockedAt: unlockRow.unlocked_at ? String(unlockRow.unlocked_at) : null,
+    };
+  }
+
+  return {
+    paywallEnabled,
+    isUnlocked: false,
+    unlockCostCredits,
+    isAdminExempt: false,
+    unlockSource: null,
+    unlockedAt: null,
+  };
+}
+
+function sendCiUnlockRequired402(
+  res: Response,
+  profileMeta: ChartIntelligenceProfileMeta,
+  actorUser: NonNullable<AuthenticatedRequest['appUser']>,
+  unlockCostCredits: number
+): void {
+  const formattedPrice = formatFixedUsd(unlockCostCredits);
+  res.setHeader('Cache-Control', 'no-store');
+  res.status(402).json({
+    status: 'chart_intelligence_unlock_required',
+    code: 'CHART_INTELLIGENCE_LOCKED',
+    ciUnlockRequired: true,
+    profileId: profileMeta.id,
+    profileLabel: profileMeta.short_name || profileMeta.name,
+    error: `Unlock the complete Chart Intelligence Dashboard (${formattedPrice} one-time per profile) to view this module.`,
+    unlockCostCredits,
+    creditsBalance: Number(actorUser.credits_balance || 0),
+    addFundsUrl: '/app/billing',
+  });
+}
+
+async function resolveLivePortableExportPricing() {
+  const pricing = await getPricingConfig();
+  const packCredits = Math.max(0, Math.round(Number(pricing.portable_md_pack_credits ?? 2500)));
+  const temporalRefreshCredits = Math.max(
+    0,
+    Math.round(Number(pricing.portable_md_temporal_refresh_credits ?? 250))
+  );
+  return {
+    packCredits,
+    packUsdSuggested: packCredits / 1000,
+    temporalRefreshCredits,
+  };
+}
+
+// ─── 1b. GET /api/intelligence/profiles/:profileId/unlock-status ────────────
+router.get('/profiles/:profileId/unlock-status', requireAuth, async (req: AuthenticatedRequest, res) => {
+  if (!req.appUser) {
+    res.status(401).json({ error: 'Authentication required' });
+    return;
+  }
+  const profileId = paramStr(req.params.profileId).trim();
+  if (!isValidUuid(profileId)) {
+    res.status(400).json({ error: 'Invalid profile ID.' });
+    return;
+  }
+  try {
+    const profileOutcome = await fetchProfileAccessOutcome(profileId, req.appUser.id);
+    if (profileOutcome.status === 'forbidden') {
+      res.status(403).json({ error: 'Access denied: you do not own this chart profile.' });
+      return;
+    }
+    if (profileOutcome.status === 'not_found') {
+      res.status(404).json({ error: 'Profile not found' });
+      return;
+    }
+    const status = await resolveCiUnlockStatus(profileId, req.appUser);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      profileId,
+      isActivated: Boolean(profileOutcome.profile.is_activated),
+      creditsBalance: Number(req.appUser.credits_balance || 0),
+      ...status,
+    });
+  } catch (err) {
+    logger.error('[intelligence] unlock-status error', { profileId, error: err });
+    res.status(500).json({ error: 'Unable to check Chart Intelligence unlock status.' });
+  }
+});
+
+// ─── 1c. POST /api/intelligence/profiles/:profileId/unlock ──────────────────
+router.post('/profiles/:profileId/unlock', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (!supabaseAdmin || !req.appUser) {
+    res.status(503).json({ error: 'Backend unavailable' });
+    return;
+  }
+  if (sendRateLimitedIfExceeded(req, res)) return;
+
+  const profileId = paramStr(req.params.profileId).trim();
+  if (!isValidUuid(profileId)) {
+    res.status(400).json({ error: 'Invalid profile ID.' });
+    return;
+  }
+
+  try {
+    const profileOutcome = await fetchProfileAccessOutcome(profileId, req.appUser.id);
+    if (profileOutcome.status === 'forbidden') {
+      res.status(403).json({ error: 'Access denied: you do not own this chart profile.' });
+      return;
+    }
+    if (profileOutcome.status === 'not_found') {
+      res.status(404).json({ error: 'Profile not found' });
+      return;
+    }
+    const profileMeta = profileOutcome.profile;
+    if (!profileMeta.is_activated) {
+      await sendActivationRequired402(res, profileMeta, req.appUser);
+      return;
+    }
+
+    const pricing = await getPricingConfig();
+    const isAdminExempt = Boolean(req.appUser.is_admin);
+    const paywallEnabled = pricing.chart_intelligence_paywall_enabled !== false;
+    const unlockCostCredits =
+      isAdminExempt || !paywallEnabled
+        ? 0
+        : Math.max(0, Math.round(Number(pricing.chart_intelligence_unlock_credits ?? 20000)));
+    const unlockSource = isAdminExempt
+      ? 'admin_grant'
+      : unlockCostCredits === 0
+      ? 'complimentary'
+      : 'credits';
+    const profileLabel = profileMeta.short_name || profileMeta.name || 'Profile';
+
+    const { data: rpcRes, error: rpcErr } = await supabaseAdmin.rpc('unlock_chart_intelligence_atomic', {
+      p_user_id: req.appUser.id,
+      p_profile_id: profileId,
+      p_amount: unlockCostCredits,
+      p_reference_id: `ci_unlock:${profileId}`,
+      p_description: `Chart Intelligence Dashboard unlock — ${profileLabel}`,
+      p_unlock_source: unlockSource,
+    });
+
+    if (rpcErr) {
+      logger.error('[intelligence] unlock_chart_intelligence_atomic RPC failed', { profileId, error: rpcErr });
+      res.status(503).json({
+        error: 'Chart Intelligence unlock service requires migration 061 to be applied.',
+        code: 'UNLOCK_RPC_UNAVAILABLE',
+      });
+      return;
+    }
+
+    const payload = (rpcRes || {}) as {
+      ok?: boolean;
+      error?: string;
+      already_unlocked?: boolean;
+      credits_charged?: number;
+      balance?: number;
+      required_credits?: number;
+      unlock_id?: string;
+    };
+
+    if (payload.ok === false) {
+      if (payload.error === 'INSUFFICIENT_CREDITS') {
+        res.status(402).json({
+          error: `Insufficient balance. You need ${formatFixedUsd(unlockCostCredits)} to unlock Chart Intelligence for this profile.`,
+          code: 'INSUFFICIENT_CREDITS',
+          requiredCredits: unlockCostCredits,
+          creditsBalance: Number(payload.balance ?? req.appUser.credits_balance ?? 0),
+          addFundsUrl: '/app/billing',
+        });
+        return;
+      }
+      if (payload.error === 'PROFILE_FORBIDDEN') {
+        res.status(403).json({ error: 'Access denied: you do not own this chart profile.' });
+        return;
+      }
+      if (payload.error === 'PROFILE_NOT_ACTIVATED') {
+        await sendActivationRequired402(res, profileMeta, req.appUser);
+        return;
+      }
+      res.status(400).json({ error: payload.error || 'Could not unlock Chart Intelligence.' });
+      return;
+    }
+
+    res.json({
+      ok: true,
+      unlocked: true,
+      alreadyUnlocked: Boolean(payload.already_unlocked),
+      profileId,
+      unlockId: payload.unlock_id || null,
+      creditsCharged: Number(payload.credits_charged ?? 0),
+      creditsBalanceAfter: Number(payload.balance ?? req.appUser.credits_balance ?? 0),
+      unlockSource,
+    });
+  } catch (err) {
+    logger.error('[intelligence] unlock route error', { profileId, error: err });
+    res.status(500).json({ error: 'Unable to unlock Chart Intelligence right now.' });
+  }
+});
 
 // ─── 1. GET /api/intelligence/profiles ───────────────────────────────────────
 router.get('/profiles', requireAuth, async (req: AuthenticatedRequest, res) => {
@@ -1534,6 +1788,14 @@ router.get(
         return;
       }
 
+      if (sliceKey !== 'overview' && !isAdminOnlySlice(sliceKey)) {
+        const unlockStatus = await resolveCiUnlockStatus(profileMeta.id, req.appUser);
+        if (!unlockStatus.isUnlocked) {
+          sendCiUnlockRequired402(res, profileMeta, req.appUser, unlockStatus.unlockCostCredits);
+          return;
+        }
+      }
+
       const todayIso = new Date().toISOString().slice(0, 10);
       const isTemporalSlice = sliceKey === 'domains' || sliceKey === 'temporal';
 
@@ -1646,6 +1908,14 @@ router.post('/profiles/:profileId/slices/batch', requireAuth, async (req: Authen
     if (!profileMeta.is_activated) {
       await sendActivationRequired402(res, profileMeta, req.appUser);
       return;
+    }
+    const requiresCiUnlock = uniqueSlices.some((sk) => sk !== 'overview' && !isAdminOnlySlice(sk));
+    if (requiresCiUnlock) {
+      const unlockStatus = await resolveCiUnlockStatus(profileMeta.id, req.appUser);
+      if (!unlockStatus.isUnlocked) {
+        sendCiUnlockRequired402(res, profileMeta, req.appUser, unlockStatus.unlockCostCredits);
+        return;
+      }
     }
     const todayIso = new Date().toISOString().slice(0, 10);
 
@@ -3660,11 +3930,15 @@ router.get(
     }
 
     try {
-      const adapter = createPortableExportSupabaseAdapter(supabaseAdmin);
+      const [adapter, livePricing] = [
+        createPortableExportSupabaseAdapter(supabaseAdmin),
+        await resolveLivePortableExportPricing(),
+      ];
       const status = await getPortableExportStatus(adapter, {
         profileId,
         actorUserId: req.appUser.id,
         actorIsAdmin: Boolean(req.appUser.is_admin),
+        pricing: livePricing,
       });
       res.json(status);
     } catch (err) {
@@ -3699,12 +3973,14 @@ router.post(
 
     try {
       const adapter = createPortableExportSupabaseAdapter(supabaseAdmin);
+      const livePricing = await resolveLivePortableExportPricing();
       const result = await exportPortableNatalPack(adapter, {
         profileId,
         actorUserId: req.appUser.id,
         actorIsAdmin: Boolean(req.appUser.is_admin),
         includeCoordinates,
         targetDateIso: rawTargetDate,
+        pricing: livePricing,
       });
       res.json(result);
     } catch (err) {
@@ -3737,12 +4013,14 @@ router.post(
 
     try {
       const adapter = createPortableExportSupabaseAdapter(supabaseAdmin);
+      const livePricing = await resolveLivePortableExportPricing();
       const result = await exportPortableTemporalRefresh(adapter, {
         profileId,
         actorUserId: req.appUser.id,
         actorIsAdmin: Boolean(req.appUser.is_admin),
         targetDateIso,
         includeCoordinates,
+        pricing: livePricing,
       });
       res.json(result);
     } catch (err) {

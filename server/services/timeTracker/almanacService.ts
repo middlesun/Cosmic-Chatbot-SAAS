@@ -927,7 +927,7 @@ export async function generateTimeTrackerAlmanac(params: {
         p_user_id: userId,
         p_amount: chargeCredits,
         p_tx_type: 'refund',
-        p_reference_id: txReferenceId,
+        p_reference_id: `refund:${txReferenceId}`,
         p_description: `Refund: Time Tracker Almanac failed (${reason.slice(0, 80)})`,
       });
     } catch (refundErr) {

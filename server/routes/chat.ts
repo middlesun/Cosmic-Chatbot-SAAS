@@ -804,6 +804,52 @@ router.get('/conversations', requireAuth, async (req: AuthenticatedRequest, res)
     }
   }
 
+  // Read-only: attach latest Council expert_slug from messages (zero heavy columns, zero pipeline impact)
+  const councilIds = convRows
+    .filter(
+      (c) =>
+        c.pillar !== 'clarity' &&
+        c.pillar !== 'companion' &&
+        !c.companion_persona_json
+    )
+    .map((c) => String(c.id))
+    .slice(0, 40);
+
+  if (councilIds.length > 0) {
+    try {
+      const { data: recentCouncilMsgs } = await supabaseAdmin
+        .from('messages')
+        .select('conversation_id, expert_used, created_at')
+        .in('conversation_id', councilIds)
+        .not('expert_used', 'is', null)
+        .order('created_at', { ascending: false })
+        .limit(Math.max(40, councilIds.length * 4));
+
+      if (Array.isArray(recentCouncilMsgs) && recentCouncilMsgs.length > 0) {
+        const latestExpertByConv = new Map<string, string>();
+        for (const row of recentCouncilMsgs as Array<{
+          conversation_id?: string;
+          expert_used?: string | null;
+        }>) {
+          const cid = row.conversation_id;
+          const rawExpert = typeof row.expert_used === 'string' ? row.expert_used.trim() : '';
+          if (!cid || !rawExpert || rawExpert.startsWith('companion:') || latestExpertByConv.has(cid)) {
+            continue;
+          }
+          latestExpertByConv.set(cid, normalizeCouncilSlug(rawExpert));
+        }
+        if (latestExpertByConv.size > 0) {
+          convRows = convRows.map((c) => {
+            const expertSlug = latestExpertByConv.get(String(c.id));
+            return expertSlug && !c.expert_slug ? { ...c, expert_slug: expertSlug } : c;
+          });
+        }
+      }
+    } catch {
+      // Non-fatal: sidebar safely falls back if lookup is temporarily unavailable
+    }
+  }
+
   res.json({
     conversations: convRows,
     profiles: sortedProfiles,

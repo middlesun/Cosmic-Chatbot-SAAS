@@ -13,6 +13,7 @@ import {
   AlmanacSafetyValidationError,
   generateTimeTrackerAlmanac,
 } from '../services/timeTracker/almanacService';
+import { getPricingConfig } from '../services/platformSettings';
 import {
   buildTimeTrackerDashboardPayload,
   buildTimeTrackerHorizonPayload,
@@ -343,7 +344,10 @@ async function handleAlmanacRequest(req: AuthenticatedRequest, res: Response): P
       return;
     }
 
-    const location = await resolveTimeTrackerLocation(resolution.profileMeta, overrides);
+    const [location, pricingConfig] = await Promise.all([
+      resolveTimeTrackerLocation(resolution.profileMeta, overrides),
+      getPricingConfig(),
+    ]);
     const payload = await generateTimeTrackerAlmanac({
       resolution,
       userId: req.appUser.id,
@@ -353,6 +357,7 @@ async function handleAlmanacRequest(req: AuthenticatedRequest, res: Response): P
       focusedDateIso,
       intentLensId,
       forceRefresh,
+      creditCost: pricingConfig.almanac_credit_cost,
     });
 
     res.json(payload);

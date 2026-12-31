@@ -10896,7 +10896,58 @@ router.put('/settings/pricing', async (req: AuthenticatedRequest, res) => {
   const current = await getPricingConfig();
   const body = req.body || {};
 
+  // Validate credit packs if provided
+  if (Array.isArray(body.credit_packs) && body.credit_packs.length > 0) {
+    const seenSlugs = new Set<string>();
+    for (let i = 0; i < body.credit_packs.length; i++) {
+      const p = (body.credit_packs[i] || {}) as Record<string, unknown>;
+      const slug = String(p.slug || '').trim().toLowerCase().replace(/[^a-z0-9_]+/g, '_');
+      if (!slug) {
+        res.status(400).json({ error: `Credit pack #${i + 1} is missing a valid slug.` });
+        return;
+      }
+      if (seenSlugs.has(slug)) {
+        res.status(400).json({ error: `Duplicate credit pack slug: "${slug}".` });
+        return;
+      }
+      seenSlugs.add(slug);
+      const credits = Number(p.credits);
+      const prices = (p.prices || {}) as Record<string, unknown>;
+      const usdPrice = Number(prices.USD);
+      if (p.is_active !== false) {
+        if (!Number.isFinite(credits) || credits <= 0) {
+          res.status(400).json({ error: `Active credit pack "${slug}" must grant more than 0 credits.` });
+          return;
+        }
+        if (!Number.isFinite(usdPrice) || usdPrice < 2) {
+          res.status(400).json({ error: `Active credit pack "${slug}" must have a USD price of at least $2.00 (Dodo PWYW floor).` });
+          return;
+        }
+      }
+    }
+  }
+
+  const nextMinTopupUsd =
+    typeof body.min_topup_usd === 'number' && Number.isFinite(body.min_topup_usd)
+      ? Math.max(2, Math.round(body.min_topup_usd * 100) / 100)
+      : current.min_topup_usd;
+
   const nextPricing = {
+    subscriptions_enabled:
+      typeof body.subscriptions_enabled === 'boolean'
+        ? body.subscriptions_enabled
+        : current.subscriptions_enabled,
+    dodo_enabled:
+      typeof body.dodo_enabled === 'boolean'
+        ? body.dodo_enabled
+        : current.dodo_enabled,
+    dodo_credits_product_id:
+      body.dodo_credits_product_id === null || body.dodo_credits_product_id === ''
+        ? undefined
+        : typeof body.dodo_credits_product_id === 'string' && body.dodo_credits_product_id.trim()
+        ? body.dodo_credits_product_id.trim()
+        : current.dodo_credits_product_id,
+    min_topup_usd: nextMinTopupUsd,
     signup_welcome_credits:
       typeof body.signup_welcome_credits === 'number' && body.signup_welcome_credits >= 0
         ? Math.round(body.signup_welcome_credits)
@@ -10921,6 +10972,40 @@ router.put('/settings/pricing', async (req: AuthenticatedRequest, res) => {
       body.custom_dual_chart_credits > 0
         ? Math.round(body.custom_dual_chart_credits)
         : current.custom_dual_chart_credits,
+    chart_activation_credits:
+      typeof body.chart_activation_credits === 'number' &&
+      Number.isFinite(body.chart_activation_credits) &&
+      body.chart_activation_credits >= 0
+        ? Math.round(body.chart_activation_credits)
+        : current.chart_activation_credits,
+    chart_intelligence_paywall_enabled:
+      typeof body.chart_intelligence_paywall_enabled === 'boolean'
+        ? body.chart_intelligence_paywall_enabled
+        : current.chart_intelligence_paywall_enabled,
+    chart_intelligence_unlock_credits:
+      typeof body.chart_intelligence_unlock_credits === 'number' &&
+      Number.isFinite(body.chart_intelligence_unlock_credits) &&
+      body.chart_intelligence_unlock_credits >= 0
+        ? Math.round(body.chart_intelligence_unlock_credits)
+        : current.chart_intelligence_unlock_credits,
+    portable_md_pack_credits:
+      typeof body.portable_md_pack_credits === 'number' &&
+      Number.isFinite(body.portable_md_pack_credits) &&
+      body.portable_md_pack_credits >= 0
+        ? Math.round(body.portable_md_pack_credits)
+        : current.portable_md_pack_credits,
+    portable_md_temporal_refresh_credits:
+      typeof body.portable_md_temporal_refresh_credits === 'number' &&
+      Number.isFinite(body.portable_md_temporal_refresh_credits) &&
+      body.portable_md_temporal_refresh_credits >= 0
+        ? Math.round(body.portable_md_temporal_refresh_credits)
+        : current.portable_md_temporal_refresh_credits,
+    almanac_credit_cost:
+      typeof body.almanac_credit_cost === 'number' &&
+      Number.isFinite(body.almanac_credit_cost) &&
+      body.almanac_credit_cost >= 0
+        ? Math.round(body.almanac_credit_cost)
+        : current.almanac_credit_cost,
     max_profiles_per_account:
       typeof body.max_profiles_per_account === 'number' &&
       Number.isFinite(body.max_profiles_per_account) &&

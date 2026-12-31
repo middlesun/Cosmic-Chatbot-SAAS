@@ -141,8 +141,10 @@ export function formatLedgerTxLabel(txType: string, description?: string | null)
   if (t === 'profile_activation') return 'Chart activation';
   if (t === 'report_order' || t === 'consultation') return 'Consultation';
   if (t === 'chat_usage') return 'AI consultation';
-  if (t === 'life_portrait') return 'Life Portrait chapter';
-  if (t === 'portable_export') return 'Portable chart pack';
+  if (t === 'life_portrait' || t === 'life_portrait_unlock') return 'Life Portrait chapter';
+  if (t === 'chart_intelligence_unlock') return 'Chart Intelligence unlock';
+  if (t === 'portable_export' || t === 'portable_md_pack') return 'Portable AI Chart Pack';
+  if (t === 'portable_md_temporal') return 'Portable timing refresh';
   return t ? t.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : 'Transaction';
 }
 
