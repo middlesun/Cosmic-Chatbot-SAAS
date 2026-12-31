@@ -658,11 +658,11 @@ const AppLayout: React.FC = () => {
             {isDesktopSidebarOpen && (
               <Link
                 to="/app/home"
-                className={`font-cc-display text-xl font-bold tracking-[-0.02em] truncate ${
+                className={`font-['Plus_Jakarta_Sans',sans-serif] text-xl font-bold tracking-[-0.025em] truncate ${
                   isDarkSidebar ? 'text-[#ECE7DE]' : 'text-[#3D3830]'
                 }`}
               >
-                Cosmic Council
+                CosmicCouncil
               </Link>
             )}
 
@@ -972,9 +972,9 @@ const AppLayout: React.FC = () => {
                 </button>
                 <Link
                   to="/app/home"
-                  className="font-cc-display text-[15px] min-[390px]:text-[16px] sm:text-lg font-bold tracking-[-0.025em] text-[#3D3830] whitespace-nowrap shrink-0"
+                  className="font-['Plus_Jakarta_Sans',sans-serif] text-[15px] min-[390px]:text-[16px] sm:text-lg font-bold tracking-[-0.025em] text-[#3D3830] whitespace-nowrap shrink-0"
                 >
-                  Cosmic Council
+                  CosmicCouncil
                 </Link>
               </div>
 
@@ -1140,11 +1140,11 @@ const AppLayout: React.FC = () => {
                     <Link
                       to="/app/home"
                       onClick={() => setShowMobileNavDrawer(false)}
-                      className={`font-cc-display text-xl font-bold tracking-[-0.02em] truncate ${
+                      className={`font-['Plus_Jakarta_Sans',sans-serif] text-xl font-bold tracking-[-0.025em] truncate ${
                         isDarkSidebar ? 'text-[#ECE7DE]' : 'text-[#3D3830]'
                       }`}
                     >
-                      Cosmic Council
+                      CosmicCouncil
                     </Link>
                   )}
                   <div className="flex items-center gap-1 shrink-0">
@@ -1205,11 +1205,11 @@ const AppLayout: React.FC = () => {
                       <Link
                         to="/app/home"
                         onClick={() => setShowMobileNavDrawer(false)}
-                        className={`font-cc-display text-lg font-bold tracking-[-0.02em] truncate ${
+                        className={`font-['Plus_Jakarta_Sans',sans-serif] text-lg font-bold tracking-[-0.025em] truncate ${
                           isDarkSidebar ? 'text-[#ECE7DE]' : 'text-[#3D3830]'
                         }`}
                       >
-                        Cosmic Council
+                        CosmicCouncil
                       </Link>
                       <NotificationBell
                         placement="sidebar"

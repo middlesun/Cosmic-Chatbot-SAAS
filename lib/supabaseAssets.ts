@@ -249,8 +249,38 @@ const MIGRATED_PUBLIC_ASSET_PATHS = {
   'assets/tarot/style3-riderwaite.jpg': 'assets/tarot/style3-riderwaite.jpg',
 } as const;
 
+const MIGRATED_APP_ICON_FILENAMES = {
+  'affirmations.webp': 'app%20icons/affirmations.webp',
+  'breakup-closure.webp': 'app%20icons/breakup-closure.webp',
+  'career-navigator.webp': 'app%20icons/career-navigator.webp',
+  'chart-breakdown.webp': 'app%20icons/chart-breakdown.webp',
+  'chart-matching.webp': 'app%20icons/chart-matching.webp',
+  'compatibility.webp': 'app%20icons/compatibility.webp',
+  'cosmic-archetype.webp': 'app%20icons/cosmic-archetype.webp',
+  'current-transits.webp': 'app%20icons/current-transits.webp',
+  'daily-horoscope.webp': 'app%20icons/daily-horoscope.webp',
+  'dasha-analysis.webp': 'app%20icons/dasha-analysis.webp',
+  'dasha-tracker.webp': 'app%20icons/dasha-tracker.webp',
+  'discover-yourself.webp': 'app%20icons/discover-yourself.webp',
+  'dream-interpreter.webp': 'app%20icons/dream-interpreter.webp',
+  'jupiter-windows.webp': 'app%20icons/jupiter-windows.webp',
+  'love-forecast.webp': 'app%20icons/love-forecast.webp',
+  'monthly-forecast.webp': 'app%20icons/monthly-forecast.webp',
+  'numerology.webp': 'app%20icons/numerology.webp',
+  'pattern-decoder.webp': 'app%20icons/pattern-decoder.webp',
+  'planet-strength.webp': 'app%20icons/planet-strength.webp',
+  'salary-strategist.webp': 'app%20icons/salary-strategist.webp',
+  'soul-compass.webp': 'app%20icons/soul-compass.webp',
+  'time-tracker.webp': 'app%20icons/time-tracker.webp',
+  'transit-tracker.webp': 'app%20icons/transit-tracker.webp',
+  'wealth-blueprint.webp': 'app%20icons/wealth-blueprint.webp',
+  'weekly-horoscope.webp': 'app%20icons/weekly-horoscope.webp',
+  'your-time.webp': 'app%20icons/your-time.webp',
+} as const;
+
 export type MigratedSrcImageFilename = keyof typeof MIGRATED_SRC_IMAGE_FILENAMES;
 export type MigratedPublicAssetPath = keyof typeof MIGRATED_PUBLIC_ASSET_PATHS;
+export type MigratedAppIconFilename = keyof typeof MIGRATED_APP_ICON_FILENAMES;
 
 export function getSupabaseImageUrl(filename: MigratedSrcImageFilename): string {
   return `${SUPABASE_STORAGE_PUBLIC_BASE_URL}${MIGRATED_SRC_IMAGE_FILENAMES[filename]}`;
@@ -260,8 +290,12 @@ export function getSupabaseAssetUrl(assetPath: MigratedPublicAssetPath): string 
   return `${SUPABASE_STORAGE_PUBLIC_BASE_URL}${MIGRATED_PUBLIC_ASSET_PATHS[assetPath]}`;
 }
 
+export function getSupabaseAppIconUrl(filename: MigratedAppIconFilename): string {
+  return `${SUPABASE_STORAGE_PUBLIC_BASE_URL}${MIGRATED_APP_ICON_FILENAMES[filename]}`;
+}
+
 /**
- * Resolves legacy `/assets/...` or `assets/...` references (for example from unmigrated DB records)
+ * Resolves legacy `/assets/...`, `assets/...`, or `/icons/...` references (for example from unmigrated DB records)
  * to their exact Supabase public URL when present in the authoritative mapping.
  */
 export function resolveMigratedAssetUrl(url: string | null | undefined): string | null | undefined {
@@ -273,6 +307,12 @@ export function resolveMigratedAssetUrl(url: string | null | undefined): string 
   const suffix = suffixIdx === -1 ? '' : normalized.slice(suffixIdx);
   if (Object.prototype.hasOwnProperty.call(MIGRATED_PUBLIC_ASSET_PATHS, pathOnly)) {
     return `${SUPABASE_STORAGE_PUBLIC_BASE_URL}${MIGRATED_PUBLIC_ASSET_PATHS[pathOnly as MigratedPublicAssetPath]}${suffix}`;
+  }
+  if (pathOnly.startsWith('icons/')) {
+    const iconName = pathOnly.slice('icons/'.length);
+    if (Object.prototype.hasOwnProperty.call(MIGRATED_APP_ICON_FILENAMES, iconName)) {
+      return `${SUPABASE_STORAGE_PUBLIC_BASE_URL}${MIGRATED_APP_ICON_FILENAMES[iconName as MigratedAppIconFilename]}${suffix}`;
+    }
   }
   return url;
 }

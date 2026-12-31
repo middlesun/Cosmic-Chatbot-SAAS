@@ -1217,7 +1217,7 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
                     : 'min-w-[96px] max-w-[168px] shrink'
                 } ${
                   isActive
-                    ? 'z-10 bg-gradient-to-b from-[#CBB58D] to-[#B69D70] text-[#171512] font-semibold shadow-[inset_0_1px_0_rgba(255,250,240,0.42),0_1px_2px_rgba(61,52,33,0.14)]'
+                    ? 'z-10 bg-[#b69e72] text-[#171512] font-semibold shadow-[inset_0_1px_0_rgba(255,250,240,0.42),0_1px_2px_rgba(61,52,33,0.14)]'
                     : 'bg-transparent text-[#665D50] font-medium hover:bg-[#E7E0D3]/80 hover:text-[#2E2A24]'
                 } ${isBeingDragged ? 'opacity-45' : ''} ${
                   isDropTarget ? 'ring-1 ring-inset ring-[#B8965A] bg-[#FAF7F2]' : ''
@@ -1320,7 +1320,7 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
                   <div
                     className={`absolute right-1 top-1/2 -translate-y-1/2 z-10 flex items-center gap-0.5 rounded-full px-0.5 py-0.5 transition-opacity ${
                       isActive
-                        ? 'bg-[#B69D70]/85'
+                        ? 'bg-[#b69e72]/90'
                         : 'bg-[#F4F0E8]/90 group-hover:bg-[#E7E0D3]/95'
                     } ${
                       canCustomizeTab || isActive
@@ -1419,7 +1419,7 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
               aria-label={`Show ${overflowTabs.length} more open tabs`}
               className={`inline-flex h-[30px] items-center justify-center rounded-lg px-2 text-[11px] font-semibold tracking-wider transition-colors cursor-pointer shrink-0 ${
                 showOverflowMenu
-                  ? 'bg-gradient-to-b from-[#CBB58D] to-[#B69D70] text-[#171512] shadow-[inset_0_1px_0_rgba(255,250,240,0.42)]'
+                  ? 'bg-[#b69e72] text-[#171512] shadow-[inset_0_1px_0_rgba(255,250,240,0.42)]'
                   : 'text-[#665D50] hover:bg-[#E7E0D3]/80 hover:text-[#2E2A24]'
               }`}
             >

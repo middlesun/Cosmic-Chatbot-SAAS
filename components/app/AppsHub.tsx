@@ -15,56 +15,60 @@ import {
   searchExperienceDirectory,
   type ExperienceEntry,
 } from '../../lib/experienceDirectory';
-import { getSupabaseImageUrl } from '../../lib/supabaseAssets';
+import {
+  getSupabaseAppIconUrl,
+  getSupabaseImageUrl,
+  resolveMigratedAssetUrl,
+} from '../../lib/supabaseAssets';
 
 function buildWarmSquirclePhoto(photoId: string): string {
   return `https://images.pexels.com/photos/${photoId}/pexels-photo-${photoId}.jpeg?auto=compress&cs=tinysrgb&w=400&h=400&fit=crop`;
 }
 
-// Final curated square WebP artwork (1024×1024) mapped per app-artwork-mapping.json
+// Final curated square WebP artwork (1024×1024) hosted on Supabase Storage
 const APP_SQUIRCLE_PHOTO_BY_SLUG: Readonly<Record<string, string>> = {
   // Flagship / Core artwork (if pinned in Favourites)
   'instant-clarity': getSupabaseImageUrl('dash_v7_reports_1797505822668.jpg'),
   'life-portrait': getSupabaseImageUrl('dash_v7_portrait_1797505027053.jpg'),
-  'discover-yourself': '/icons/discover-yourself.webp',
-  'chart-breakdown': '/icons/chart-breakdown.webp',
+  'discover-yourself': getSupabaseAppIconUrl('discover-yourself.webp'),
+  'chart-breakdown': getSupabaseAppIconUrl('chart-breakdown.webp'),
 
   // Timing & Trackers
-  'your-time': '/icons/your-time.webp',
-  'time-tracker': '/icons/time-tracker.webp',
-  'dasha-tracker': '/icons/dasha-tracker.webp',
-  'transit-tracker': '/icons/transit-tracker.webp',
+  'your-time': getSupabaseAppIconUrl('your-time.webp'),
+  'time-tracker': getSupabaseAppIconUrl('time-tracker.webp'),
+  'dasha-tracker': getSupabaseAppIconUrl('dasha-tracker.webp'),
+  'transit-tracker': getSupabaseAppIconUrl('transit-tracker.webp'),
 
   // Timing
-  'daily-horoscope': '/icons/daily-horoscope.webp',
-  'weekly-horoscope': '/icons/weekly-horoscope.webp',
-  'monthly-horoscope': '/icons/monthly-forecast.webp',
-  'current-transits': '/icons/current-transits.webp',
-  'dasha-analysis': '/icons/dasha-analysis.webp',
+  'daily-horoscope': getSupabaseAppIconUrl('daily-horoscope.webp'),
+  'weekly-horoscope': getSupabaseAppIconUrl('weekly-horoscope.webp'),
+  'monthly-horoscope': getSupabaseAppIconUrl('monthly-forecast.webp'),
+  'current-transits': getSupabaseAppIconUrl('current-transits.webp'),
+  'dasha-analysis': getSupabaseAppIconUrl('dasha-analysis.webp'),
 
   // Identity
-  'birth-chart-breakdown': '/icons/chart-breakdown.webp',
-  'numerology': '/icons/numerology.webp',
-  'planet-strength-tester': '/icons/planet-strength.webp',
-  'soul-compass': '/icons/soul-compass.webp',
-  'cosmic-archetype': '/icons/cosmic-archetype.webp',
+  'birth-chart-breakdown': getSupabaseAppIconUrl('chart-breakdown.webp'),
+  'numerology': getSupabaseAppIconUrl('numerology.webp'),
+  'planet-strength-tester': getSupabaseAppIconUrl('planet-strength.webp'),
+  'soul-compass': getSupabaseAppIconUrl('soul-compass.webp'),
+  'cosmic-archetype': getSupabaseAppIconUrl('cosmic-archetype.webp'),
 
   // Love
-  'love-forecast': '/icons/love-forecast.webp',
-  'love-compatibility': '/icons/compatibility.webp',
-  'birth-chart-matching': '/icons/chart-matching.webp',
-  'breakup-clarity': '/icons/breakup-closure.webp',
-  'relationship-patterns': '/icons/pattern-decoder.webp',
+  'love-forecast': getSupabaseAppIconUrl('love-forecast.webp'),
+  'love-compatibility': getSupabaseAppIconUrl('compatibility.webp'),
+  'birth-chart-matching': getSupabaseAppIconUrl('chart-matching.webp'),
+  'breakup-clarity': getSupabaseAppIconUrl('breakup-closure.webp'),
+  'relationship-patterns': getSupabaseAppIconUrl('pattern-decoder.webp'),
 
   // Money & Career
-  'wealth-blueprint': '/icons/wealth-blueprint.webp',
-  'career-navigator': '/icons/career-navigator.webp',
-  'salary-negotiator': '/icons/salary-strategist.webp',
-  'jupiter-opportunities': '/icons/jupiter-windows.webp',
+  'wealth-blueprint': getSupabaseAppIconUrl('wealth-blueprint.webp'),
+  'career-navigator': getSupabaseAppIconUrl('career-navigator.webp'),
+  'salary-negotiator': getSupabaseAppIconUrl('salary-strategist.webp'),
+  'jupiter-opportunities': getSupabaseAppIconUrl('jupiter-windows.webp'),
 
   // Mind & Wellness
-  'dream-interpreter': '/icons/dream-interpreter.webp',
-  'affirmations-generator': '/icons/affirmations.webp',
+  'dream-interpreter': getSupabaseAppIconUrl('dream-interpreter.webp'),
+  'affirmations-generator': getSupabaseAppIconUrl('affirmations.webp'),
 };
 
 const FALLBACK_WARM_PHOTO_IDS = [
@@ -81,7 +85,9 @@ const FALLBACK_WARM_PHOTO_IDS = [
 ] as const;
 
 export function resolveAppPhotoUrl(slug: string, customIconUrl?: string | null): string {
-  if (customIconUrl && customIconUrl.trim()) return customIconUrl;
+  if (customIconUrl && customIconUrl.trim()) {
+    return resolveMigratedAssetUrl(customIconUrl.trim()) || customIconUrl.trim();
+  }
   const mapped = APP_SQUIRCLE_PHOTO_BY_SLUG[slug];
   if (mapped) return mapped;
   let hash = 0;

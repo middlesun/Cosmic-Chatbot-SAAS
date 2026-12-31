@@ -1093,15 +1093,17 @@ const AppDashboardHome: React.FC = () => {
           )}
         </div>
 
-        {/* 2D. Emotional Discovery ("What's on your mind?") */}
-        <HomeEmotionalDiscoverySection
-          companions={companions}
-          chatEntries={chatEntries}
-          appEntries={appEntries}
-          clarityProducts={clarityCatalog?.products || []}
-          profileId={effectivePrimaryProfile?.id}
-          onSelectClarityPackage={handleSelectClarityFromDiscovery}
-        />
+        {/* 2D. Emotional Discovery ("What's on your mind?") — temporarily hidden */}
+        {false && (
+          <HomeEmotionalDiscoverySection
+            companions={companions}
+            chatEntries={chatEntries}
+            appEntries={appEntries}
+            clarityProducts={clarityCatalog?.products || []}
+            profileId={effectivePrimaryProfile?.id}
+            onSelectClarityPackage={handleSelectClarityFromDiscovery}
+          />
+        )}
       </section>
       </HomeScrollReveal>
 

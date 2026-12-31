@@ -1082,11 +1082,11 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({
               setIsSettingsTabOpen(false);
               onNavigate?.();
             }}
-            className={`font-cc-display text-xl font-bold tracking-[-0.02em] truncate ${
+            className={`font-['Plus_Jakarta_Sans',sans-serif] text-xl font-bold tracking-[-0.025em] truncate ${
               isDark ? 'text-[#ECE7DE]' : 'text-[#3D3830]'
             }`}
           >
-            Cosmic Council
+            CosmicCouncil
           </Link>
           <div className="flex items-center gap-1.5 shrink-0">
             {showNotificationBell && (
