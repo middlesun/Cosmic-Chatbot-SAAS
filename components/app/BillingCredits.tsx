@@ -157,7 +157,7 @@ const PREVIEW_TIERS: MembershipTierItem[] = [
     prices: { INR: 0, USD: 0, EUR: 0 },
     features: [
       'Up to 20 saved birth charts (free)',
-      '$0.50 welcome balance on signup',
+      '$5.00 welcome balance on signup',
       '$5.00 one-time activation per chart',
       'Full access to all platform features',
     ],
@@ -195,10 +195,10 @@ const PREVIEW_TIERS: MembershipTierItem[] = [
 const PREVIEW_TRANSACTIONS: CreditTransaction[] = [
   {
     id: 'preview-tx-1',
-    amount: 500,
+    amount: 5000,
     balance_after: 14500,
     tx_type: 'signup_bonus',
-    description: 'Welcome balance allocation ($0.50)',
+    description: 'Welcome balance allocation ($5.00)',
     created_at: '2026-11-15T09:00:00.000Z',
   },
   {

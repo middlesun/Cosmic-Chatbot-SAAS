@@ -85,8 +85,8 @@ export function buildOpenRouterHeaders(apiKey: string): Record<string, string> {
   return {
     Authorization: `Bearer ${apiKey}`,
     'Content-Type': 'application/json',
-    'HTTP-Referer': process.env.APP_URL || 'https://cosmiccouncil.pro',
-    'X-Title': 'Cosmic Council PRO',
+    'HTTP-Referer': process.env.APP_URL || 'https://cosmiccouncil.chat',
+    'X-Title': 'CosmicCouncil',
   };
 }
 

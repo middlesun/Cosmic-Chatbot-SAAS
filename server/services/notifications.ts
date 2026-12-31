@@ -110,7 +110,7 @@ export interface DeliveryLogRow {
 }
 
 const MAX_EMAIL_ATTEMPTS = 3;
-const DEFAULT_APP_ORIGIN = 'https://app.cosmiccouncil.pro';
+const DEFAULT_APP_ORIGIN = 'https://app.cosmiccouncil.chat';
 const RETRY_BACKOFF_MS = [250, 750];
 
 let chartBridgeRegistered = false;
@@ -149,7 +149,7 @@ function isUniqueViolation(err: { code?: string; message?: string } | null | und
 
 function formatFromHeader(name: string, email: string): string {
   const cleanName = name.replace(/[\r\n<>"]/g, '').trim() || 'CosmicCouncil';
-  const cleanEmail = email.replace(/[\r\n<>\s]/g, '').trim() || 'concierge@cosmiccouncil.pro';
+  const cleanEmail = email.replace(/[\r\n<>\s]/g, '').trim() || 'concierge@cosmiccouncil.chat';
   return `${cleanName} <${cleanEmail}>`;
 }
 

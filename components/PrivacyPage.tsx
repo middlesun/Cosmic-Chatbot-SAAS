@@ -16,7 +16,7 @@ const PrivacyPage: React.FC = () => {
       <MetaTags
         title="Privacy Policy | CosmicCouncil"
         description="Learn how CosmicCouncil collects, uses, and protects your account information, birth chart profiles, and consultation history."
-        canonicalUrl="https://www.cosmiccouncil.pro/privacy"
+        canonicalUrl="https://www.cosmiccouncil.chat/privacy"
       />
 
       <header className="sticky top-0 z-30 border-b border-[#3D3830]/10 bg-[#EAE3D7]/75 backdrop-blur-md">
@@ -152,10 +152,10 @@ const PrivacyPage: React.FC = () => {
               <p>
                 We retain your saved birth profiles, consultation threads, and generated reports for as long as your CosmicCouncil account remains active so you can revisit them anytime. You can edit or delete saved birth profiles directly inside the app, and you may request complete account and personal data deletion by contacting us at{' '}
                 <a
-                  href="mailto:support@cosmiccouncil.pro"
+                  href="mailto:support@cosmiccouncil.chat"
                   className="font-medium text-[#3D3830] underline underline-offset-4 hover:text-[#8B7355]"
                 >
-                  support@cosmiccouncil.pro
+                  support@cosmiccouncil.chat
                 </a>
                 .
               </p>
@@ -168,10 +168,10 @@ const PrivacyPage: React.FC = () => {
               <p>
                 We may update this Privacy Policy periodically as CosmicCouncil evolves. Material updates will be reflected by the &ldquo;Last updated&rdquo; date above. For privacy questions or data requests, email{' '}
                 <a
-                  href="mailto:support@cosmiccouncil.pro"
+                  href="mailto:support@cosmiccouncil.chat"
                   className="font-medium text-[#3D3830] underline underline-offset-4 hover:text-[#8B7355]"
                 >
-                  support@cosmiccouncil.pro
+                  support@cosmiccouncil.chat
                 </a>
                 .
               </p>

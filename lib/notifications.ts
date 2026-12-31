@@ -86,9 +86,9 @@ export interface NotificationBrandSettings {
 export const DEFAULT_NOTIFICATION_BRAND_SETTINGS: NotificationBrandSettings = {
   id: 'default',
   sender_name: 'CosmicCouncil',
-  sender_email: 'concierge@cosmiccouncil.pro',
-  reply_to_email: 'support@cosmiccouncil.pro',
-  support_email: 'support@cosmiccouncil.pro',
+  sender_email: 'concierge@cosmiccouncil.chat',
+  reply_to_email: 'support@cosmiccouncil.chat',
+  support_email: 'support@cosmiccouncil.chat',
   footer_text: 'CosmicCouncil Observatory · Ancient Wisdom. Modern Intelligence.',
 };
 

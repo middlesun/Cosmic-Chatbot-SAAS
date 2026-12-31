@@ -2395,7 +2395,7 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = ({
 
           <div className="flex flex-wrap items-center gap-5">
             <a
-              href="mailto:support@cosmiccouncil.pro"
+              href="mailto:support@cosmiccouncil.chat"
               className="hover:text-[#3D3830] transition-colors"
             >
               Support

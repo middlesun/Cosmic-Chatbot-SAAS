@@ -49,7 +49,7 @@ const DEFAULT_PUBLIC_TIERS: PublicMembershipTier[] = [
     prices: { INR: 0, USD: 0, AED: 0, EUR: 0 },
     features: [
       'Up to 20 saved birth charts (free)',
-      '$0.50 welcome balance on signup',
+      '$5.00 welcome balance on signup',
       '$5.00 one-time activation per chart',
       'Full access to all platform features',
     ],

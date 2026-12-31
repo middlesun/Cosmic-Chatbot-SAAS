@@ -100,7 +100,7 @@ export function sanitizeInternalRoute(rawUrl: string | null | undefined): string
     if (typeof window !== 'undefined' && parsed.origin === window.location.origin) {
       return `${parsed.pathname}${parsed.search}${parsed.hash}` || '/app/home';
     }
-    if (parsed.hostname.endsWith('cosmiccouncil.pro') && parsed.pathname.startsWith('/app')) {
+    if (parsed.hostname.endsWith('cosmiccouncil.chat') && parsed.pathname.startsWith('/app')) {
       return `${parsed.pathname}${parsed.search}${parsed.hash}`;
     }
     return null;

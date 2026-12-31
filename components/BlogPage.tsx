@@ -121,14 +121,14 @@ const BlogPage: React.FC<BlogPageProps> = ({ sanityPosts, sanityLoaded }) => {
         <MetaTags
           title={`${activeEssay.title} | Cosmic Council Blog`}
           description={activeEssay.description}
-          canonicalUrl={`https://www.cosmiccouncil.pro/blog/${activeEssay.slug}`}
+          canonicalUrl={`https://www.cosmiccouncil.chat/blog/${activeEssay.slug}`}
           ogType="article"
         />
       ) : (
         <MetaTags
           title="Vedic Astrology Blog & Essays | Cosmic Council"
           description="Read essays, research notes, and practical Vedic astrology perspectives from Cosmic Council."
-          canonicalUrl="https://www.cosmiccouncil.pro/blog"
+          canonicalUrl="https://www.cosmiccouncil.chat/blog"
         />
       )}
 

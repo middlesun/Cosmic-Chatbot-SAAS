@@ -1190,7 +1190,7 @@ router.post('/orders/:id/refund-request', requireAuth, async (req: Authenticated
     });
     if (supportFallback.error) {
       res.status(503).json({
-        error: `Please email support@cosmiccouncil.pro referencing ${consultationRef} so our team can assist you.`,
+        error: `Please email support@cosmiccouncil.chat referencing ${consultationRef} so our team can assist you.`,
       });
       return;
     }

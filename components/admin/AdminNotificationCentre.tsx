@@ -115,9 +115,9 @@ const AdminNotificationCentre: React.FC<AdminNotificationCentreProps> = ({ getAc
   const [brand, setBrand] = useState<NotificationBrandSettings>({
     id: 'default',
     sender_name: 'CosmicCouncil',
-    sender_email: 'concierge@cosmiccouncil.pro',
-    reply_to_email: 'support@cosmiccouncil.pro',
-    support_email: 'support@cosmiccouncil.pro',
+    sender_email: 'concierge@cosmiccouncil.chat',
+    reply_to_email: 'support@cosmiccouncil.chat',
+    support_email: 'support@cosmiccouncil.chat',
     footer_text: 'CosmicCouncil Observatory · Ancient Wisdom. Modern Intelligence.',
   });
   const [savingBrand, setSavingBrand] = useState(false);
@@ -1064,7 +1064,7 @@ const AdminNotificationCentre: React.FC<AdminNotificationCentreProps> = ({ getAc
             <div className="space-y-3 text-xs text-[#5C5449] leading-relaxed">
               <div>
                 <strong className="text-[#3D3830]">Active Env Sender:</strong>{' '}
-                <span className="font-mono">{senderFrom || 'concierge@cosmiccouncil.pro'}</span>
+                <span className="font-mono">{senderFrom || 'concierge@cosmiccouncil.chat'}</span>
               </div>
               <div>
                 <strong className="text-[#3D3830]">Idempotency vs. Delivery Ledger:</strong>{' '}

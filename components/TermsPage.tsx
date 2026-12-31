@@ -16,7 +16,7 @@ const TermsPage: React.FC = () => {
       <MetaTags
         title="Terms of Service | CosmicCouncil"
         description="Read the CosmicCouncil Terms of Service covering account usage, wallet balance, membership plans, and astrological guidance disclaimers."
-        canonicalUrl="https://www.cosmiccouncil.pro/terms"
+        canonicalUrl="https://www.cosmiccouncil.chat/terms"
       />
 
       <header className="sticky top-0 z-30 border-b border-[#3D3830]/10 bg-[#EAE3D7]/75 backdrop-blur-md">
@@ -69,7 +69,7 @@ const TermsPage: React.FC = () => {
               Terms of Service
             </h1>
             <p className="text-base text-[#5C5449] leading-relaxed">
-              These Terms of Service govern your access to and use of CosmicCouncil (cosmiccouncil.pro), including our birth chart tools, AI astrology consultations, specialist companions, and written research reports.
+              These Terms of Service govern your access to and use of CosmicCouncil (cosmiccouncil.chat), including our birth chart tools, AI astrology consultations, specialist companions, and written research reports.
             </p>
           </header>
 
@@ -138,10 +138,10 @@ const TermsPage: React.FC = () => {
                 <li>
                   <strong className="font-semibold text-[#3D3830]">Refunds &amp; Billing Support:</strong> Because digital consultations and reports are fulfilled immediately upon generation, used balance is generally non-refundable unless required by law or due to a verified technical error. For billing assistance, contact{' '}
                   <a
-                    href="mailto:support@cosmiccouncil.pro"
+                    href="mailto:support@cosmiccouncil.chat"
                     className="font-medium text-[#3D3830] underline underline-offset-4 hover:text-[#8B7355]"
                   >
-                    support@cosmiccouncil.pro
+                    support@cosmiccouncil.chat
                   </a>
                   .
                 </li>
@@ -173,10 +173,10 @@ const TermsPage: React.FC = () => {
               <p>
                 We may revise these Terms of Service from time to time. Continued use of CosmicCouncil after updated Terms take effect constitutes acceptance of the revised Terms. Questions may be sent to{' '}
                 <a
-                  href="mailto:support@cosmiccouncil.pro"
+                  href="mailto:support@cosmiccouncil.chat"
                   className="font-medium text-[#3D3830] underline underline-offset-4 hover:text-[#8B7355]"
                 >
-                  support@cosmiccouncil.pro
+                  support@cosmiccouncil.chat
                 </a>
                 .
               </p>

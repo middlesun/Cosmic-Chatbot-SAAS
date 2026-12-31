@@ -259,7 +259,7 @@ export async function buildPurchaseReceiptPdfBytes(
     { x: 48, y: 92, size: 8.5, font: bold, color: earth }
   );
   page.drawText(
-    'It is not a VAT/GST tax invoice. Support: support@cosmiccouncil.pro',
+    'It is not a VAT/GST tax invoice. Support: support@cosmiccouncil.chat',
     { x: 48, y: 78, size: 8.5, font: regular, color: muted }
   );
   page.drawText(
@@ -356,7 +356,7 @@ export function buildPurchaseReceiptHtml(receipt: PurchaseReceiptData): string {
     </section>
     <footer class="foot">
       <strong>This is a Purchase Receipt and Transaction Summary for your records. It is not a VAT/GST tax invoice.</strong><br/>
-      Questions? Contact support@cosmiccouncil.pro · CosmicCouncil Observatory
+      Questions? Contact support@cosmiccouncil.chat · CosmicCouncil Observatory
     </footer>
   </main>
 </body>

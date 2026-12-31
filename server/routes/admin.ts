@@ -13588,7 +13588,7 @@ router.post('/notifications/templates/:eventKey/preview', async (req: Authentica
         supportEmail: brand.support_email,
         ...(body.vars || {}),
       },
-      appUrl: `${req.protocol}://${req.get('host') || 'app.cosmiccouncil.pro'}`,
+      appUrl: `${req.protocol}://${req.get('host') || 'app.cosmiccouncil.chat'}`,
     });
 
     res.json({ ok: true, preview });
@@ -13621,7 +13621,7 @@ router.post('/notifications/templates/:eventKey/test-send', async (req: Authenti
       adminUserId: req.appUser!.id,
       adminEmail,
       adminName: req.appUser?.full_name || null,
-      appUrl: `${req.protocol}://${req.get('host') || 'app.cosmiccouncil.pro'}`,
+      appUrl: `${req.protocol}://${req.get('host') || 'app.cosmiccouncil.chat'}`,
     });
 
     res.json(out);

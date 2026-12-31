@@ -195,30 +195,30 @@ const App: React.FC = () => {
 
   const homeMetaTags = (
     <MetaTags
-      title="CosmicCouncil - Your personal AI astrologer"
-      description="Get highly accurate, multi-system cross-verified Vedic astrology consultations. Rely on precise chart predictions combining Parashari, Jaimini, KP, and Nadi methodologies."
-      canonicalUrl="https://www.cosmiccouncil.pro/"
+      title="The most advanced AI-powered Vedic astrological intelligence platform for personal and professional use."
+      description="The most advanced AI-powered Vedic astrological intelligence platform for personal and professional use."
+      canonicalUrl="https://www.cosmiccouncil.chat/"
       schemaData={{
         '@context': 'https://schema.org',
         '@graph': [
           {
             '@type': 'Organization',
-            '@id': 'https://www.cosmiccouncil.pro/#organization',
-            name: 'Cosmic Council PRO',
-            url: 'https://www.cosmiccouncil.pro/',
+            '@id': 'https://www.cosmiccouncil.chat/#organization',
+            name: 'CosmicCouncil',
+            url: 'https://www.cosmiccouncil.chat/',
             logo: {
               '@type': 'ImageObject',
-              url: 'https://www.cosmiccouncil.pro/logo.png',
-              caption: 'Cosmic Council PRO',
+              url: 'https://www.cosmiccouncil.chat/favicon.png',
+              caption: 'CosmicCouncil',
             },
           },
           {
             '@type': 'WebSite',
-            '@id': 'https://www.cosmiccouncil.pro/#website',
-            url: 'https://www.cosmiccouncil.pro/',
-            name: 'Cosmic Council PRO',
+            '@id': 'https://www.cosmiccouncil.chat/#website',
+            url: 'https://www.cosmiccouncil.chat/',
+            name: 'CosmicCouncil',
             publisher: {
-              '@id': 'https://www.cosmiccouncil.pro/#organization',
+              '@id': 'https://www.cosmiccouncil.chat/#organization',
             },
           },
         ],

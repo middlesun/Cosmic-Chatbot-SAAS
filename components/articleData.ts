@@ -54,7 +54,7 @@ The less eager we are to reach conclusions, the more accurately the chart tends 
     readingTime: "6 min read",
     description: "AI can index every classic astrological textbook in seconds. But here is why automated software fails catastrophically at synthesizing conflicting indicators and real-world context.",
     hasImage: true,
-    imageUrl: "https://www.cosmiccouncil.pro/aiastrologer-reddit.png",
+    imageUrl: "https://www.cosmiccouncil.chat/aiastrologer-reddit.png",
     content: `We're likely to discuss & debate this for another decade and still not be satisfied, but I recently found an exchange on Reddit - a conversation between a 30+ year veteran and a regular person - that I found interesting and which prompted me to pen down my thoughts around this topic.
 
 [IMAGE_PLACEHOLDER]

@@ -70,7 +70,7 @@ export { PREVIEW_NATAL_DOSSIER_V3 };
 
 export const PREVIEW_APP_USER: AppUser = {
   id: 'preview-user',
-  email: 'preview@cosmiccouncil.pro',
+  email: 'preview@cosmiccouncil.chat',
   full_name: 'Observatory Preview',
   tier: 'pro',
   credits_balance: 14500,

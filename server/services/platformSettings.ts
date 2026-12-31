@@ -1323,7 +1323,7 @@ export const DEFAULT_MINI_APPS_CONFIG: MiniAppsGovernanceConfig = {
 };
 
 export const DEFAULT_PRICING_CONFIG: PricingConfig = {
-  signup_welcome_credits: 500, // $0.50 canonical welcome balance
+  signup_welcome_credits: 5000, // $5.00 canonical welcome balance
   referral_reward_credits: 0,  // Disabled for launch (Admin-configurable)
   min_credits_to_chat: 25,
   custom_single_chart_credits: DEFAULT_CUSTOM_SINGLE_CHART_CREDITS,
@@ -1403,7 +1403,7 @@ export const DEFAULT_PRICING_CONFIG: PricingConfig = {
       prices: { INR: 0, USD: 0, AED: 0, EUR: 0 },
       features: [
         `Up to ${DEFAULT_MAX_PROFILES_PER_ACCOUNT} saved birth charts (free)`,
-        `${formatFixedUsd(500)} welcome balance on signup`,
+        `${formatFixedUsd(5000)} welcome balance on signup`,
         `${formatFixedUsd(DEFAULT_CHART_ACTIVATION_CREDITS)} one-time activation per chart`,
         'Full Chart Intelligence unlocked per activated chart',
       ],

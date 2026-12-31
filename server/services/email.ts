@@ -42,7 +42,7 @@ export function setEmailTransportForTest(fn: EmailTransportFn | null): void {
 }
 
 export const getDefaultFromEmail = (): string =>
-  (process.env.RESEND_FROM_EMAIL || 'CosmicCouncil <concierge@cosmiccouncil.pro>').trim();
+  (process.env.RESEND_FROM_EMAIL || 'CosmicCouncil <concierge@cosmiccouncil.chat>').trim();
 
 export function isResendConfigured(): boolean {
   return Boolean((process.env.RESEND_API_KEY || '').trim());
@@ -311,7 +311,7 @@ export async function sendReportReadyEmail(params: {
   });
   const safeTradition = escapeHtml(tradition);
 
-  const cleanOrigin = (params.appUrl || 'https://app.cosmiccouncil.pro').replace(/\/+$/, '');
+  const cleanOrigin = (params.appUrl || 'https://app.cosmiccouncil.chat').replace(/\/+$/, '');
   const orderPath = params.orderId
     ? `/app/reports/${encodeURIComponent(String(params.orderId).trim())}`
     : '/app/reports';
@@ -383,7 +383,7 @@ export async function sendReportFailedRefundedEmail(params: {
   const safeOrderId = params.orderId ? escapeHtml(params.orderId) : null;
   const safeReason = params.reason ? escapeHtml(String(params.reason).slice(0, 320)) : null;
 
-  const cleanOrigin = (params.appUrl || 'https://app.cosmiccouncil.pro').replace(/\/+$/, '');
+  const cleanOrigin = (params.appUrl || 'https://app.cosmiccouncil.chat').replace(/\/+$/, '');
   const orderPath = params.orderId
     ? `/app/reports/${encodeURIComponent(String(params.orderId).trim())}`
     : '/app/reports';
@@ -461,7 +461,7 @@ export async function sendSupportInquiryEmail(params: {
   idempotencyKey?: string;
 }): Promise<SendEmailResult> {
   const supportTarget =
-    (process.env.SUPPORT_EMAIL || process.env.RESEND_SUPPORT_EMAIL || 'support@cosmiccouncil.pro').trim();
+    (process.env.SUPPORT_EMAIL || process.env.RESEND_SUPPORT_EMAIL || 'support@cosmiccouncil.chat').trim();
   const safeMsg = escapeHtml(params.message).replace(/\n/g, '<br/>');
 
   const html = wrapObservatoryLayout(

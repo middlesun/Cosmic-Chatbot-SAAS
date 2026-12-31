@@ -1071,7 +1071,7 @@ const ModernLandingPage: React.FC = () => {
                 Terms
               </Link>
               <a
-                href="mailto:support@cosmiccouncil.pro"
+                href="mailto:support@cosmiccouncil.chat"
                 className="hover:text-[#3D3830] transition-colors"
               >
                 Support

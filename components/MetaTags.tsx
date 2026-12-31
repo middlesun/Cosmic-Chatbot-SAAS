@@ -41,14 +41,14 @@ const MetaTags: React.FC<MetaTagsProps> = ({
     getOrCreateMeta('og:description', 'property').setAttribute('content', description);
     getOrCreateMeta('og:url', 'property').setAttribute('content', canonicalUrl);
     getOrCreateMeta('og:type', 'property').setAttribute('content', ogType);
-    getOrCreateMeta('og:site_name', 'property').setAttribute('content', 'Cosmic Council');
-    getOrCreateMeta('og:image', 'property').setAttribute('content', 'https://www.cosmiccouncil.pro/favicon.png');
+    getOrCreateMeta('og:site_name', 'property').setAttribute('content', 'CosmicCouncil');
+    getOrCreateMeta('og:image', 'property').setAttribute('content', 'https://www.cosmiccouncil.chat/favicon.png');
 
     // 4. Update Twitter Card Metadata
     getOrCreateMeta('twitter:card').setAttribute('content', 'summary_large_image');
     getOrCreateMeta('twitter:title').setAttribute('content', title);
     getOrCreateMeta('twitter:description').setAttribute('content', description);
-    getOrCreateMeta('twitter:image').setAttribute('content', 'https://www.cosmiccouncil.pro/favicon.png');
+    getOrCreateMeta('twitter:image').setAttribute('content', 'https://www.cosmiccouncil.chat/favicon.png');
 
     // 5. Update Canonical Link
     let canonicalLink = document.querySelector('link[rel="canonical"]');
