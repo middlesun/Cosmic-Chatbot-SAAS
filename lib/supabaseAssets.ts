@@ -89,6 +89,7 @@ const MIGRATED_SRC_IMAGE_FILENAMES = {
   'foundational_health_banner_1796452254892.jpg': 'images/foundational_health_banner_1796452254892.jpg',
   'foundational_health_lens_1796460985903.jpg': 'images/foundational_health_lens_1796460985903.jpg',
   'graha_jupiter_1797509542892.jpg': 'images/graha_jupiter_1797509542892.jpg',
+  'graha_ketu_right_1798701066295.jpg': 'app%20icons/graha_ketu_right_1798701066295.jpg',
   'graha_mars_1797510357182.jpg': 'images/graha_mars_1797510357182.jpg',
   'graha_mars_right_1797536603678.jpg': 'new/graha_mars_right_1797536603678.jpg',
   'graha_mercury_1797509542773.jpg': 'images/graha_mercury_1797509542773.jpg',

@@ -641,7 +641,7 @@ export function extractHiddenDirectives(
       deeper_analysis?: unknown;
     }>(sugMatch[1].trim(), {});
 
-    const maxF = suggestionsConfig?.max_followups ?? 4;
+    const maxF = suggestionsConfig?.max_followups ?? 8;
     const maxD = suggestionsConfig?.max_deeper_analysis ?? 4;
     const followups =
       suggestionsConfig?.followups_enabled === false
@@ -1024,7 +1024,7 @@ Perform this exact technical verification transparently using the verified chart
 
   if (wantsSuggestions) {
     const fCount = guideSug.followups_enabled
-      ? Math.max(1, Math.min(6, guideSug.max_followups || 4))
+      ? Math.max(1, Math.min(10, guideSug.max_followups || 8))
       : 0;
     const dCount = guideSug.deeper_analysis_enabled
       ? Math.max(1, Math.min(6, guideSug.max_deeper_analysis || 4))
@@ -3186,7 +3186,7 @@ export async function generateStructuredSuggestions(params: {
     const maxF = isCompanionSug
       ? Math.max(2, Math.min(4, suggestionsConfig.max_followups || 3))
       : suggestionsConfig.followups_enabled
-      ? Math.max(1, Math.min(6, suggestionsConfig.max_followups || 4))
+      ? Math.max(1, Math.min(10, suggestionsConfig.max_followups || 8))
       : 0;
     const maxD = isCompanionSug
       ? 0
@@ -3236,7 +3236,7 @@ Return STRICTLY JSON with shape:
 
     const completion = await createOpenRouterCompletion({
       model: runtime.utilityModel || getUtilityModel(),
-      maxTokens: Math.max(500, runtime.tokenLimits.utility),
+      maxTokens: Math.max(850, runtime.tokenLimits.utility),
       jsonMode: true,
       disableReasoning: true,
       temperature: isCompanionSug ? 0.65 : 0.45,
@@ -3291,22 +3291,24 @@ export async function generateMoreStructuredSuggestions(params: {
       return { followups: [], deeper_analysis: [] };
     }
 
-    const totalTarget = Math.max(2, Math.min(12, params.count || (isCompanionSug ? 4 : 8)));
+    const totalTarget = Math.max(2, Math.min(12, params.count || (isCompanionSug ? 4 : 12)));
     const bothEnabled =
       !isCompanionSug &&
       suggestionsConfig.followups_enabled &&
       suggestionsConfig.deeper_analysis_enabled;
+    const configuredMaxF = Math.max(1, Math.min(10, suggestionsConfig.max_followups || 8));
+    const configuredMaxD = Math.max(1, Math.min(6, suggestionsConfig.max_deeper_analysis || 4));
     const countF = isCompanionSug
       ? totalTarget
       : bothEnabled
-      ? Math.ceil(totalTarget / 2)
+      ? Math.min(totalTarget, configuredMaxF)
       : suggestionsConfig.followups_enabled
       ? totalTarget
       : 0;
     const countD = isCompanionSug
       ? 0
       : bothEnabled
-      ? Math.floor(totalTarget / 2)
+      ? Math.min(configuredMaxD, Math.max(0, totalTarget - countF))
       : suggestionsConfig.deeper_analysis_enabled
       ? totalTarget
       : 0;

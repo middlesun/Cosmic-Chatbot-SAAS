@@ -1308,7 +1308,7 @@ export const DEFAULT_SUGGESTIONS_CONFIG: SuggestionsConfig = {
   followups_enabled: true,
   deeper_analysis_enabled: true,
   default_expanded: true,
-  max_followups: 4,
+  max_followups: 8,
   max_deeper_analysis: 4,
   followups_rules: DEFAULT_FOLLOWUPS_RULES,
   deeper_analysis_rules: DEFAULT_DEEPER_ANALYSIS_RULES,
@@ -2389,7 +2389,7 @@ export async function getResolvedGuideConfig(
         : globalSug.default_expanded,
     max_followups:
       typeof override?.suggestions?.max_followups === 'number'
-        ? Math.max(1, Math.min(6, Math.round(override.suggestions.max_followups)))
+        ? Math.max(1, Math.min(10, Math.round(override.suggestions.max_followups)))
         : globalSug.max_followups,
     max_deeper_analysis:
       typeof override?.suggestions?.max_deeper_analysis === 'number'
@@ -3280,7 +3280,7 @@ export async function getSuggestionsConfig(): Promise<SuggestionsConfig> {
         : DEFAULT_SUGGESTIONS_CONFIG.default_expanded,
     max_followups:
       typeof stored?.max_followups === 'number' && stored.max_followups >= 1
-        ? Math.min(6, Math.round(stored.max_followups))
+        ? Math.min(10, Math.round(stored.max_followups))
         : DEFAULT_SUGGESTIONS_CONFIG.max_followups,
     max_deeper_analysis:
       typeof stored?.max_deeper_analysis === 'number' && stored.max_deeper_analysis >= 1

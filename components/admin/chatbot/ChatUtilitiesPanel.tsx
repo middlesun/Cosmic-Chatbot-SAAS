@@ -53,7 +53,7 @@ export interface ChatUtilitiesPanelProps {
   onOpenPromptLibrary: (slug: string) => void;
 }
 
-const SUGGESTION_COUNT_OPTIONS = ['1', '2', '3', '4', '5', '6'].map((v) => ({
+const SUGGESTION_COUNT_OPTIONS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'].map((v) => ({
   value: v,
   label: `${v} items`,
 }));
@@ -365,7 +365,7 @@ export const ChatUtilitiesPanel: React.FC<ChatUtilitiesPanelProps> = ({
                     onUpdateActiveGuide((g) => ({
                       ...g,
                       isCustomized: true,
-                      suggestions: { ...g.suggestions, max_followups: Number(val) || 4 },
+                      suggestions: { ...g.suggestions, max_followups: Number(val) || 8 },
                     }))
                   }
                   ariaLabel="Maximum followups per reply"

@@ -413,6 +413,10 @@ Your **10th House and D10 Dasamsa** strongly favor structured autonomy over rigi
         'What practical terms should I negotiate before signing the advisory contract?',
         'How will this shift affect my work-life balance and stress levels?',
         'Would working with international clients open stronger growth?',
+        'What financial buffer should I keep before stepping away from my full-time role?',
+        'When is the cleanest window to announce this transition professionally?',
+        'Which type of client or industry fits this advisory chapter best?',
+        'What early warning sign tells me a retainer agreement is not the right fit?',
       ],
       suggestions_json: {
         followups: [
@@ -431,6 +435,22 @@ Your **10th House and D10 Dasamsa** strongly favor structured autonomy over rigi
           {
             id: 'pf_4',
             text: 'Would working with international clients open stronger growth?',
+          },
+          {
+            id: 'pf_5',
+            text: 'What financial buffer should I keep before stepping away from my full-time role?',
+          },
+          {
+            id: 'pf_6',
+            text: 'When is the cleanest window to announce this transition professionally?',
+          },
+          {
+            id: 'pf_7',
+            text: 'Which type of client or industry fits this advisory chapter best?',
+          },
+          {
+            id: 'pf_8',
+            text: 'What early warning sign tells me a retainer agreement is not the right fit?',
           },
         ],
         deeper_analysis: [

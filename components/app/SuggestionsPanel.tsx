@@ -675,7 +675,7 @@ const SuggestionsPanel: React.FC<SuggestionsPanelProps> = ({
             )}
           </div>
 
-          {/* Load more (8 additional questions) */}
+          {/* Load more */}
           {onLoadMoreSuggestions && (
             <div className="pt-3 flex items-center justify-start">
               <button
@@ -688,7 +688,7 @@ const SuggestionsPanel: React.FC<SuggestionsPanelProps> = ({
                 {isLoadingMore ? (
                   <>
                     <Loader2 className="h-3.5 w-3.5 animate-spin text-[#8B7355]" />
-                    <span>Generating 8 more...</span>
+                    <span>Generating more...</span>
                   </>
                 ) : (
                   <>

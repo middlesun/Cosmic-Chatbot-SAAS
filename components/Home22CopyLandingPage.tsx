@@ -2077,27 +2077,11 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = ({
                     </p>
 
                     <h1
-                      className="font-['Plus_Jakarta_Sans',sans-serif] text-[1.75rem] sm:text-[2.15rem] lg:text-[2.45rem] font-semibold text-[#3D3830] tracking-[-0.025em] leading-[1.16] max-w-[24ch]"
+                      className="font-['Plus_Jakarta_Sans',sans-serif] text-[1.5rem] sm:text-[2.2rem] lg:text-[2.85rem] font-extrabold text-[#3D3830] tracking-[-0.03em] leading-[1.12] max-w-[24ch]"
                       style={{ textWrap: 'balance' }}
                     >
-                      The Most Advanced Astrology System for Everyday Use
+                      Decode the deepest patterns of your life
                     </h1>
-
-                    {/* Mobile quick-jump to form */}
-                    <div className="pt-0.5 lg:hidden">
-                      <button
-                        type="button"
-                        onClick={() => scrollToSection('hero-chart-form-card')}
-                        className="inline-flex items-center gap-1.5 text-xs font-medium text-[#3D3830] underline underline-offset-4 cursor-pointer"
-                      >
-                        <span>
-                          {ACTIVE_HERO_RIGHT_PANEL === 'instant_clarity'
-                            ? 'Ask a question'
-                            : 'Enter your birth details'}
-                        </span>
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
                   </div>
 
                   {/* Flexible Scrollable White Rounded Description Card */}
@@ -2215,7 +2199,7 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = ({
                     to="/app/login"
                     className="text-xs text-[#8B8275] hover:text-[#3D3830] transition-colors"
                   >
-                    Already have an account? Sign in
+                    Have account? Sign in
                   </Link>
                 </div>
               </div>

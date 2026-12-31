@@ -4455,7 +4455,7 @@ router.put('/settings/chatbot/guide/:guideSlug', async (req: AuthenticatedReques
         ? { default_expanded: s.default_expanded }
         : {}),
       ...(typeof s.max_followups === 'number' && s.max_followups >= 1
-        ? { max_followups: Math.min(6, Math.round(s.max_followups)) }
+        ? { max_followups: Math.min(10, Math.round(s.max_followups)) }
         : {}),
       ...(typeof s.max_deeper_analysis === 'number' && s.max_deeper_analysis >= 1
         ? { max_deeper_analysis: Math.min(6, Math.round(s.max_deeper_analysis)) }
@@ -10856,7 +10856,7 @@ router.put('/settings/suggestions', async (req: AuthenticatedRequest, res) => {
         : current.default_expanded,
     max_followups:
       typeof body.max_followups === 'number' && body.max_followups >= 1
-        ? Math.min(6, Math.round(body.max_followups))
+        ? Math.min(10, Math.round(body.max_followups))
         : current.max_followups,
     max_deeper_analysis:
       typeof body.max_deeper_analysis === 'number' && body.max_deeper_analysis >= 1

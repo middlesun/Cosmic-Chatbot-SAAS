@@ -6998,6 +6998,14 @@ router.post('/messages/:id/suggestions/more', requireAuth, async (req: Authentic
     ...existingDeeper.map((item) => item.text),
   ].filter(Boolean);
 
+  const moreMaxF = moreGuideCfg?.suggestions?.followups_enabled === false
+    ? 0
+    : Math.max(1, Math.min(10, moreGuideCfg?.suggestions?.max_followups || 8));
+  const moreMaxD = moreGuideCfg?.suggestions?.deeper_analysis_enabled === false
+    ? 0
+    : Math.max(1, Math.min(6, moreGuideCfg?.suggestions?.max_deeper_analysis || 4));
+  const moreTotalCount = Math.max(2, Math.min(12, moreMaxF + moreMaxD));
+
   let generated: MessageSuggestions;
   if (isEligibleForStage4More && (existingMeta || existingStage1)) {
     const savedPlaybookId =
@@ -7020,7 +7028,7 @@ router.post('/messages/:id/suggestions/more', requireAuth, async (req: Authentic
       languageSlug: msgLang,
       expertSlug: resolvedMoreGuideSlug,
       existingTexts,
-      count: 8,
+      count: moreTotalCount,
     });
   } else {
     generated = await generateMoreStructuredSuggestions({
@@ -7031,7 +7039,7 @@ router.post('/messages/:id/suggestions/more', requireAuth, async (req: Authentic
       languageSlug: msgLang,
       hasProfile,
       existingTexts,
-      count: 8,
+      count: moreTotalCount,
     });
   }
 

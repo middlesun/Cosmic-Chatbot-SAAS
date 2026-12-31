@@ -149,11 +149,10 @@ export const InteractiveDashboardSection: React.FC = () => {
             className="font-['Plus_Jakarta_Sans',sans-serif] text-[1.75rem] sm:text-[2.25rem] lg:text-[2.6rem] font-semibold tracking-[-0.025em] leading-[1.12] text-[#3D3830]"
             style={{ textWrap: 'balance' }}
           >
-            Don&apos;t just take our word for it.
+            Live Demo
           </h2>
           <p className="mx-auto max-w-2xl text-[15px] sm:text-[16.5px] leading-[1.62] text-[#5C5449]">
-            Explore CosmicCouncil for yourself. Discover the depth of our intelligence through a
-            fully interactive sample profile.
+            Discover the depth of our intelligence through a fully interactive sample birth chart.
           </p>
         </div>
 

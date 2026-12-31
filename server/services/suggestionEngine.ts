@@ -561,12 +561,20 @@ export function buildDeterministicFallbackSuggestions(
         'What practical steps make the most of this current phase without forcing outcomes?',
         'How will the next transit shift interact with this same planetary period?',
         'Where might subtle friction show up in this phase so I can plan around it?',
+        'Which months within this period feel most supportive for taking concrete action?',
+        'How can I best tell whether progress right now is lasting or just temporary?',
+        'What mindset shift helps me navigate the slower stretches of this phase?',
+        'Which signposts should I watch for before this period transitions to the next?',
       ]
     : [
         `What upcoming timing shift directly changes this ${domainLabel} outlook next?`,
         `What practical approach supports the best outcome here right now?`,
         `What could slow down or delay this exact ${domainLabel} trajectory?`,
         `How does the next planetary transit interact with this specific area?`,
+        `Which months look strongest for moving forward on this ${domainLabel} question?`,
+        `What decision should I hold off on until this phase settles?`,
+        `How can I verify I am leaning into the supportive side of this pattern?`,
+        `What longer-term trend follows once this immediate ${domainLabel} window passes?`,
       ];
   for (let i = 0; i < topicFallbacks.length && followups.length < maxF; i++) {
     const text = topicFallbacks[i];
@@ -681,12 +689,12 @@ export async function generateAlignedStage4Suggestions(
   );
 
   const isWestern = seeds.isWestern;
-  let maxF = params.maxFollowupsOverride ?? 4;
+  let maxF = params.maxFollowupsOverride ?? 8;
   let maxD = params.maxDeeperOverride ?? 4;
   let followupsRules = '';
   let deeperRules = '';
   let utilityModel = getUtilityModel();
-  let utilityMaxTokens = 750;
+  let utilityMaxTokens = 1050;
   let stage4Template = isWestern
     ? WESTERN_STAGE4_ALIGNED_SUGGESTIONS_PROMPT
     : DEFAULT_STAGE4_ALIGNED_SUGGESTIONS_PROMPT;
@@ -707,7 +715,7 @@ export async function generateAlignedStage4Suggestions(
     }
     if (params.maxFollowupsOverride === undefined) {
       maxF = sugCfg.followups_enabled
-        ? Math.max(1, Math.min(6, sugCfg.max_followups || 4))
+        ? Math.max(1, Math.min(10, sugCfg.max_followups || 8))
         : 0;
     } else if (!sugCfg.followups_enabled) {
       maxF = 0;
@@ -722,7 +730,7 @@ export async function generateAlignedStage4Suggestions(
     followupsRules = sugCfg.followups_rules || '';
     deeperRules = sugCfg.deeper_analysis_rules || '';
     utilityModel = runtime.utilityModel || utilityModel;
-    utilityMaxTokens = Math.max(700, runtime.tokenLimits.utility || 750);
+    utilityMaxTokens = Math.max(950, runtime.tokenLimits.utility || 1050);
     if (isWestern && engineOverrides.western_stage4_aligned_suggestions_prompt?.trim()) {
       stage4Template = engineOverrides.western_stage4_aligned_suggestions_prompt.trim();
     } else if (!isWestern && engineOverrides.stage4_aligned_suggestions_prompt?.trim()) {
@@ -803,7 +811,7 @@ Return STRICTLY JSON:
   try {
     const completion = await createOpenRouterCompletion({
       model: utilityModel,
-      maxTokens: Math.min(utilityMaxTokens, 680),
+      maxTokens: Math.min(utilityMaxTokens, 1050),
       jsonMode: true,
       disableReasoning: true,
       temperature: params.existingTexts?.length ? 0.5 : 0.35,
@@ -861,9 +869,9 @@ export async function generateMoreAlignedStage4Suggestions(
     'maxFollowupsOverride' | 'maxDeeperOverride'
   > & { count?: number }
 ): Promise<MessageSuggestions> {
-  const totalTarget = Math.max(2, Math.min(12, params.count || 8));
-  const countF = Math.ceil(totalTarget / 2);
-  const countD = Math.floor(totalTarget / 2);
+  const totalTarget = Math.max(2, Math.min(12, params.count || 12));
+  const countF = Math.min(totalTarget, 8);
+  const countD = Math.max(0, totalTarget - countF);
   return generateAlignedStage4Suggestions({
     ...params,
     maxFollowupsOverride: countF,
@@ -917,9 +925,9 @@ export async function generateFastMoreStage4Suggestions(params: {
     });
   }
 
-  const totalTarget = Math.max(2, Math.min(12, params.count || 8));
-  let countF = Math.ceil(totalTarget / 2);
-  let countD = Math.floor(totalTarget / 2);
+  const totalTarget = Math.max(2, Math.min(12, params.count || 12));
+  let countF = Math.min(totalTarget, 8);
+  let countD = Math.max(0, totalTarget - countF);
   let followupsRules = '';
   let deeperRules = '';
   let utilityModel = getUtilityModel();
@@ -943,13 +951,15 @@ export async function generateFastMoreStage4Suggestions(params: {
     }
     const bothEnabled =
       sugCfg.followups_enabled && sugCfg.deeper_analysis_enabled;
+    const configuredMaxF = Math.max(1, Math.min(10, sugCfg.max_followups || 8));
+    const configuredMaxD = Math.max(1, Math.min(6, sugCfg.max_deeper_analysis || 4));
     countF = bothEnabled
-      ? Math.ceil(totalTarget / 2)
+      ? Math.min(totalTarget, configuredMaxF)
       : sugCfg.followups_enabled
       ? totalTarget
       : 0;
     countD = bothEnabled
-      ? Math.floor(totalTarget / 2)
+      ? Math.min(configuredMaxD, Math.max(0, totalTarget - countF))
       : sugCfg.deeper_analysis_enabled
       ? totalTarget
       : 0;
@@ -1035,7 +1045,7 @@ Return STRICTLY JSON:
   try {
     const completion = await createOpenRouterCompletion({
       model: utilityModel,
-      maxTokens: 560,
+      maxTokens: 900,
       jsonMode: true,
       disableReasoning: true,
       temperature: 0.6,
