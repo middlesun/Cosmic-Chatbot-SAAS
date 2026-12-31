@@ -5,7 +5,6 @@ import {
   type TimeStepUnit,
   formatDateOnlyInTz,
   formatTimeHHmmInTz,
-  getTimezoneShortLabel,
   localPartsToUtcDate,
 } from './transitHelpers';
 
@@ -38,7 +37,6 @@ export const TransitDateBar: React.FC<TransitDateBarProps> = ({
   const isViolet = theme === 'violet';
   const dateIso = formatDateOnlyInTz(referenceDate, timezone);
   const timeHHmm = formatTimeHHmmInTz(referenceDate, timezone);
-  const tzShort = getTimezoneShortLabel(referenceDate, timezone);
 
   const handleDatePick = (nextDateIso: string) => {
     if (!nextDateIso) return;
@@ -50,14 +48,6 @@ export const TransitDateBar: React.FC<TransitDateBarProps> = ({
     const resolved = localPartsToUtcDate(dateIso, nextHHmm, timezone);
     if (resolved) onSetDate(resolved);
   };
-
-  const statusText = isRealTime && isLivePresent
-    ? 'Live Real Time'
-    : isLivePresent
-    ? 'Present Moment'
-    : referenceDate.getTime() < Date.now()
-    ? 'Historical Reference'
-    : 'Future Reference';
 
   const datePickerEl = (
     <CustomDatePicker
@@ -124,25 +114,13 @@ export const TransitDateBar: React.FC<TransitDateBarProps> = ({
     </button>
   );
 
-  const statusDotEl = (
-    <span
-      className={`h-2 w-2 rounded-full shrink-0 ${
-        isRealTime && isLivePresent
-          ? 'bg-[#6EE7B7] animate-pulse'
-          : isLivePresent
-          ? 'bg-[#D2BD96]'
-          : 'bg-[#A78BFA]'
-      }`}
-    />
-  );
-
   const yearStepButtonsEl = (
-    <div className="flex items-center gap-1.5 tabular-nums shrink-0">
+    <div className="flex items-center gap-1 tabular-nums shrink-0">
       <button
         type="button"
         onClick={() => onStep('year', -1)}
         aria-label="Step back one year"
-        className="inline-flex h-8 xl:h-7 items-center justify-center rounded-lg border border-white/[0.10] bg-white/[0.04] px-2 text-[10.5px] font-semibold text-[#C8C0B4] hover:bg-white/[0.10] hover:text-[#E6D6B8] transition-colors whitespace-nowrap cursor-pointer"
+        className="inline-flex h-8 items-center justify-center rounded-lg border border-white/[0.12] bg-white/[0.05] px-2 text-[10.5px] font-semibold text-[#C8C0B4] hover:bg-white/[0.12] hover:border-white/[0.22] hover:text-[#E6D6B8] transition-colors whitespace-nowrap cursor-pointer"
       >
         −1y
       </button>
@@ -150,7 +128,7 @@ export const TransitDateBar: React.FC<TransitDateBarProps> = ({
         type="button"
         onClick={() => onStep('year', 1)}
         aria-label="Step forward one year"
-        className="inline-flex h-8 xl:h-7 items-center justify-center rounded-lg border border-white/[0.10] bg-white/[0.04] px-2 text-[10.5px] font-semibold text-[#C8C0B4] hover:bg-white/[0.10] hover:text-[#E6D6B8] transition-colors whitespace-nowrap cursor-pointer"
+        className="inline-flex h-8 items-center justify-center rounded-lg border border-white/[0.12] bg-white/[0.05] px-2 text-[10.5px] font-semibold text-[#C8C0B4] hover:bg-white/[0.12] hover:border-white/[0.22] hover:text-[#E6D6B8] transition-colors whitespace-nowrap cursor-pointer"
       >
         +1y
       </button>
@@ -159,14 +137,29 @@ export const TransitDateBar: React.FC<TransitDateBarProps> = ({
 
   return (
     <div
-      className={`rounded-2xl backdrop-blur-md space-y-2 xl:space-y-1.5 px-2.5 py-2 sm:px-3 ${
+      className={`relative rounded-2xl backdrop-blur-md px-2.5 py-2 sm:px-3 xl:py-1.5 ${
         isViolet
           ? 'bg-[#14181E] border border-white/[0.08]'
           : 'border border-white/[0.13] bg-[#14181E]/72'
       }`}
     >
-      {/* Mobile & Tablet (< xl): Intentional 3-row toolbar */}
-      <div className="flex flex-col gap-2 xl:hidden">
+      {isLoading && (
+        <span
+          role="status"
+          aria-live="polite"
+          className={`pointer-events-none absolute -top-2.5 right-3 z-20 inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-semibold text-[#E6D6B8] shadow-md backdrop-blur-sm ${
+            isViolet
+              ? 'border border-white/[0.12] bg-[#161124]/95'
+              : 'border border-[#D2BD96]/35 bg-[#14181E]/95'
+          }`}
+        >
+          <span className="h-1.5 w-1.5 rounded-full bg-[#D2BD96] animate-pulse" aria-hidden="true" />
+          Updating…
+        </span>
+      )}
+
+      {/* Mobile & Tablet (< xl): Compact toolbar */}
+      <div className="flex flex-col gap-1.5 xl:hidden">
         {/* Row 1: Date + Time side by side */}
         <div className="flex items-center gap-2 min-w-0">
           <div className="flex-1 min-w-0">{datePickerEl}</div>
@@ -235,29 +228,15 @@ export const TransitDateBar: React.FC<TransitDateBarProps> = ({
           </button>
         </div>
 
-        {/* Row 3: Provenance left + ±1y & Now right */}
-        <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/[0.08]">
-          <div className="min-w-0 flex-1 space-y-0.5 text-[11px] text-[#C8C0B4]">
-            <div className="flex items-center gap-1.5 min-w-0">
-              {statusDotEl}
-              <span className="font-semibold text-[#FAF7F2]/90 truncate">
-                {isLoading ? 'Updating…' : statusText}
-              </span>
-            </div>
-            <p className="text-[10px] tabular-nums text-[#C8C0B4]/80 truncate pl-3.5">
-              <span className="hidden sm:inline">{timezone} ({tzShort})</span>
-              <span className="sm:hidden">{tzShort}</span>
-            </p>
-          </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            {yearStepButtonsEl}
-            {nowButtonEl}
-          </div>
+        {/* Row 3: Compact ±1y & Now */}
+        <div className="flex items-center justify-between gap-2 pt-0.5">
+          {yearStepButtonsEl}
+          {nowButtonEl}
         </div>
       </div>
 
       {/* Desktop (xl+): Single-row observatory control bar */}
-      <div className="hidden xl:flex flex-col gap-1.5">
+      <div className="hidden xl:block">
         <div className="flex items-center justify-between gap-1.5 min-w-0">
           {/* Backward steps */}
           <div className="flex items-center gap-1 shrink-0">
@@ -331,24 +310,8 @@ export const TransitDateBar: React.FC<TransitDateBarProps> = ({
               <span className="mr-0.5 text-[10px] font-semibold">1M</span>
               <ChevronsRight className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
-            <div className="ml-0.5">{nowButtonEl}</div>
-          </div>
-        </div>
-
-        {/* Desktop provenance row */}
-        <div className="flex items-center justify-between gap-2 text-[10.5px] text-[#C8C0B4] pt-1 border-t border-white/[0.08]">
-          <div className="flex items-center gap-2 min-w-0">
-            {statusDotEl}
-            <span className="font-semibold text-[#FAF7F2]/90">{statusText}</span>
-            <span aria-hidden="true">·</span>
-            <span className="tabular-nums truncate">{timezone} ({tzShort})</span>
-          </div>
-
-          <div className="flex items-center gap-3 tabular-nums">
             {yearStepButtonsEl}
-            {isLoading && (
-              <span className="text-[10.5px] font-semibold text-[#E6D6B8]">Updating…</span>
-            )}
+            <div className="ml-0.5">{nowButtonEl}</div>
           </div>
         </div>
       </div>

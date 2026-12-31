@@ -340,7 +340,7 @@ export const TransitControlsPanel: React.FC<TransitControlsPanelProps> = ({
                 <p className="text-[11px] leading-snug text-[#C8C0B4]">
                   Calculated Vimshottari stack for the selected reference moment (solid rings).
                 </p>
-                <div className="grid grid-cols-3 gap-1.5 text-[11px]">
+                <div className="flex flex-col gap-1.5 text-[11px]">
                   {[
                     { code: 'MD', label: 'Maha', color: '#6EE7B7', planet: dashaHighlights.mahadasha },
                     { code: 'AD', label: 'Antar', color: '#A78BFA', planet: dashaHighlights.antardasha },
@@ -348,22 +348,27 @@ export const TransitControlsPanel: React.FC<TransitControlsPanelProps> = ({
                   ].map((item) => (
                     <div
                       key={item.code}
-                      className={`rounded-xl px-2 py-2 text-center ${
+                      className={`flex items-center justify-between gap-2 rounded-xl px-3 py-2 ${
                         isViolet
                           ? 'border border-white/[0.06] bg-[#12151B]'
                           : 'border border-white/[0.1] bg-black/25'
                       }`}
                     >
-                      <div className="flex items-center justify-center gap-1 text-[9.5px] font-bold uppercase tracking-wider text-[#C8C0B4]">
+                      <div className="flex items-center gap-2 min-w-0">
                         <span
-                          className="h-2 w-2 rounded-full"
+                          className="h-2.5 w-2.5 rounded-full shrink-0"
                           style={{ backgroundColor: item.color }}
                         />
-                        <span>{item.code}</span>
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-[#FAF7F2]/85">
+                          {item.code}
+                        </span>
+                        <span className="text-[10px] font-medium text-[#C8C0B4]/75">
+                          {item.label}
+                        </span>
                       </div>
-                      <p className="mt-0.5 text-[11.5px] font-bold text-[#FAF7F2] truncate">
+                      <span className="text-[12px] font-bold text-[#FAF7F2] truncate">
                         {item.planet || '—'}
-                      </p>
+                      </span>
                     </div>
                   ))}
                 </div>
@@ -392,6 +397,7 @@ export const TransitControlsPanel: React.FC<TransitControlsPanelProps> = ({
                         variant={isViolet ? 'violet' : 'dark'}
                         size="xs"
                         ariaLabel={row.label}
+                        noMenuBorder
                       />
                     </div>
                   ))}

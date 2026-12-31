@@ -29,6 +29,7 @@ export interface CustomSelectProps {
   searchPlaceholder?: string;
   className?: string;
   triggerClassName?: string;
+  noMenuBorder?: boolean;
 }
 
 interface MenuCoords {
@@ -59,6 +60,7 @@ const CustomSelect: React.FC<CustomSelectProps> = ({
   searchPlaceholder = 'Search…',
   className = '',
   triggerClassName = '',
+  noMenuBorder = false,
 }) => {
   const generatedId = useId();
   const listboxId = `${id || generatedId}-listbox`;
@@ -372,9 +374,11 @@ const CustomSelect: React.FC<CustomSelectProps> = ({
               coords.direction === 'up' ? 'animate-cc-dropdown-up' : 'animate-cc-dropdown-down'
             } rounded-[16px] p-1.5 focus:outline-none ${
               isViolet
-                ? 'yt-violet bg-[#161124] text-[#FAF7F2] border border-white/[0.12] shadow-[0_24px_56px_-14px_rgba(13,10,22,0.78)]'
+                ? `yt-violet bg-[#161124] text-[#FAF7F2] ${
+                    noMenuBorder ? 'border-0' : 'border border-white/[0.12]'
+                  } shadow-[0_24px_56px_-14px_rgba(13,10,22,0.78)]`
                 : isDark
-                ? 'bg-[#25221E] text-[#F4EFE6] border border-[#F4EFE6]/14 shadow-[inset_0_1px_0_rgba(244,239,230,0.08),0_20px_48px_-12px_rgba(37,34,30,0.65)]'
+                ? `bg-[#25221E] text-[#F4EFE6] border-0 shadow-[0_20px_48px_-12px_rgba(14,12,10,0.78)]`
                 : 'bg-[#FFFFFF] text-[#3D3830] border border-[rgba(61,56,48,0.14)] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_18px_42px_-12px_rgba(61,56,48,0.18),0_4px_12px_-4px_rgba(61,56,48,0.07)]'
             }`}
           >
@@ -435,7 +439,7 @@ const CustomSelect: React.FC<CustomSelectProps> = ({
             <div
               style={{ maxHeight: `${coords.maxHeight}px` }}
               className={`overflow-y-auto overscroll-contain space-y-0.5 pr-0.5 ${
-                isViolet ? 'yt-violet-scroll' : isDark ? 'observatory-dark-scroll' : ''
+                isViolet ? 'cc-select-scroll-violet' : isDark ? 'cc-select-scroll-dark' : ''
               }`}
             >
               {filteredOptions.length === 0 ? (

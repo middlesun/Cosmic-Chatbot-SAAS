@@ -263,12 +263,12 @@ export const TransitKundliChart: React.FC<TransitKundliChartProps> = ({
   return (
     <div
       ref={containerRef}
-      className="relative w-full aspect-[3012.5/2343.75] select-none"
+      className="relative w-full aspect-[2840.5/1996.75] select-none"
       role="img"
       aria-label="North Indian sidereal transit Kundli chart"
     >
       <svg
-        viewBox="-100 -187.5 3012.5 2343.75"
+        viewBox="-14 -14 2840.5 1996.75"
         className="w-full h-full overflow-visible"
         onMouseMove={handlePointerMove}
         onMouseLeave={() => {

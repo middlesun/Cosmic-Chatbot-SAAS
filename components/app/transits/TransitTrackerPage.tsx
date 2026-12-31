@@ -642,7 +642,7 @@ const TransitTrackerPage: React.FC<TransitTrackerPageProps> = ({
           className="pointer-events-none select-none absolute inset-0 overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-br from-white/[0.03] via-transparent to-black/35"
         />
 
-        <div className="relative z-10 p-2.5 sm:p-3.5 lg:p-4 space-y-2.5 sm:space-y-3">
+        <div className="relative z-10 p-2 sm:p-2.5 lg:p-3 space-y-2 sm:space-y-2.5">
           {/* Compact Mobile Quick-Toggle Strip (< lg) */}
           <div className="flex lg:hidden items-center gap-1.5 overflow-x-auto pb-1">
             <button
@@ -762,7 +762,7 @@ const TransitTrackerPage: React.FC<TransitTrackerPageProps> = ({
             </aside>
 
             {/* Center Column: Date Bar + North Indian Kundli Chart */}
-            <div className="space-y-2.5 min-w-0">
+            <div className="space-y-2 min-w-0">
               <TransitDateBar
                 referenceDate={referenceDate}
                 timezone={timezone}
@@ -789,13 +789,13 @@ const TransitTrackerPage: React.FC<TransitTrackerPageProps> = ({
                 </div>
               )}
 
-              <div className="rounded-2xl border border-white/[0.10] bg-[#101318]/65 p-1 sm:p-2 backdrop-blur-sm">
+              <div className="rounded-2xl border border-white/[0.10] bg-[#101318]/65 p-1 backdrop-blur-sm">
                 {planets.length === 0 && isLoadingSnapshot ? (
-                  <div className="aspect-[3012.5/2343.75] max-h-[calc(100vh-215px)] mx-auto flex items-center justify-center text-sm text-[#C8C0B4]">
+                  <div className="aspect-[2840.5/1996.75] max-h-[calc(100vh-165px)] mx-auto flex items-center justify-center text-sm text-[#C8C0B4]">
                     Computing sidereal transit positions…
                   </div>
                 ) : (
-                  <div className="mx-auto w-full max-w-[640px] xl:max-w-[700px]">
+                  <div className="mx-auto w-full">
                     <TransitKundliChart
                       planets={planets}
                       lagnaIndex={effectiveLagnaIndex}
@@ -817,7 +817,7 @@ const TransitTrackerPage: React.FC<TransitTrackerPageProps> = ({
                   </div>
                 )}
 
-                <div className="mt-1.5 px-1 flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-[#C8C0B4]">
+                <div className="mt-1 px-1 flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-[#C8C0B4]">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <span className="inline-flex items-center gap-1.5">
                       <span className="h-2.5 w-2.5 rounded-full border-2 border-[#D2BD96]" />
