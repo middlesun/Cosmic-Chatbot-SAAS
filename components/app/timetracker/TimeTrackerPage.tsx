@@ -608,7 +608,7 @@ export const TimeTrackerPage: React.FC<TimeTrackerPageProps> = ({
           }`}
         >
           <div className="rounded-2xl sm:rounded-3xl bg-[#171B21] border border-white/[0.08] p-7 text-center space-y-3 max-w-md w-full shadow-[0_24px_60px_-28px_rgba(14,17,22,0.85)]">
-            <Loader2 className="h-6 w-6 animate-spin text-[#E0BF7A] mx-auto" />
+            <Loader2 className="h-6 w-6 animate-spin text-[#D2BD96] mx-auto" />
             <div className="text-base font-bold text-[#FAF7F2]">
               Preparing Today
             </div>
@@ -654,9 +654,9 @@ export const TimeTrackerPage: React.FC<TimeTrackerPageProps> = ({
         {/* Pending-Snapshot, Error, or Missing-Profile Notices */}
         {isLiveMode && snapshotPendingMsg ? (
           isViolet ? (
-            <div className="rounded-2xl bg-[#171B21] border border-[#E0BF7A]/25 px-4 py-3.5 text-xs text-[#D9D2C5] flex flex-wrap items-center justify-between gap-3">
+            <div className="rounded-2xl bg-[#171B21] border border-[#D2BD96]/25 px-4 py-3.5 text-xs text-[#D9D2C5] flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-start gap-2.5">
-                <Loader2 className="h-4 w-4 animate-spin text-[#E0BF7A] shrink-0 mt-0.5" />
+                <Loader2 className="h-4 w-4 animate-spin text-[#D2BD96] shrink-0 mt-0.5" />
                 <div>
                   <div className="font-bold text-[#FAF7F2]">
                     Chart Intelligence Snapshot Preparing
@@ -667,7 +667,7 @@ export const TimeTrackerPage: React.FC<TimeTrackerPageProps> = ({
               <button
                 type="button"
                 onClick={() => setReloadNonce((n) => n + 1)}
-                className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-b from-[#E0BF7A] to-[#BC954E] px-3.5 py-1.5 text-xs font-bold text-[#171224] hover:brightness-105 transition-all"
+                className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-b from-[#D2BD96] to-[#BFA67A] px-3.5 py-1.5 text-xs font-bold text-[#171512] hover:brightness-105 transition-all"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
                 <span>Retry check</span>
@@ -740,11 +740,11 @@ export const TimeTrackerPage: React.FC<TimeTrackerPageProps> = ({
           isViolet ? (
             <div className="rounded-2xl bg-[#171B21] border border-white/[0.08] px-4 py-3 text-xs text-[#D9D2C5] flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Sparkles className="h-3.5 w-3.5 text-[#E0BF7A] shrink-0" />
+                <Sparkles className="h-3.5 w-3.5 text-[#D2BD96] shrink-0" />
                 <span>
                   <strong className="font-bold text-[#FAF7F2]">No active birth profile yet:</strong>{' '}
                   Showing verified preview sandbox ({fixture.label}).{' '}
-                  <Link to="/app/profiles" className="underline font-semibold text-[#FBE4B4]">
+                  <Link to="/app/profiles" className="underline font-semibold text-[#E6D6B8]">
                     Create a birth profile
                   </Link>{' '}
                   to unlock your personal live timeline.

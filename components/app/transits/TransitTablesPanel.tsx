@@ -110,9 +110,9 @@ export const TransitTablesPanel: React.FC<TransitTablesPanelProps> = ({
   const renderSortIcon = (key: SortKey) => {
     if (sortKey !== key) return <ArrowUpDown className="h-3 w-3 opacity-50" aria-hidden="true" />;
     return sortDir === 'asc' ? (
-      <ArrowUp className="h-3 w-3 text-[#FBE4B4]" aria-hidden="true" />
+      <ArrowUp className="h-3 w-3 text-[#E6D6B8]" aria-hidden="true" />
     ) : (
-      <ArrowDown className="h-3 w-3 text-[#FBE4B4]" aria-hidden="true" />
+      <ArrowDown className="h-3 w-3 text-[#E6D6B8]" aria-hidden="true" />
     );
   };
 
@@ -130,7 +130,7 @@ export const TransitTablesPanel: React.FC<TransitTablesPanelProps> = ({
                 onClick={() => onTableViewChange(view)}
                 className={`min-h-[32px] rounded-lg px-3.5 text-xs font-bold capitalize transition-all ${
                   active
-                    ? 'bg-gradient-to-b from-[#E0BF7A] to-[#BC954E] text-[#231B11] shadow-[inset_0_1px_0_rgba(255,250,235,0.65)]'
+                    ? 'bg-gradient-to-b from-[#D2BD96] to-[#BFA67A] text-[#171512] shadow-[inset_0_1px_0_rgba(255,250,235,0.65)]'
                     : 'text-[#FAF7F2]/76 hover:text-[#FAF7F2] hover:bg-white/[0.06]'
                 }`}
               >
@@ -221,7 +221,7 @@ export const TransitTablesPanel: React.FC<TransitTablesPanelProps> = ({
                     onClick={() => onSelectPlanet(p)}
                     className={`cursor-pointer transition-colors duration-150 ${
                       isSelected
-                        ? 'bg-[#E0BF7A]/[0.14]'
+                        ? 'bg-[#D2BD96]/[0.14]'
                         : 'hover:bg-white/[0.06]'
                     }`}
                   >
@@ -233,7 +233,7 @@ export const TransitTablesPanel: React.FC<TransitTablesPanelProps> = ({
                         />
                         <span className="font-bold text-[#FAF7F2]">{p.name}</span>
                         {isLL && (
-                          <span className="rounded px-1.5 py-0.5 text-[9px] font-bold bg-[#E0BF7A]/20 text-[#FBE4B4] border border-[#E0BF7A]/35">
+                          <span className="rounded px-1.5 py-0.5 text-[9px] font-bold bg-[#D2BD96]/20 text-[#E6D6B8] border border-[#D2BD96]/35">
                             LL
                           </span>
                         )}
@@ -282,7 +282,7 @@ export const TransitTablesPanel: React.FC<TransitTablesPanelProps> = ({
                       </span>
                     </td>
                     <td
-                      className="px-3 py-2.5 whitespace-nowrap font-semibold text-[#FBE4B4]"
+                      className="px-3 py-2.5 whitespace-nowrap font-semibold text-[#E6D6B8]"
                       title={
                         p.nextIngress
                           ? `Next crossing: ${p.nextIngress.signName} (${p.nextIngress.direction})`
@@ -333,11 +333,11 @@ export const TransitTablesPanel: React.FC<TransitTablesPanelProps> = ({
                     key={h.houseId}
                     onClick={() => onSelectHouse(h.houseId)}
                     className={`cursor-pointer transition-colors duration-150 ${
-                      isSelected ? 'bg-[#E0BF7A]/[0.14]' : 'hover:bg-white/[0.06]'
+                      isSelected ? 'bg-[#D2BD96]/[0.14]' : 'hover:bg-white/[0.06]'
                     }`}
                   >
                     <td className="px-4 py-2.5 whitespace-nowrap">
-                      <span className="inline-flex h-6 min-w-[30px] items-center justify-center rounded-md border border-[#E0BF7A]/35 bg-[#E0BF7A]/14 px-1.5 text-[11px] font-bold text-[#FBE4B4]">
+                      <span className="inline-flex h-6 min-w-[30px] items-center justify-center rounded-md border border-[#D2BD96]/35 bg-[#D2BD96]/14 px-1.5 text-[11px] font-bold text-[#E6D6B8]">
                         H{h.houseId}
                       </span>
                       <span className="ml-2 text-[#C8C0B4] text-[11px]">

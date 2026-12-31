@@ -38,7 +38,7 @@ interface TransitControlsPanelProps {
 }
 
 const FEATURE_ACTIVE_CLS =
-  'bg-gradient-to-b from-[#E0BF7A] to-[#BC954E] text-[#231B11] border-[#F3D79B]/60 shadow-[inset_0_1px_0_rgba(255,250,235,0.65),0_6px_14px_-4px_rgba(12,9,5,0.5)]';
+  'bg-gradient-to-b from-[#D2BD96] to-[#BFA67A] text-[#171512] border-[#E6D6B8]/60 shadow-[inset_0_1px_0_rgba(255,250,235,0.65),0_6px_14px_-4px_rgba(12,9,5,0.5)]';
 const FEATURE_IDLE_CLS =
   'bg-white/[0.06] text-[#FAF7F2]/88 border-white/[0.12] hover:bg-white/[0.11] hover:border-white/[0.2]';
 
@@ -105,7 +105,7 @@ export const TransitControlsPanel: React.FC<TransitControlsPanelProps> = ({
         }`}
       >
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#E0BF7A]">
+          <span className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#D2BD96]">
             Reference Frame
           </span>
           <span className="text-[11px] text-[#C8C0B4]">
@@ -129,7 +129,7 @@ export const TransitControlsPanel: React.FC<TransitControlsPanelProps> = ({
                 onClick={() => onModeChange(item)}
                 className={`min-h-[36px] rounded-lg px-2.5 text-xs font-bold capitalize transition-all duration-150 ${
                   active
-                    ? 'bg-gradient-to-b from-[#E0BF7A] to-[#BC954E] text-[#231B11] shadow-[inset_0_1px_0_rgba(255,250,235,0.65)]'
+                    ? 'bg-gradient-to-b from-[#D2BD96] to-[#BFA67A] text-[#171512] shadow-[inset_0_1px_0_rgba(255,250,235,0.65)]'
                     : 'text-[#FAF7F2]/78 hover:text-[#FAF7F2] hover:bg-white/[0.06]'
                 }`}
               >
@@ -146,7 +146,7 @@ export const TransitControlsPanel: React.FC<TransitControlsPanelProps> = ({
               Ascendant Sign
             </label>
             {isPersonalLocked && (
-              <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-[#FBE4B4]/85">
+              <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-[#E6D6B8]/85">
                 <Lock className="h-3 w-3" aria-hidden="true" />
                 <span>{profileLabel || 'Profile'}</span>
               </span>
@@ -161,11 +161,11 @@ export const TransitControlsPanel: React.FC<TransitControlsPanelProps> = ({
             size="sm"
             disabled={isPersonalLocked}
             ariaLabel="Select Ascendant sign"
-            icon={<Compass className="h-3.5 w-3.5 text-[#E0BF7A]" />}
+            icon={<Compass className="h-3.5 w-3.5 text-[#D2BD96]" />}
             boldTrigger
           />
           {mode === 'personal' && natalLagnaIndex === null && (
-            <p className="text-[11px] leading-snug text-[#FBE4B4]/80">
+            <p className="text-[11px] leading-snug text-[#E6D6B8]/80">
               No saved natal Lagna on this profile — using selectable sign temporarily without modifying profile data.
             </p>
           )}
@@ -227,7 +227,7 @@ export const TransitControlsPanel: React.FC<TransitControlsPanelProps> = ({
             }`}
           >
             <Radio
-              className={`h-3 w-3 ${isRealTime ? 'animate-pulse text-[#231B11]' : 'text-[#C8C0B4]'}`}
+              className={`h-3 w-3 ${isRealTime ? 'animate-pulse text-[#171512]' : 'text-[#C8C0B4]'}`}
               aria-hidden="true"
             />
             <span>Real Time</span>
@@ -245,7 +245,7 @@ export const TransitControlsPanel: React.FC<TransitControlsPanelProps> = ({
                 <button
                   type="button"
                   onClick={onSelectAllAspects}
-                  className="text-[#FBE4B4] hover:underline"
+                  className="text-[#E6D6B8] hover:underline"
                 >
                   All
                 </button>
@@ -304,7 +304,7 @@ export const TransitControlsPanel: React.FC<TransitControlsPanelProps> = ({
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             {mode === 'personal' ? (
-              <Sparkles className="h-3.5 w-3.5 text-[#E0BF7A] shrink-0" aria-hidden="true" />
+              <Sparkles className="h-3.5 w-3.5 text-[#D2BD96] shrink-0" aria-hidden="true" />
             ) : (
               <Clock3 className="h-3.5 w-3.5 text-[#C8C0B4] shrink-0" aria-hidden="true" />
             )}
@@ -321,7 +321,7 @@ export const TransitControlsPanel: React.FC<TransitControlsPanelProps> = ({
             onClick={onToggleDashaHighlights}
             className={`relative h-6 w-11 shrink-0 rounded-full border transition-colors duration-200 ${
               showDashaHighlights
-                ? 'bg-[#BC954E] border-[#F3D79B]/70'
+                ? 'bg-[#BFA67A] border-[#E6D6B8]/70'
                 : 'bg-white/[0.1] border-white/[0.18]'
             }`}
           >
@@ -370,7 +370,7 @@ export const TransitControlsPanel: React.FC<TransitControlsPanelProps> = ({
               </>
             ) : (
               <>
-                <p className="text-[11px] leading-snug text-[#FBE4B4]/85">
+                <p className="text-[11px] leading-snug text-[#E6D6B8]/85">
                   Manual Universal highlight (dashed rings) — not calculated from a personal birth chart.
                 </p>
                 <div className="space-y-2">
@@ -400,7 +400,7 @@ export const TransitControlsPanel: React.FC<TransitControlsPanelProps> = ({
             )}
 
             <div className="flex items-center gap-2 pt-1.5 border-t border-white/[0.08] text-[10.5px] text-[#C8C0B4]">
-              <span className="h-2.5 w-2.5 rounded-full border-2 border-[#E0BF7A]" />
+              <span className="h-2.5 w-2.5 rounded-full border-2 border-[#D2BD96]" />
               <span>Gold outer ring marks Ascendant Lord</span>
             </div>
           </div>

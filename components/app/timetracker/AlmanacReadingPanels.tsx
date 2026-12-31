@@ -164,11 +164,11 @@ export const AlmanacReadingPanels: React.FC<AlmanacReadingPanelsProps> = ({
         <div className="space-y-1">
           <div
             className={`flex items-center gap-2 text-xs font-medium ${
-              isViolet ? 'text-[#E0BF7A]' : 'text-[#8B8275]'
+              isViolet ? 'text-[#D2BD96]' : 'text-[#8B8275]'
             }`}
           >
             <BookOpen
-              className={`h-3.5 w-3.5 ${isViolet ? 'text-[#E0BF7A]' : 'text-[#B8965A]'}`}
+              className={`h-3.5 w-3.5 ${isViolet ? 'text-[#D2BD96]' : 'text-[#B8965A]'}`}
             />
             <span>Personal Astrological Almanac · {profileName}</span>
           </div>
@@ -208,7 +208,7 @@ export const AlmanacReadingPanels: React.FC<AlmanacReadingPanelsProps> = ({
                 className={`min-h-[40px] rounded-lg px-3.5 py-2 text-xs transition-colors whitespace-nowrap ${
                   isViolet
                     ? isActive
-                      ? 'bg-gradient-to-b from-[#E0BF7A] to-[#BC954E] font-bold text-[#171224]'
+                      ? 'bg-gradient-to-b from-[#D2BD96] to-[#BFA67A] font-bold text-[#171512]'
                       : 'font-semibold text-[#D9D2C5] hover:text-[#FAF7F2] hover:bg-white/[0.06]'
                     : isActive
                     ? 'bg-[#4A453D] font-medium text-[#FAF7F2]'
@@ -238,7 +238,7 @@ export const AlmanacReadingPanels: React.FC<AlmanacReadingPanelsProps> = ({
                   isViolet ? 'text-[#FAF7F2]' : 'text-[#3D3830]'
                 }`}
               >
-                <Lock className={`h-3.5 w-3.5 ${isViolet ? 'text-[#E0BF7A]' : 'text-[#B8965A]'}`} />
+                <Lock className={`h-3.5 w-3.5 ${isViolet ? 'text-[#D2BD96]' : 'text-[#B8965A]'}`} />
                 <span>Preview Mode — Deterministic Summary Shown</span>
               </div>
               <p
@@ -258,7 +258,7 @@ export const AlmanacReadingPanels: React.FC<AlmanacReadingPanelsProps> = ({
               to="/app/login"
               className={`min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs transition-colors whitespace-nowrap shrink-0 ${
                 isViolet
-                  ? 'bg-gradient-to-b from-[#E0BF7A] to-[#BC954E] hover:brightness-105 font-bold text-[#171224]'
+                  ? 'bg-gradient-to-b from-[#D2BD96] to-[#BFA67A] hover:brightness-105 font-bold text-[#171512]'
                   : 'bg-[#4A453D] hover:bg-[#38342E] font-semibold text-[#FAF7F2]'
               }`}
             >
@@ -283,7 +283,7 @@ export const AlmanacReadingPanels: React.FC<AlmanacReadingPanelsProps> = ({
                   to="/app/credits"
                   className={`min-h-[36px] inline-flex items-center rounded-lg px-3 py-1.5 text-xs ${
                     isViolet
-                      ? 'bg-gradient-to-b from-[#E0BF7A] to-[#BC954E] font-bold text-[#171224]'
+                      ? 'bg-gradient-to-b from-[#D2BD96] to-[#BFA67A] font-bold text-[#171512]'
                       : 'bg-[#4A453D] font-semibold text-[#FAF7F2] hover:bg-[#38342E]'
                   }`}
                 >
@@ -308,7 +308,7 @@ export const AlmanacReadingPanels: React.FC<AlmanacReadingPanelsProps> = ({
                   }`}
                 >
                   <Sparkles
-                    className={`h-3.5 w-3.5 ${isViolet ? 'text-[#E0BF7A]' : 'text-[#B8965A]'}`}
+                    className={`h-3.5 w-3.5 ${isViolet ? 'text-[#D2BD96]' : 'text-[#B8965A]'}`}
                   />
                   <span>{activeTabMeta.label} Ready for Synthesis</span>
                 </div>
@@ -333,7 +333,7 @@ export const AlmanacReadingPanels: React.FC<AlmanacReadingPanelsProps> = ({
                 onClick={() => void handleGenerate(false)}
                 className={`min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl disabled:opacity-50 px-5 py-2.5 text-xs transition-colors whitespace-nowrap shrink-0 ${
                   isViolet
-                    ? 'bg-gradient-to-b from-[#E0BF7A] to-[#BC954E] hover:brightness-105 font-bold text-[#171224]'
+                    ? 'bg-gradient-to-b from-[#D2BD96] to-[#BFA67A] hover:brightness-105 font-bold text-[#171512]'
                     : 'bg-[#4A453D] hover:bg-[#38342E] font-semibold text-[#FAF7F2]'
                 }`}
               >
@@ -361,7 +361,7 @@ export const AlmanacReadingPanels: React.FC<AlmanacReadingPanelsProps> = ({
                   <div className="space-y-1">
                     <p
                       className={`text-[11px] font-medium uppercase tracking-wider ${
-                        isViolet ? 'text-[#E0BF7A]' : 'text-[#8B8275]'
+                        isViolet ? 'text-[#D2BD96]' : 'text-[#8B8275]'
                       }`}
                     >
                       {activeReading.periodLabel} · {activeReading.intentLensLabel}
@@ -391,7 +391,7 @@ export const AlmanacReadingPanels: React.FC<AlmanacReadingPanelsProps> = ({
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     ) : (
                       <RefreshCw
-                        className={`h-3.5 w-3.5 ${isViolet ? 'text-[#E0BF7A]' : 'text-[#8B8275]'}`}
+                        className={`h-3.5 w-3.5 ${isViolet ? 'text-[#D2BD96]' : 'text-[#8B8275]'}`}
                       />
                     )}
                     <span>Regenerate</span>
@@ -457,18 +457,18 @@ export const AlmanacReadingPanels: React.FC<AlmanacReadingPanelsProps> = ({
                     aria-expanded={detailsExpanded}
                     className={`min-h-[44px] inline-flex items-center gap-1.5 text-xs font-semibold transition-colors ${
                       isViolet
-                        ? 'text-[#E0BF7A] hover:text-[#FBE4B4]'
+                        ? 'text-[#D2BD96] hover:text-[#E6D6B8]'
                         : 'text-[#3D3830] hover:text-[#5C5449]'
                     }`}
                   >
                     {detailsExpanded ? (
                       <>
-                        <ChevronUp className={`h-4 w-4 ${isViolet ? 'text-[#E0BF7A]' : 'text-[#8B8275]'}`} />
+                        <ChevronUp className={`h-4 w-4 ${isViolet ? 'text-[#D2BD96]' : 'text-[#8B8275]'}`} />
                         <span>Hide practical steps, timing windows &amp; chart citations</span>
                       </>
                     ) : (
                       <>
-                        <ChevronDown className={`h-4 w-4 ${isViolet ? 'text-[#E0BF7A]' : 'text-[#8B8275]'}`} />
+                        <ChevronDown className={`h-4 w-4 ${isViolet ? 'text-[#D2BD96]' : 'text-[#8B8275]'}`} />
                         <span>Show practical steps, timing windows &amp; chart citations</span>
                       </>
                     )}
@@ -490,7 +490,7 @@ export const AlmanacReadingPanels: React.FC<AlmanacReadingPanelsProps> = ({
                     >
                       <h4
                         className={`text-xs font-semibold uppercase tracking-wide ${
-                          isViolet ? 'text-[#E0BF7A]' : 'text-[#8B8275]'
+                          isViolet ? 'text-[#D2BD96]' : 'text-[#8B8275]'
                         }`}
                       >
                         Practical Steps

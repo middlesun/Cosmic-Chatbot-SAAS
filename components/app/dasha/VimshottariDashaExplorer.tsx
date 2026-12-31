@@ -137,14 +137,14 @@ const CompactDashaLevelCard: React.FC<{
       aria-expanded={isActive}
       className={
         compactMobile
-          ? `w-full flex-1 h-full text-left cursor-pointer transition-all duration-200 relative overflow-hidden rounded-2xl border px-4 py-4 sm:px-5 sm:py-5 flex flex-col justify-between gap-3.5 min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBE4B4] ${
+          ? `w-full flex-1 h-full text-left cursor-pointer transition-all duration-200 relative overflow-hidden rounded-2xl border px-4 py-4 sm:px-5 sm:py-5 flex flex-col justify-between gap-3.5 min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6D6B8] ${
               isActive
-                ? 'border-[#FBE4B4]/75 ring-1 ring-[#FBE4B4]/75 shadow-[inset_0_1px_0_rgba(255,248,225,0.28),0_14px_30px_-10px_rgba(6,5,10,0.72)]'
+                ? 'border-[#E6D6B8]/75 ring-1 ring-[#E6D6B8]/75 shadow-[inset_0_1px_0_rgba(255,248,225,0.28),0_14px_30px_-10px_rgba(6,5,10,0.72)]'
                 : 'border-white/[0.16] hover:border-white/32 hover:-translate-y-0.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_12px_28px_-12px_rgba(6,5,10,0.62)]'
             }`
-          : `w-full flex-1 h-full text-left cursor-pointer transition-all duration-200 relative overflow-hidden rounded-2xl border px-4 py-4 sm:px-5 sm:py-5 flex flex-col justify-between gap-3.5 min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBE4B4] ${
+          : `w-full flex-1 h-full text-left cursor-pointer transition-all duration-200 relative overflow-hidden rounded-2xl border px-4 py-4 sm:px-5 sm:py-5 flex flex-col justify-between gap-3.5 min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6D6B8] ${
               isActive
-                ? 'border-[#FBE4B4]/75 ring-1 ring-[#FBE4B4]/75 shadow-[inset_0_1px_0_rgba(255,248,225,0.28),0_14px_30px_-10px_rgba(6,5,10,0.72)]'
+                ? 'border-[#E6D6B8]/75 ring-1 ring-[#E6D6B8]/75 shadow-[inset_0_1px_0_rgba(255,248,225,0.28),0_14px_30px_-10px_rgba(6,5,10,0.72)]'
                 : 'border-white/[0.16] hover:border-white/32 hover:-translate-y-0.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_12px_28px_-12px_rgba(6,5,10,0.62)]'
             }`
       }
@@ -239,13 +239,13 @@ const CompactDashaLevelCard: React.FC<{
           </span>
           <span
             className={`inline-flex items-center gap-1 shrink-0 font-medium ${
-              isActive ? 'text-[#FBE4B4]' : 'text-[#FAF7F2]/75'
+              isActive ? 'text-[#E6D6B8]' : 'text-[#FAF7F2]/75'
             }`}
           >
             {expandHint && <span className="text-[10.5px]">{expandHint}</span>}
             <ChevronDown
               className={`h-3.5 w-3.5 transition-transform duration-200 ${
-                isActive ? 'rotate-180 text-[#FBE4B4]' : ''
+                isActive ? 'rotate-180 text-[#E6D6B8]' : ''
               }`}
               aria-hidden="true"
             />
@@ -562,7 +562,7 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
         >
           {loadingLazyChart ? (
             <div className="flex items-center gap-3 text-sm text-[#FAF7F2]/80">
-              <RefreshCw className="h-4 w-4 animate-spin text-[#FBE4B4] shrink-0" />
+              <RefreshCw className="h-4 w-4 animate-spin text-[#E6D6B8] shrink-0" />
               <span>Loading {level} timeline…</span>
             </div>
           ) : lazyChartError ? (
@@ -573,7 +573,7 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
                 onClick={() => void ensureCompactChartLoaded(true)}
                 className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/[0.10] px-4 py-1.5 text-xs font-semibold text-[#FAF7F2] hover:bg-white/[0.18] transition-colors cursor-pointer"
               >
-                <RefreshCw className="h-3.5 w-3.5 text-[#FBE4B4]" />
+                <RefreshCw className="h-3.5 w-3.5 text-[#E6D6B8]" />
                 <span>Retry</span>
               </button>
             </div>
@@ -614,7 +614,7 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
                     : 'flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#FAF7F2]/76'
                 }
               >
-                <span className="font-semibold uppercase tracking-[0.14em] text-[#FBE4B4]">
+                <span className="font-semibold uppercase tracking-[0.14em] text-[#E6D6B8]">
                   Active Vimshottari Chapter
                 </span>
                 <span aria-hidden="true" className="text-[#FAF7F2]/45">·</span>
@@ -636,7 +636,7 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
               </div>
 
               {trimmedSeasonTitle && (
-                <p className="font-cc-display text-[17px] sm:text-[19px] font-medium tracking-[-0.01em] text-[#FBE4B4] flex flex-wrap items-center gap-2 pt-0.5">
+                <p className="font-cc-display text-[17px] sm:text-[19px] font-medium tracking-[-0.01em] text-[#E6D6B8] flex flex-wrap items-center gap-2 pt-0.5">
                   <span>{trimmedSeasonTitle}</span>
                   {seasonTitleIsPreview && (
                     <span className="font-['Plus_Jakarta_Sans',sans-serif] text-[10px] font-semibold uppercase tracking-[0.12em] text-[#FAF7F2]/75 border border-white/20 rounded-md px-1.5 py-0.5">
@@ -764,7 +764,7 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
           >
             {compactSummary.nextTransitionDate && compactSummary.nextTransitionLabel ? (
               <div className="flex items-center gap-2 min-w-0">
-                <Clock className="h-4 w-4 text-[#FBE4B4] shrink-0" />
+                <Clock className="h-4 w-4 text-[#E6D6B8] shrink-0" />
                 <span>
                   <strong className="font-semibold text-[#FAF7F2]">
                     {compactSummary.nextTransitionLabel}
@@ -788,14 +788,14 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
                 aria-expanded={detailsExpanded}
                 className={`min-h-[40px] inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
                   detailsExpanded
-                    ? 'border-[#FBE4B4]/65 bg-white/[0.14] text-[#FBE4B4]'
+                    ? 'border-[#E6D6B8]/65 bg-white/[0.14] text-[#E6D6B8]'
                     : 'border-white/20 bg-white/[0.08] text-[#FAF7F2] hover:bg-white/[0.15]'
                 }`}
               >
                 <span>Planetary details</span>
                 <ChevronDown
                   className={`h-3.5 w-3.5 transition-transform duration-200 ${
-                    detailsExpanded ? 'rotate-180 text-[#FBE4B4]' : 'text-[#FBE4B4]'
+                    detailsExpanded ? 'rotate-180 text-[#E6D6B8]' : 'text-[#E6D6B8]'
                   }`}
                   aria-hidden="true"
                 />
@@ -807,8 +807,8 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
                 }`}
                 className={
                   mobileCompactLayout
-                    ? 'min-h-[40px] sm:min-h-0 inline-flex items-center gap-1.5 text-xs sm:text-[13px] font-semibold text-[#FBE4B4] hover:text-[#FAF7F2] transition-colors whitespace-nowrap'
-                    : 'inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#FBE4B4] hover:text-[#FAF7F2] transition-colors whitespace-nowrap'
+                    ? 'min-h-[40px] sm:min-h-0 inline-flex items-center gap-1.5 text-xs sm:text-[13px] font-semibold text-[#E6D6B8] hover:text-[#FAF7F2] transition-colors whitespace-nowrap'
+                    : 'inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#E6D6B8] hover:text-[#FAF7F2] transition-colors whitespace-nowrap'
                 }
               >
                 <span>Open Full Chart Insights</span>
@@ -835,7 +835,7 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
               >
                 {loadingLazyChart ? (
                   <div className="flex items-center gap-3 text-sm text-[#FAF7F2]/80">
-                    <RefreshCw className="h-4 w-4 animate-spin text-[#FBE4B4] shrink-0" />
+                    <RefreshCw className="h-4 w-4 animate-spin text-[#E6D6B8] shrink-0" />
                     <span>Loading active planetary details…</span>
                   </div>
                 ) : lazyChartError ? (
@@ -846,7 +846,7 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
                       onClick={() => void ensureCompactChartLoaded(true)}
                       className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/[0.10] px-4 py-1.5 text-xs font-semibold text-[#FAF7F2] hover:bg-white/[0.18] transition-colors cursor-pointer"
                     >
-                      <RefreshCw className="h-3.5 w-3.5 text-[#FBE4B4]" />
+                      <RefreshCw className="h-3.5 w-3.5 text-[#E6D6B8]" />
                       <span>Retry</span>
                     </button>
                   </div>
@@ -1580,7 +1580,7 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
           <div className="space-y-1 min-w-0">
             <div
               className={`flex flex-wrap items-center gap-2 text-xs ${
-                themeVariant === 'violet' ? 'text-[#E0BF7A]' : 'text-[#8B7355]'
+                themeVariant === 'violet' ? 'text-[#D2BD96]' : 'text-[#8B7355]'
               }`}
             >
               <Sparkles className="h-3.5 w-3.5" />
@@ -1608,7 +1608,7 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
                       : 'text-[#2D6A4F]'
                     : focusedProgress.status === 'future'
                     ? themeVariant === 'violet'
-                      ? 'text-[#FBE4B4]'
+                      ? 'text-[#E6D6B8]'
                       : 'text-[#7A3E36]'
                     : themeVariant === 'violet'
                     ? 'text-[#B8AECB]'
@@ -1642,7 +1642,7 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
                 Window:{' '}
                 <span
                   className={`font-mono tabular-nums font-medium ${
-                    themeVariant === 'violet' ? 'text-[#FBE4B4]' : 'text-[#3D3830]'
+                    themeVariant === 'violet' ? 'text-[#E6D6B8]' : 'text-[#3D3830]'
                   }`}
                 >
                   {formatDashaDateRange(focusedNode.startDate, focusedNode.endDate)}
@@ -1793,7 +1793,7 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
                     <span
                       className={`font-mono tabular-nums text-xs font-semibold rounded-lg px-2.5 py-1 shrink-0 ${
                         themeVariant === 'violet'
-                          ? 'bg-white/[0.08] border border-white/[0.10] text-[#FBE4B4]'
+                          ? 'bg-white/[0.08] border border-white/[0.10] text-[#E6D6B8]'
                           : 'bg-[#EAE3D7] text-[#3D3830]'
                       }`}
                     >
@@ -1843,7 +1843,7 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
                   {flags.length > 0 && (
                     <p
                       className={`text-xs font-medium ${
-                        themeVariant === 'violet' ? 'text-[#FBE4B4]' : 'text-[#775B2B]'
+                        themeVariant === 'violet' ? 'text-[#E6D6B8]' : 'text-[#775B2B]'
                       }`}
                     >
                       {flags.join(' · ')}
@@ -1882,7 +1882,7 @@ export const VimshottariDashaExplorer: React.FC<VimshottariDashaExplorerProps> =
           <span className="inline-flex items-center gap-1.5">
             <Compass
               className={`h-3.5 w-3.5 ${
-                themeVariant === 'violet' ? 'text-[#E0BF7A]' : 'text-[#8B7355]'
+                themeVariant === 'violet' ? 'text-[#D2BD96]' : 'text-[#8B7355]'
               }`}
             />
             <span>

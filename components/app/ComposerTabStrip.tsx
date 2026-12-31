@@ -494,7 +494,7 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
   };
 
   const renderPillarIcon = (pillar: ActiveChatTab['pillar'], active: boolean) => {
-    const cls = `h-3 w-3 shrink-0 ${active ? 'text-[#F2DFBC]' : 'text-[#7C7366]'}`;
+    const cls = `h-3 w-3 shrink-0 ${active ? 'text-[#332A1C]' : 'text-[#7C7366]'}`;
     if (pillar === 'companion') return <HeartHandshake className={cls} />;
     if (pillar === 'clarity') return <Lightbulb className={cls} />;
     return <Sparkles className={cls} />;
@@ -582,7 +582,7 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
           />
         );
       }
-      return <HeartHandshake className={`h-3 w-3 shrink-0 ${active ? 'text-[#B8965A]' : 'text-[#8B8275]'}`} />;
+      return <HeartHandshake className={`h-3 w-3 shrink-0 ${active ? 'text-[#332A1C]' : 'text-[#8B8275]'}`} />;
     }
     if (tab.pillar === 'council') {
       const conv = tab.conversationId ? conversationById.get(tab.conversationId) : undefined;
@@ -1217,7 +1217,7 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
                     : 'min-w-[96px] max-w-[168px] shrink'
                 } ${
                   isActive
-                    ? 'z-10 bg-gradient-to-b from-[#785E3D] to-[#5E472C] text-[#FAF7F2] font-medium shadow-[0_1px_2px_rgba(74,56,34,0.24)]'
+                    ? 'z-10 bg-gradient-to-b from-[#CBB58D] to-[#B69D70] text-[#171512] font-semibold shadow-[inset_0_1px_0_rgba(255,250,240,0.42),0_1px_2px_rgba(61,52,33,0.14)]'
                     : 'bg-transparent text-[#665D50] font-medium hover:bg-[#E7E0D3]/80 hover:text-[#2E2A24]'
                 } ${isBeingDragged ? 'opacity-45' : ''} ${
                   isDropTarget ? 'ring-1 ring-inset ring-[#B8965A] bg-[#FAF7F2]' : ''
@@ -1252,7 +1252,7 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
                       aria-label={`Rename ${tab.label} tab`}
                       className={`w-full min-w-[44px] rounded border px-1 py-0 text-[11px] font-medium focus:outline-none ${
                         isActive
-                          ? 'border-[#E8D2AA]/65 bg-[#533F27] text-[#FAF7F2]'
+                          ? 'border-[#5C4E34]/40 bg-[#FAF7F2]/85 text-[#171512]'
                           : 'border-[#B8965A]/65 bg-[#FAF7F2] text-[#3D3830]'
                       }`}
                     />
@@ -1309,7 +1309,7 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
                       {isTabStreaming && (
                         <span
                           aria-label="Responding"
-                          className="h-1.5 w-1.5 rounded-full bg-[#F2DFBC] animate-pulse shrink-0"
+                          className="h-1.5 w-1.5 rounded-full bg-[#332A1C] animate-pulse shrink-0"
                         />
                       )}
                     </button>
@@ -1320,7 +1320,7 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
                   <div
                     className={`absolute right-1 top-1/2 -translate-y-1/2 z-10 flex items-center gap-0.5 rounded-full px-0.5 py-0.5 transition-opacity ${
                       isActive
-                        ? 'bg-[#614A2E]/90'
+                        ? 'bg-[#B69D70]/85'
                         : 'bg-[#F4F0E8]/90 group-hover:bg-[#E7E0D3]/95'
                     } ${
                       canCustomizeTab || isActive
@@ -1353,8 +1353,8 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
                         className={`inline-flex items-center justify-center p-0.5 rounded-md transition-colors cursor-pointer shrink-0 ${
                           isActive
                             ? customizeTabId === tab.tabId
-                              ? 'bg-white/[0.18] text-[#FAF7F2]'
-                              : 'text-[#E8D7BC] hover:text-[#FAF7F2] hover:bg-white/[0.14]'
+                              ? 'bg-[#171512]/[0.14] text-[#171512]'
+                              : 'text-[#332A1C] hover:text-[#171512] hover:bg-[#171512]/[0.10]'
                             : customizeTabId === tab.tabId
                             ? 'bg-[#3D3830]/12 text-[#2E2A24]'
                             : 'text-[#7C7366] hover:text-[#2E2A24] hover:bg-[#3D3830]/10'
@@ -1382,7 +1382,7 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
                         aria-label={`Close ${tab.label} tab`}
                         className={`p-0.5 rounded-full cursor-pointer shrink-0 ${
                           isActive
-                            ? 'inline-flex text-[#E8D7BC] hover:text-[#FAF7F2] hover:bg-white/[0.16] opacity-90 hover:opacity-100'
+                            ? 'inline-flex text-[#332A1C] hover:text-[#171512] hover:bg-[#171512]/[0.10] opacity-85 hover:opacity-100'
                             : 'hidden sm:group-hover:inline-flex text-[#7C7366] hover:text-[#2E2A24] hover:bg-[#3D3830]/10 opacity-75 hover:opacity-100'
                         }`}
                       >
@@ -1419,7 +1419,7 @@ const ComposerTabStrip: React.FC<ComposerTabStripProps> = ({
               aria-label={`Show ${overflowTabs.length} more open tabs`}
               className={`inline-flex h-[30px] items-center justify-center rounded-lg px-2 text-[11px] font-semibold tracking-wider transition-colors cursor-pointer shrink-0 ${
                 showOverflowMenu
-                  ? 'bg-gradient-to-b from-[#785E3D] to-[#5E472C] text-[#FAF7F2]'
+                  ? 'bg-gradient-to-b from-[#CBB58D] to-[#B69D70] text-[#171512] shadow-[inset_0_1px_0_rgba(255,250,240,0.42)]'
                   : 'text-[#665D50] hover:bg-[#E7E0D3]/80 hover:text-[#2E2A24]'
               }`}
             >

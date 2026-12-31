@@ -1214,27 +1214,6 @@ const MiniAppRunner: React.FC = () => {
                   )}
                 </div>
                 <div className="space-y-1.5">
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-[#8B8275]">
-                    <span>{appDef.categoryLabel}</span>
-                    <span>·</span>
-                    <span className="font-medium text-[#3D3830]">
-                      ({modeDisplayLabel})
-                    </span>
-                    {selectedProfileLabel && (
-                      <>
-                        <span>·</span>
-                        <span>Profile: {selectedProfileLabel}</span>
-                      </>
-                    )}
-                    {appCreditCost > 0 && (
-                      <>
-                        <span>·</span>
-                        <span className="font-mono tabular-nums text-[#5C5449]">
-                          {appCreditCost} credits per fresh reading
-                        </span>
-                      </>
-                    )}
-                  </div>
                   <h2 className="font-sans text-2xl md:text-3xl font-bold tracking-[-0.02em] text-[#3D3830]">
                     Ready to generate your {appDef.title}
                   </h2>
@@ -1244,7 +1223,7 @@ const MiniAppRunner: React.FC = () => {
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3 pt-1">
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
                 <button
                   type="button"
                   onClick={() => void executeMiniApp({ forceRefresh: false })}

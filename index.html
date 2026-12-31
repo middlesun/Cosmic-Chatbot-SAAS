@@ -427,6 +427,83 @@
                 0 4px 12px -4px rgba(8, 10, 12, 0.45);
         }
 
+        /* Celestial Crystal — Reusable Convex Watch-Glass Icon Finish (artwork-independent) */
+        .cc-crystal-icon {
+            position: relative;
+            border-radius: 22px;
+            background-color: transparent;
+            box-shadow:
+                0 6px 14px -6px rgba(48, 38, 26, 0.28),
+                0 2px 5px -1px rgba(48, 38, 26, 0.12),
+                0 0 0 1px rgba(61, 56, 48, 0.08);
+            transition:
+                transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+                box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        @supports (corner-shape: squircle) {
+            .cc-crystal-icon {
+                border-radius: 30px;
+                corner-shape: squircle;
+            }
+            .cc-crystal-icon-clip,
+            .cc-crystal-icon-clip > img,
+            .cc-crystal-icon-lens {
+                corner-shape: squircle;
+            }
+        }
+        .cc-crystal-icon-clip {
+            position: absolute;
+            inset: 0;
+            border-radius: inherit;
+            overflow: hidden;
+            background-color: transparent;
+        }
+        .cc-crystal-icon-lens {
+            position: absolute;
+            inset: 0;
+            border-radius: inherit;
+            pointer-events: none;
+            background:
+                radial-gradient(ellipse 88% 36% at 50% 0%, rgba(255, 253, 248, 0.38) 0%, rgba(255, 253, 248, 0.06) 52%, transparent 78%),
+                radial-gradient(ellipse 80% 26% at 50% 100%, rgba(255, 244, 224, 0.14) 0%, transparent 70%);
+            box-shadow:
+                inset 0 1px 1px rgba(255, 253, 248, 0.62),
+                inset 0 0 0 1px rgba(255, 252, 245, 0.24),
+                inset 1px 0 3px rgba(255, 250, 240, 0.12),
+                inset -1px 0 3px rgba(255, 250, 240, 0.12),
+                inset 0 -2px 5px rgba(24, 18, 12, 0.22);
+            transition: box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .group:hover .cc-crystal-icon {
+            transform: translateY(-1px) scale(1.022);
+            box-shadow:
+                0 10px 20px -8px rgba(48, 38, 26, 0.34),
+                0 3px 7px -2px rgba(48, 38, 26, 0.14),
+                0 0 0 1px rgba(154, 128, 84, 0.26);
+        }
+        .group:hover .cc-crystal-icon-lens {
+            box-shadow:
+                inset 0 1.5px 1.5px rgba(255, 253, 248, 0.76),
+                inset 0 0 0 1px rgba(255, 252, 245, 0.34),
+                inset 1px 0 4px rgba(255, 250, 240, 0.18),
+                inset -1px 0 4px rgba(255, 250, 240, 0.18),
+                inset 0 -2px 5px rgba(24, 18, 12, 0.18);
+        }
+        .group:active .cc-crystal-icon {
+            transform: translateY(0.5px) scale(0.968);
+            box-shadow:
+                0 3px 8px -3px rgba(48, 38, 26, 0.26),
+                0 1px 2px rgba(48, 38, 26, 0.12),
+                0 0 0 1px rgba(112, 92, 60, 0.22);
+            transition-duration: 110ms;
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .cc-crystal-icon,
+            .cc-crystal-icon-lens {
+                transition: none !important;
+            }
+        }
+
         /* ============================================================
            QUIET-LUXURY SIDEBAR — MATERIAL, SCROLLBAR & TACTILE MOTION
            Preserves .cc-glass-orb physics & never uses pure #000000.
@@ -700,6 +777,7 @@
 
         html {
             scroll-behavior: smooth;
+            background-color: #F4EFE5;
         }
 
         body {
@@ -1912,7 +1990,7 @@
         @supports not selector(::-webkit-scrollbar) {
             * {
                 scrollbar-width: thin;
-                scrollbar-color: #D6CEC2 transparent;
+                scrollbar-color: #D6CEC2 #F4EFE5;
             }
         }
         ::-webkit-scrollbar {
@@ -1920,7 +1998,7 @@
             height: 6px;
         }
         ::-webkit-scrollbar-track {
-            background: transparent;
+            background: #F4EFE5;
         }
         ::-webkit-scrollbar-thumb {
             background-color: #D6CEC2;
@@ -2104,10 +2182,10 @@
             --yt-surface-bed: #0E1115;
             --yt-hairline: rgba(236, 231, 222, 0.08);
             --yt-hairline-brass: rgba(204, 187, 152, 0.24);
-            --yt-brass: #D6C093;
-            --yt-brass-bright: #F3E4C2;
-            --yt-brass-deep: #A98E59;
-            --yt-brass-ink: #14181E;
+            --yt-brass: #D2BD96;
+            --yt-brass-bright: #E6D6B8;
+            --yt-brass-deep: #BFA67A;
+            --yt-brass-ink: #171512;
             --yt-violet: #C8B48A;
             --yt-text-primary: #FAF7F2;
             --yt-text-secondary: #D9D2C5;
@@ -2240,7 +2318,7 @@
             background-color: rgba(13, 10, 22, 0.68) !important;
         }
         .yt-violet-deep .bg-\[\#25221E\]\/15 {
-            background-color: rgba(224, 191, 122, 0.18) !important;
+            background-color: rgba(210, 189, 150, 0.18) !important;
         }
         .yt-violet-deep .bg-\[\#332E28\],
         .yt-violet-deep .bg-\[\#38342E\],
@@ -2290,14 +2368,14 @@
         }
         .yt-violet-deep .bg-\[\#B8965A\],
         .yt-violet-deep .bg-\[\#B99A53\] {
-            background-color: #E0BF7A !important;
+            background-color: #D2BD96 !important;
         }
         .yt-violet-deep .bg-\[\#B8965A\]\/12,
         .yt-violet-deep .bg-\[\#B8965A\]\/15,
         .yt-violet-deep .bg-\[\#B8965A\]\/20,
         .yt-violet-deep .bg-\[\#B8965A\]\/25,
         .yt-violet-deep .bg-\[\#B8965A\]\/35 {
-            background-color: rgba(224, 191, 122, 0.16) !important;
+            background-color: rgba(210, 189, 150, 0.16) !important;
         }
         .yt-violet-deep .bg-\[\#F4EFE6\]\/15,
         .yt-violet-deep .bg-\[\#F4EFE6\]\/30 {
@@ -2349,7 +2427,7 @@
         .yt-violet-deep .border-\[\#A68B5E\]\/40,
         .yt-violet-deep .border-\[\#A68B5E\]\/60,
         .yt-violet-deep .border-\[\#C5A357\] {
-            border-color: rgba(224, 191, 122, 0.30) !important;
+            border-color: rgba(210, 189, 150, 0.30) !important;
         }
         .yt-violet-deep .border-\[\#2D6A4F\],
         .yt-violet-deep .border-\[\#2D6A4F\]\/22,
@@ -2421,7 +2499,7 @@
         .yt-violet-deep .text-\[\#7A5E21\],
         .yt-violet-deep .text-\[\#6E5629\],
         .yt-violet-deep .text-\[\#E9DDC7\] {
-            color: #E0BF7A !important;
+            color: #D2BD96 !important;
         }
         .yt-violet-deep .text-\[\#2D6A4F\],
         .yt-violet-deep .text-\[\#23533D\],
@@ -2449,7 +2527,7 @@
         .yt-violet-deep .bg-\[\#B8965A\] .text-\[\#25221E\],
         .yt-violet-deep .yt-brass-pill,
         .yt-violet-deep .yt-brass-pill * {
-            color: #171224 !important;
+            color: #171512 !important;
         }
 
         /* Inputs, textareas & hover/focus affordances */
@@ -2478,12 +2556,12 @@
         .yt-violet-deep .hover\:border-\[\#B8965A\]:hover,
         .yt-violet-deep .hover\:border-\[\#B8965A\]\/50:hover,
         .yt-violet-deep .focus\:border-\[\#B8965A\]:focus {
-            border-color: rgba(224, 191, 122, 0.55) !important;
+            border-color: rgba(210, 189, 150, 0.55) !important;
         }
         .yt-violet-deep .ring-\[\#B8965A\],
         .yt-violet-deep .ring-\[\#B8965A\]\/40,
         .yt-violet-deep .ring-\[\#B8965A\]\/45 {
-            --tw-ring-color: rgba(224, 191, 122, 0.45) !important;
+            --tw-ring-color: rgba(210, 189, 150, 0.45) !important;
         }
 
         /* Ensure embedded KundliChartCanvas & MultiaxisRadarChart SVGs stay crisp on deep violet */
@@ -2505,14 +2583,14 @@
             stroke: #161124;
         }
         .yt-violet-deep svg [stroke="rgba(61,56,48,0.34)"] {
-            stroke: rgba(224, 191, 122, 0.38);
+            stroke: rgba(210, 189, 150, 0.38);
         }
         .yt-violet-deep svg [stroke="rgba(61,56,48,0.22)"],
         .yt-violet-deep svg [stroke="rgba(61,56,48,0.25)"] {
             stroke: rgba(212, 203, 224, 0.24);
         }
         .yt-violet-deep svg [stroke="#B8965A"] {
-            stroke: #E0BF7A;
+            stroke: #D2BD96;
         }
         .yt-violet-deep svg [stroke="#8B7355"] {
             stroke: #C4B5FD;
@@ -2531,13 +2609,13 @@
             fill: #B3A8C5;
         }
         .yt-violet-deep svg text[fill="#8B6D34"] {
-            fill: #E0BF7A;
+            fill: #D2BD96;
         }
         .yt-violet-deep svg [fill="#8B7355"]:not(text) {
             fill: #C4B5FD;
         }
         .yt-violet-deep svg [fill="#8B6D34"]:not(text) {
-            fill: #E0BF7A;
+            fill: #D2BD96;
         }
 
         /* Hatch pattern override for unavailable/provisional cells on dark ground */

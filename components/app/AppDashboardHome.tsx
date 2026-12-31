@@ -10,6 +10,7 @@ import {
   ChevronUp,
   Clock,
   Compass,
+  Home,
   Hourglass,
   LayoutGrid,
   Loader2,
@@ -36,7 +37,7 @@ import LifeContextModal from './LifeContextModal';
 import { VimshottariDashaExplorer } from './dasha/VimshottariDashaExplorer';
 import { getUserProfileDisplayLabel } from './chatUtilities';
 import { PREVIEW_CHART_JSON } from './previewFixtures';
-import { PREVIEW_HOME_SUMMARY, renderMiniAppIcon } from './miniAppsClientData';
+import { PREVIEW_HOME_SUMMARY } from './miniAppsClientData';
 import type { HomeSummaryResponse } from './miniAppsTypes';
 import type {
   InstantClarityCatalogResponse,
@@ -54,11 +55,11 @@ import type { LifePortraitExplorationKey } from '../../lib/lifePortraitTypes';
 import { ExplorationPainterlyCard } from './lifePortrait/ExplorationPainterlyCard';
 import {
   HOME_BUTTON_STYLES,
-  HomeAppStoreCard,
   HomeOverlayTile,
   HomeScrollReveal,
   HomeSectionHeading,
 } from './home/HomeVisualPrimitives';
+import { WarmPhotoAppCard, resolveAppPhotoUrl } from './AppsHub';
 import { LearnMoreAboutYourselfSection } from './home/LearnMoreAboutYourselfSection';
 import { HomeCouncilQuickAsk } from './home/HomeCouncilQuickAsk';
 import { HomeEmotionalDiscoverySection } from './home/HomeEmotionalDiscoverySection';
@@ -94,29 +95,6 @@ function formatRelativeDate(iso: string): string {
   return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
-function renderHomeAppGlyph(iconKey: string | undefined, className = 'h-4 w-4') {
-  switch (iconKey) {
-    case 'scroll-text':
-      return <ScrollText className={className} />;
-    case 'clock':
-      return <Clock className={className} />;
-    case 'hourglass':
-      return <Hourglass className={className} />;
-    case 'orbit':
-      return <Orbit className={className} />;
-    case 'calendar-days':
-      return <CalendarDays className={className} />;
-    case 'play-square':
-      return <PlaySquare className={className} />;
-    case 'sparkles':
-      return <Sparkles className={className} />;
-    case 'layout-grid':
-      return <LayoutGrid className={className} />;
-    default:
-      return <Compass className={className} />;
-  }
-}
-
 const AppDashboardHome: React.FC = () => {
   const navigate = useNavigate();
   const {
@@ -135,6 +113,7 @@ const AppDashboardHome: React.FC = () => {
     entries: directoryEntries,
     chatEntries,
     appEntries,
+    miniApps,
     companions,
     isFavorite,
     toggleFavorite,
@@ -177,6 +156,9 @@ const AppDashboardHome: React.FC = () => {
   const chartPlatesRowRef = useRef<HTMLDivElement | null>(null);
   const [canScrollChartsLeft, setCanScrollChartsLeft] = useState(false);
   const [canScrollChartsRight, setCanScrollChartsRight] = useState(false);
+  const quickNavScrollRef = useRef<HTMLDivElement | null>(null);
+  const [canScrollNavLeft, setCanScrollNavLeft] = useState(false);
+  const [canScrollNavRight, setCanScrollNavRight] = useState(false);
 
   const [addFundsOpen, setAddFundsOpen] = useState(false);
   const [dailyReadingOpen, setDailyReadingOpen] = useState(false);
@@ -440,9 +422,16 @@ const AppDashboardHome: React.FC = () => {
     });
   }, [chatEntries, companions, sessionSeed]);
 
-  // Rotating interactive Apps driven dynamically by `appEntries` (recent visits first, filled via deterministic seed)
+  const miniAppBySlug = useMemo(() => {
+    const map = new Map<string, (typeof miniApps)[number]>();
+    for (const app of miniApps) map.set(app.slug, app);
+    return map;
+  }, [miniApps]);
+
+  // Rotating interactive Apps driven dynamically by non-flagship `appEntries` (recent visits first, filled via deterministic seed)
   const rotatedApps = useMemo(() => {
-    const byId = new Map(appEntries.map((entry) => [entry.id, entry]));
+    const eligible = appEntries.filter((entry) => entry.category !== 'flagship');
+    const byId = new Map(eligible.map((entry) => [entry.id, entry]));
     const visitedIds = new Set<string>();
     const visited: ExperienceEntry[] = [];
     for (const visit of recentVisits) {
@@ -453,9 +442,9 @@ const AppDashboardHome: React.FC = () => {
         visited.push(entry);
       }
     }
-    const remaining = appEntries.filter((entry) => !visitedIds.has(entry.id));
+    const remaining = eligible.filter((entry) => !visitedIds.has(entry.id));
     const shuffledRemaining = rotateWithSeed(remaining, `${sessionSeed}:apps`);
-    return [...visited, ...shuffledRemaining].slice(0, 8);
+    return [...visited, ...shuffledRemaining].slice(0, 6);
   }, [appEntries, recentVisits, sessionSeed]);
 
   const hasRecentAppHistory = useMemo(
@@ -492,6 +481,40 @@ const AppDashboardHome: React.FC = () => {
       window.removeEventListener('resize', updateChartPlatesScrollButtons);
     };
   }, [updateChartPlatesScrollButtons]);
+
+  const updateQuickNavScrollButtons = useCallback(() => {
+    const el = quickNavScrollRef.current;
+    if (!el) return;
+    setCanScrollNavLeft(el.scrollLeft > 4);
+    setCanScrollNavRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+  }, []);
+
+  useEffect(() => {
+    updateQuickNavScrollButtons();
+    const el = quickNavScrollRef.current;
+    if (!el) return;
+    el.addEventListener('scroll', updateQuickNavScrollButtons, { passive: true });
+    window.addEventListener('resize', updateQuickNavScrollButtons);
+    const raf = window.requestAnimationFrame(updateQuickNavScrollButtons);
+    const observer =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(updateQuickNavScrollButtons)
+        : null;
+    observer?.observe(el);
+    return () => {
+      el.removeEventListener('scroll', updateQuickNavScrollButtons);
+      window.removeEventListener('resize', updateQuickNavScrollButtons);
+      window.cancelAnimationFrame(raf);
+      observer?.disconnect();
+    };
+  }, [updateQuickNavScrollButtons]);
+
+  const handleScrollQuickNav = useCallback((direction: 'prev' | 'next') => {
+    const el = quickNavScrollRef.current;
+    if (!el) return;
+    const step = Math.max(220, Math.round(el.clientWidth * 0.6));
+    el.scrollBy({ left: direction === 'next' ? step : -step, behavior: 'smooth' });
+  }, []);
 
   const handleScrollChartPlates = useCallback((direction: 'prev' | 'next') => {
     const el = chartPlatesRowRef.current;
@@ -635,46 +658,122 @@ const AppDashboardHome: React.FC = () => {
   );
 
   return (
-    <div className="space-y-5 sm:space-y-7 pb-6 sm:pb-10 overflow-x-clip max-w-full">
-      {/* ─── SECTION 1: COMPACT TACTILE TIMING TRACKERS ─── */}
+    <div id="app-home-top" className="space-y-5 sm:space-y-7 pb-6 sm:pb-10 overflow-x-clip max-w-full">
+      {/* ─── SECTION 1: STICKY HOME + HORIZONTALLY SCROLLABLE QUICK-NAV PILL BAR ─── */}
       <HomeScrollReveal immediate>
-      <section aria-label="Timing trackers" className="space-y-2.5">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-          <div className="grid grid-cols-2 w-full sm:flex sm:w-auto sm:items-center gap-2 sm:gap-1.5 min-w-0 py-0.5">
-            {quickTrackerButtons.map((btn) => {
-              const isOpen = activeTrackerTab === btn.id;
-              return (
-                <button
-                  key={btn.id}
-                  type="button"
-                  aria-expanded={isOpen}
-                  aria-controls={isOpen ? `home-tracker-panel-${btn.id}` : undefined}
-                  onClick={() => handleToggleTracker(btn.id)}
-                  className={`${
-                    isOpen ? HOME_BUTTON_STYLES.obsidian : HOME_BUTTON_STYLES.ivory
-                  } h-9 sm:h-8 w-full sm:w-auto shrink-0 px-2.5 sm:px-3 text-[11.5px] sm:text-[12px]`}
-                >
-                  <span className={isOpen ? 'text-[#CCBB98]' : 'text-[#8B7355]'}>{btn.icon}</span>
-                  <span>{btn.label}</span>
-                  {isOpen ? (
-                    <ChevronUp className="h-3 w-3 opacity-85" aria-hidden="true" />
-                  ) : (
-                    <ChevronDown className="h-3 w-3 opacity-60" aria-hidden="true" />
-                  )}
-                </button>
-              );
-            })}
-            <Link
-              to="/app/your-time"
-              className="hidden sm:inline-flex h-8 shrink-0 items-center gap-1 px-2 text-[12px] font-semibold text-[#6A5736] hover:text-[#2D2923] transition-colors whitespace-nowrap rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BFA980]"
+      <section aria-label="Workspace quick navigation" className="space-y-2.5">
+        <div className="relative flex items-center min-w-0">
+          {/* Pinned Home icon — stays anchored while the remaining pills scroll horizontally */}
+          <div className="relative z-10 shrink-0 flex items-center pr-2 mr-1.5 border-r border-[#3D3830]/[0.12]">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTrackerTab(null);
+                document
+                  .getElementById('app-home-top')
+                  ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }}
+              aria-label="Home"
+              aria-current="page"
+              title="Home"
+              className={`${HOME_BUTTON_STYLES.obsidian} h-9 w-9 sm:h-8 sm:w-8 shrink-0 !px-0 justify-center`}
             >
-              <span>Your Time</span>
-              <ArrowRight className="h-3 w-3" aria-hidden="true" />
-            </Link>
+              <Home className="h-3.5 w-3.5 text-[#CCBB98]" aria-hidden="true" />
+            </button>
           </div>
-          {!summaryLoading && recentThreads.length === 0 && (
-            <div className="hidden sm:block shrink-0">{openChatButton}</div>
-          )}
+
+          <div className="relative flex-1 min-w-0 flex items-center">
+            {canScrollNavLeft && (
+              <div className="absolute left-0 top-0 bottom-0 z-10 flex items-center bg-gradient-to-r from-[#F4EFE5] via-[#F4EFE5]/90 to-transparent pr-3">
+                <button
+                  type="button"
+                  onClick={() => handleScrollQuickNav('prev')}
+                  aria-label="Scroll navigation left"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[#3D3830]/[0.14] bg-[#FDFBF7] text-[#3D3830] shadow-[0_2px_6px_-2px_rgba(21,25,30,0.18)] hover:bg-[#FFFFFF] hover:border-[#B8965A]/45 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BFA980]"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            )}
+
+            <div
+              ref={quickNavScrollRef}
+              role="navigation"
+              aria-label="Primary sections"
+              className="flex flex-1 min-w-0 items-center gap-1.5 overflow-x-auto overscroll-x-contain no-scrollbar py-0.5 px-1"
+            >
+              {[
+                { label: 'Favorites', to: '/app/favourites', icon: <Star className="h-3.5 w-3.5" aria-hidden="true" /> },
+                { label: 'Chat', to: '/app/chat', icon: <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" /> },
+                { label: 'Apps', to: '/app/apps', icon: <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" /> },
+                { label: 'Consultations', to: '/app/reports', icon: <Sparkles className="h-3.5 w-3.5" aria-hidden="true" /> },
+                { label: 'Videos', to: '/app/videos', icon: <PlaySquare className="h-3.5 w-3.5" aria-hidden="true" /> },
+                { label: 'Life Portrait', to: '/app/life-portrait', icon: <Compass className="h-3.5 w-3.5" aria-hidden="true" /> },
+                { label: 'Your Time', to: '/app/your-time', icon: <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" /> },
+              ].map((item) => (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  className={`${HOME_BUTTON_STYLES.ivory} h-9 sm:h-8 shrink-0 whitespace-nowrap px-3 text-[11.5px] sm:text-[12px]`}
+                >
+                  <span className="text-[#8B7355]">{item.icon}</span>
+                  <span>{item.label}</span>
+                </Link>
+              ))}
+
+              {quickTrackerButtons.map((btn) => {
+                const isOpen = activeTrackerTab === btn.id;
+                const shortLabel = btn.id === 'dasha' ? 'Dasha' : 'Transit';
+                return (
+                  <button
+                    key={btn.id}
+                    type="button"
+                    aria-expanded={isOpen}
+                    aria-controls={isOpen ? `home-tracker-panel-${btn.id}` : undefined}
+                    onClick={() => handleToggleTracker(btn.id)}
+                    className={`${
+                      isOpen ? HOME_BUTTON_STYLES.obsidian : HOME_BUTTON_STYLES.ivory
+                    } h-9 sm:h-8 shrink-0 whitespace-nowrap px-3 text-[11.5px] sm:text-[12px]`}
+                  >
+                    <span className={isOpen ? 'text-[#CCBB98]' : 'text-[#8B7355]'}>{btn.icon}</span>
+                    <span>{shortLabel}</span>
+                    {isOpen ? (
+                      <ChevronUp className="h-3 w-3 opacity-85" aria-hidden="true" />
+                    ) : (
+                      <ChevronDown className="h-3 w-3 opacity-60" aria-hidden="true" />
+                    )}
+                  </button>
+                );
+              })}
+
+              {[
+                { label: 'Chart Breakdown', to: '/app/insights', icon: <ScrollText className="h-3.5 w-3.5" aria-hidden="true" /> },
+                { label: 'Chart Intelligence', to: '/app/intelligence', icon: <Brain className="h-3.5 w-3.5" aria-hidden="true" /> },
+              ].map((item) => (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  className={`${HOME_BUTTON_STYLES.ivory} h-9 sm:h-8 shrink-0 whitespace-nowrap px-3 text-[11.5px] sm:text-[12px]`}
+                >
+                  <span className="text-[#8B7355]">{item.icon}</span>
+                  <span>{item.label}</span>
+                </Link>
+              ))}
+            </div>
+
+            {canScrollNavRight && (
+              <div className="absolute right-0 top-0 bottom-0 z-10 flex items-center bg-gradient-to-l from-[#F4EFE5] via-[#F4EFE5]/90 to-transparent pl-3">
+                <button
+                  type="button"
+                  onClick={() => handleScrollQuickNav('next')}
+                  aria-label="Scroll navigation right"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[#3D3830]/[0.14] bg-[#FDFBF7] text-[#3D3830] shadow-[0_2px_6px_-2px_rgba(21,25,30,0.18)] hover:bg-[#FFFFFF] hover:border-[#B8965A]/45 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BFA980]"
+                >
+                  <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Compact Expandable Daily Reading Strip */}
@@ -1161,7 +1260,7 @@ const AppDashboardHome: React.FC = () => {
         </HomeScrollReveal>
 
         {rotatedApps.length > 0 ? (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-3.5 gap-y-4 sm:gap-x-5 sm:gap-y-5 py-1">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-3.5 py-1">
             {rotatedApps.map((entry, idx) => {
               const activeRun =
                 appRuns.find(
@@ -1190,19 +1289,32 @@ const AppDashboardHome: React.FC = () => {
                   </span>
                 </span>
               ) : null;
+              const customIconUrl = entry.isMiniApp
+                ? miniAppBySlug.get(entry.slug)?.iconUrl || null
+                : null;
+              const destination =
+                entry.isMiniApp && activeCtxProfile?.id
+                  ? `${entry.destination}?profileId=${encodeURIComponent(activeCtxProfile.id)}`
+                  : entry.destination;
 
               return (
-                <HomeScrollReveal key={entry.id} delayMs={Math.min(idx * 42, 420)}>
-                  <HomeAppStoreCard
-                    slug={entry.slug}
-                    title={entry.title}
-                    category={entry.category}
-                    destination={entry.destination}
-                    icon={renderMiniAppIcon(entry.iconKey || 'compass', 'h-6 w-6 sm:h-7 sm:w-7')}
-                    statusNode={statusNode}
-                    onNavigate={() => recordVisit(entry)}
-                  />
-                </HomeScrollReveal>
+                <WarmPhotoAppCard
+                  key={entry.id}
+                  title={entry.title}
+                  subtitle={entry.subtitle}
+                  photoUrl={resolveAppPhotoUrl(entry.slug, customIconUrl)}
+                  isFavorite={isFavorite(entry.id)}
+                  onToggleFavorite={(e) => {
+                    e.stopPropagation();
+                    toggleFavorite(entry);
+                  }}
+                  onOpen={() => {
+                    recordVisit(entry);
+                    navigate(destination);
+                  }}
+                  delayMs={Math.min(idx * 36, 240)}
+                  statusNode={statusNode}
+                />
               );
             })}
           </div>
@@ -1250,9 +1362,17 @@ const AppDashboardHome: React.FC = () => {
                           shape="circle"
                         />
                       ) : (
-                        <span className={HOME_BUTTON_STYLES.appGlyphBadge}>
-                          {renderHomeAppGlyph(entry.iconKey, 'h-4 w-4')}
-                        </span>
+                        <img
+                          src={resolveAppPhotoUrl(
+                            entry.slug,
+                            entry.isMiniApp ? miniAppBySlug.get(entry.slug)?.iconUrl || null : null
+                          )}
+                          alt=""
+                          aria-hidden="true"
+                          loading="lazy"
+                          decoding="async"
+                          className="h-8 w-8 shrink-0 rounded-[9px] object-cover ring-1 ring-[#3D3830]/[0.10]"
+                        />
                       )}
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-[12px] sm:text-[12.5px] font-bold text-[#2D2923]">

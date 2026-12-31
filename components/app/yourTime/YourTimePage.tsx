@@ -277,9 +277,9 @@ export const YourTimePage: React.FC = () => {
                   title={tab.description}
                   onClick={() => handleSelectTab(tab.id)}
                   onKeyDown={(e) => handleTabKeyDown(e, idx)}
-                  className={`min-h-[44px] shrink-0 sm:flex-1 rounded-xl px-4 sm:px-5 py-2.5 text-xs sm:text-[13px] whitespace-nowrap transition-all duration-150 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E0BF7A]/70 ${
+                  className={`min-h-[44px] shrink-0 sm:flex-1 rounded-xl px-4 sm:px-5 py-2.5 text-xs sm:text-[13px] whitespace-nowrap transition-all duration-150 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D2BD96]/70 ${
                     isSelected
-                      ? 'bg-gradient-to-b from-[#E0BF7A] to-[#BC954E] font-bold text-[#171224] shadow-[inset_0_1px_0_rgba(255,250,235,0.65)]'
+                      ? 'bg-gradient-to-b from-[#D2BD96] to-[#BFA67A] font-bold text-[#171512] shadow-[inset_0_1px_0_rgba(255,250,235,0.65)]'
                       : 'font-semibold text-[#D9D2C5] hover:text-[#FAF7F2] hover:bg-white/[0.06]'
                   }`}
                 >
@@ -292,14 +292,14 @@ export const YourTimePage: React.FC = () => {
 
         {/* Dismissible Deliberate Cross-Tab Handoff Banner */}
         {activeBanner && (
-          <div className="yt-violet rounded-xl bg-[#171B21] border border-[#E0BF7A]/25 px-4 py-2.5 flex items-center justify-between gap-3 text-xs text-[#F2EBDD]">
+          <div className="yt-violet rounded-xl bg-[#171B21] border border-[#D2BD96]/25 px-4 py-2.5 flex items-center justify-between gap-3 text-xs text-[#F2EBDD]">
             <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-              <Sparkles className="h-3.5 w-3.5 text-[#E0BF7A] shrink-0" aria-hidden="true" />
+              <Sparkles className="h-3.5 w-3.5 text-[#D2BD96] shrink-0" aria-hidden="true" />
               <span>
                 {activeBanner.targetDateIso ? (
                   <>
                     Opened{' '}
-                    <strong className="font-bold text-[#FBE4B4] tabular-nums">
+                    <strong className="font-bold text-[#E6D6B8] tabular-nums">
                       {activeBanner.targetDateIso}
                     </strong>
                     {activeBanner.source && SOURCE_LABELS[activeBanner.source]

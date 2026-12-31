@@ -72,7 +72,7 @@ const STATE_TEXT_COLORS: Record<DomainTimingEvaluation['state'], string> = {
 
 const STATE_TEXT_COLORS_VIOLET: Record<DomainTimingEvaluation['state'], string> = {
   'Core Activated': 'text-[#6EE7B7]',
-  Conditional: 'text-[#FBE4B4]',
+  Conditional: 'text-[#E6D6B8]',
   Contested: 'text-[#FCA5A5]',
   Dormant: 'text-[#A7A094]',
 };
@@ -223,7 +223,7 @@ export const TodayWeekHeaderAndGlance: React.FC<TodayWeekHeaderAndGlanceProps> =
                 variant={isViolet ? 'violet' : 'light'}
                 icon={
                   <User
-                    className={`h-3.5 w-3.5 ${isViolet ? 'text-[#E0BF7A]' : 'text-[#8B8275]'}`}
+                    className={`h-3.5 w-3.5 ${isViolet ? 'text-[#D2BD96]' : 'text-[#8B8275]'}`}
                   />
                 }
                 size="sm"
@@ -236,7 +236,7 @@ export const TodayWeekHeaderAndGlance: React.FC<TodayWeekHeaderAndGlanceProps> =
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="space-y-1">
             {isViolet && (
-              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#E0BF7A]">
+              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#D2BD96]">
                 Your Day at a Glance
               </p>
             )}
@@ -278,13 +278,13 @@ export const TodayWeekHeaderAndGlance: React.FC<TodayWeekHeaderAndGlanceProps> =
               aria-label="Observer location and timezone"
               className={
                 isViolet
-                  ? 'w-full min-h-[36px] px-3 py-1.5 rounded-xl border border-white/[0.12] bg-[#12151B] text-xs text-[#FAF7F2] hover:border-[#E0BF7A]/45 hover:bg-[#14181E] flex items-center justify-between gap-2 transition-colors cursor-pointer'
+                  ? 'w-full min-h-[36px] px-3 py-1.5 rounded-xl border border-white/[0.12] bg-[#12151B] text-xs text-[#FAF7F2] hover:border-[#D2BD96]/45 hover:bg-[#14181E] flex items-center justify-between gap-2 transition-colors cursor-pointer'
                   : 'w-full min-h-[36px] px-3 py-1.5 rounded-xl border border-[#3D3830]/18 bg-[#FDFBF7] text-xs text-[#3D3830] hover:border-[#3D3830]/35 flex items-center justify-between gap-2 transition-colors shadow-[0_1px_2px_rgba(61,56,48,0.04)]'
               }
             >
               <span className="flex items-center gap-2 min-w-0">
                 <MapPin
-                  className={`h-3.5 w-3.5 shrink-0 ${isViolet ? 'text-[#E0BF7A]' : 'text-[#8B8275]'}`}
+                  className={`h-3.5 w-3.5 shrink-0 ${isViolet ? 'text-[#D2BD96]' : 'text-[#8B8275]'}`}
                 />
                 <span className="truncate font-semibold">{location.city}</span>
               </span>
@@ -306,7 +306,7 @@ export const TodayWeekHeaderAndGlance: React.FC<TodayWeekHeaderAndGlanceProps> =
                 <div className="flex items-center justify-between gap-2">
                   <span
                     className={`text-[11px] font-bold uppercase tracking-[0.12em] ${
-                      isViolet ? 'text-[#E0BF7A]' : 'text-[#8B8275]'
+                      isViolet ? 'text-[#D2BD96]' : 'text-[#8B8275]'
                     }`}
                   >
                     Observer Location
@@ -338,14 +338,14 @@ export const TodayWeekHeaderAndGlance: React.FC<TodayWeekHeaderAndGlanceProps> =
                     placeholder="Search any city for local sunrise…"
                     className={
                       isViolet
-                        ? 'w-full min-h-[36px] rounded-xl border border-white/[0.1] bg-[#101318] pl-8 pr-7 py-1.5 text-xs text-[#FAF7F2] placeholder:text-[#A7A094] focus:outline-none focus:border-[#E0BF7A]'
+                        ? 'w-full min-h-[36px] rounded-xl border border-white/[0.1] bg-[#101318] pl-8 pr-7 py-1.5 text-xs text-[#FAF7F2] placeholder:text-[#A7A094] focus:outline-none focus:border-[#D2BD96]'
                         : 'w-full min-h-[36px] rounded-xl border border-[#3D3830]/15 bg-[#FAF7F2] pl-8 pr-7 py-1.5 text-xs text-[#3D3830] placeholder:text-[#8B8275] focus:outline-none focus:border-[#B8965A]'
                     }
                   />
                   {citySearching && (
                     <Loader2
                       className={`h-3.5 w-3.5 animate-spin absolute right-2.5 top-1/2 -translate-y-1/2 ${
-                        isViolet ? 'text-[#E0BF7A]' : 'text-[#B8965A]'
+                        isViolet ? 'text-[#D2BD96]' : 'text-[#B8965A]'
                       }`}
                     />
                   )}
@@ -420,7 +420,7 @@ export const TodayWeekHeaderAndGlance: React.FC<TodayWeekHeaderAndGlanceProps> =
                           className={`w-full text-left rounded-xl px-2.5 py-1.5 text-xs transition-colors flex items-center justify-between gap-2 ${
                             isViolet
                               ? active
-                                ? 'bg-[#E0BF7A] text-[#171224] font-bold'
+                                ? 'bg-[#D2BD96] text-[#171512] font-bold'
                                 : 'text-[#D9D2C5] hover:bg-[#231B38] hover:text-[#FAF7F2]'
                               : active
                               ? 'bg-[#4A453D] text-[#FAF7F2]'
@@ -432,7 +432,7 @@ export const TodayWeekHeaderAndGlance: React.FC<TodayWeekHeaderAndGlanceProps> =
                             className={`text-[10px] truncate ${
                               isViolet
                                 ? active
-                                  ? 'text-[#171224]/75'
+                                  ? 'text-[#171512]/75'
                                   : 'text-[#A7A094]'
                                 : active
                                 ? 'text-[#FAF7F2]/75'
@@ -458,11 +458,11 @@ export const TodayWeekHeaderAndGlance: React.FC<TodayWeekHeaderAndGlanceProps> =
         <div
           className={`rounded-2xl px-4 py-2.5 text-xs flex flex-wrap items-center gap-2 ${
             isViolet
-              ? 'bg-[#12151B] border border-[#E0BF7A]/25 text-[#D9D2C5]'
+              ? 'bg-[#12151B] border border-[#D2BD96]/25 text-[#D9D2C5]'
               : 'border border-[#B8965A]/30 bg-[#FDFBF7] text-[#5C5449]'
           }`}
         >
-          <Sun className={`h-4 w-4 shrink-0 ${isViolet ? 'text-[#E0BF7A]' : 'text-[#B8965A]'}`} />
+          <Sun className={`h-4 w-4 shrink-0 ${isViolet ? 'text-[#D2BD96]' : 'text-[#B8965A]'}`} />
           <span>
             {intradayBundle.vedicDay.preDawnNote ||
               `High-latitude condition (${intradayBundle.solar.polarCondition.replace('_', ' ')}): using 60-minute civil Hora fallback without solar cutoff.`}
@@ -502,7 +502,7 @@ export const TodayWeekHeaderAndGlance: React.FC<TodayWeekHeaderAndGlanceProps> =
                 {isPractitioner ? 'Constraint (T_C)' : 'Constraint'}
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className={`h-2 w-2 rounded-full ${isViolet ? 'bg-[#E0BF7A]' : 'bg-[#B8965A]'}`} />
+                <span className={`h-2 w-2 rounded-full ${isViolet ? 'bg-[#D2BD96]' : 'bg-[#B8965A]'}`} />
                 Key Shift
               </span>
             </div>
@@ -520,8 +520,8 @@ export const TodayWeekHeaderAndGlance: React.FC<TodayWeekHeaderAndGlanceProps> =
                   className={`group min-h-[86px] rounded-xl px-1.5 py-2.5 sm:px-2.5 text-left transition-colors flex flex-col justify-between focus:outline-none cursor-pointer ${
                     isViolet
                       ? isSelected
-                        ? 'bg-[#E0BF7A] text-[#171224] shadow-[0_6px_20px_-6px_rgba(224,191,122,0.45)] focus-visible:ring-2 focus-visible:ring-[#FBE4B4]'
-                        : 'bg-[#12151B] text-[#FAF7F2] hover:bg-[#231B38] focus-visible:ring-2 focus-visible:ring-[#E0BF7A]'
+                        ? 'bg-gradient-to-b from-[#D2BD96] to-[#BFA67A] text-[#171512] shadow-[inset_0_1px_0_rgba(255,251,240,0.55),0_6px_20px_-6px_rgba(210,189,150,0.38)] focus-visible:ring-2 focus-visible:ring-[#E6D6B8]'
+                        : 'bg-[#12151B] text-[#FAF7F2] hover:bg-[#231B38] focus-visible:ring-2 focus-visible:ring-[#D2BD96]'
                       : `border focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
                           isSelected
                             ? 'bg-[#25221E] text-[#F4EFE6] border-[#25221E]'
@@ -535,7 +535,7 @@ export const TodayWeekHeaderAndGlance: React.FC<TodayWeekHeaderAndGlanceProps> =
                         className={`text-[10px] font-bold uppercase tracking-wider ${
                           isViolet
                             ? isSelected
-                              ? 'text-[#171224]/75'
+                              ? 'text-[#171512]/75'
                               : 'text-[#A7A094]'
                             : isSelected
                             ? 'text-[#F4EFE6]/65'
@@ -552,7 +552,7 @@ export const TodayWeekHeaderAndGlance: React.FC<TodayWeekHeaderAndGlanceProps> =
                       <span
                         title={day.catalystHint || 'Key shift'}
                         className={`h-2 w-2 rounded-full shrink-0 mt-1 ${
-                          isViolet ? (isSelected ? 'bg-[#171224]' : 'bg-[#E0BF7A]') : 'bg-[#B8965A]'
+                          isViolet ? (isSelected ? 'bg-[#171512]' : 'bg-[#D2BD96]') : 'bg-[#B8965A]'
                         }`}
                       />
                     )}
@@ -564,7 +564,7 @@ export const TodayWeekHeaderAndGlance: React.FC<TodayWeekHeaderAndGlanceProps> =
                       className={`h-1.5 w-full rounded-full overflow-hidden ${
                         isViolet
                           ? isSelected
-                            ? 'bg-[#171224]/18'
+                            ? 'bg-[#171512]/18'
                             : 'bg-white/[0.08]'
                           : isSelected
                           ? 'bg-white/10'
@@ -582,7 +582,7 @@ export const TodayWeekHeaderAndGlance: React.FC<TodayWeekHeaderAndGlanceProps> =
                       className={`h-1.5 w-full rounded-full overflow-hidden ${
                         isViolet
                           ? isSelected
-                            ? 'bg-[#171224]/18'
+                            ? 'bg-[#171512]/18'
                             : 'bg-white/[0.08]'
                           : isSelected
                           ? 'bg-white/10'
@@ -602,7 +602,7 @@ export const TodayWeekHeaderAndGlance: React.FC<TodayWeekHeaderAndGlanceProps> =
                     className={`hidden sm:block text-[10px] truncate mt-1.5 ${
                       isViolet
                         ? isSelected
-                          ? 'text-[#171224]/80 font-semibold'
+                          ? 'text-[#171512]/80 font-semibold'
                           : 'text-[#A7A094]'
                         : isSelected
                         ? 'text-[#F4EFE6]/70'
@@ -632,7 +632,7 @@ export const TodayWeekHeaderAndGlance: React.FC<TodayWeekHeaderAndGlanceProps> =
               >
                 Today&apos;s Planetary Rhythm
               </h2>
-              <Clock className={`h-3.5 w-3.5 ${isViolet ? 'text-[#E0BF7A]' : 'text-[#8B8275]'}`} />
+              <Clock className={`h-3.5 w-3.5 ${isViolet ? 'text-[#D2BD96]' : 'text-[#8B8275]'}`} />
             </div>
 
             <div className="space-y-2.5 text-xs">
@@ -693,7 +693,7 @@ export const TodayWeekHeaderAndGlance: React.FC<TodayWeekHeaderAndGlanceProps> =
             }`}
           >
             <span className="inline-flex items-center gap-1.5">
-              <Sunrise className={`h-3.5 w-3.5 ${isViolet ? 'text-[#E0BF7A]' : 'text-[#B8965A]'}`} />
+              <Sunrise className={`h-3.5 w-3.5 ${isViolet ? 'text-[#D2BD96]' : 'text-[#B8965A]'}`} />
               <span className="tabular-nums">
                 {intradayBundle.solar.sunriseLocalTime?.slice(0, 5) ?? '—'}
               </span>
@@ -732,9 +732,9 @@ export const TodayWeekHeaderAndGlance: React.FC<TodayWeekHeaderAndGlanceProps> =
             >
               <span>{showAllDomains ? 'Show 4 priority areas' : 'View all 9 life domains'}</span>
               {showAllDomains ? (
-                <ChevronUp className="h-3.5 w-3.5 text-[#E0BF7A]" />
+                <ChevronUp className="h-3.5 w-3.5 text-[#D2BD96]" />
               ) : (
-                <ChevronDown className="h-3.5 w-3.5 text-[#E0BF7A]" />
+                <ChevronDown className="h-3.5 w-3.5 text-[#D2BD96]" />
               )}
             </button>
           ) : (
@@ -776,7 +776,7 @@ export const TodayWeekHeaderAndGlance: React.FC<TodayWeekHeaderAndGlanceProps> =
                   onClick={() => onChangeIntentLens(lens.id)}
                   className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-xl px-3.5 py-1.5 text-xs transition-colors cursor-pointer ${
                     active
-                      ? 'bg-[#E0BF7A] text-[#171224] font-bold'
+                      ? 'bg-[#D2BD96] text-[#171512] font-bold'
                       : 'bg-[#12151B] text-[#D9D2C5] hover:bg-[#231B38] hover:text-[#FAF7F2] font-semibold'
                   }`}
                 >
@@ -812,8 +812,8 @@ export const TodayWeekHeaderAndGlance: React.FC<TodayWeekHeaderAndGlanceProps> =
                 onClick={() => onFocusDomain?.(dom.domainId)}
                 className={`text-left rounded-2xl p-4 transition-all focus:outline-none cursor-pointer ${
                   isViolet
-                    ? `bg-[#14181E] hover:bg-[#211936] focus-visible:ring-2 focus-visible:ring-[#E0BF7A] ${
-                        isLensHighlighted ? 'ring-1 ring-[#E0BF7A]/50' : ''
+                    ? `bg-[#14181E] hover:bg-[#211936] focus-visible:ring-2 focus-visible:ring-[#D2BD96] ${
+                        isLensHighlighted ? 'ring-1 ring-[#D2BD96]/50' : ''
                       }`
                     : `border bg-[#FFFFFF] shadow-[var(--cc-shadow-xs)] hover:bg-[#FAF7F2] hover:shadow-[var(--cc-shadow-sm)] focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
                         isLensHighlighted

@@ -36,11 +36,15 @@ const NavigateToBlogSlug: React.FC = () => {
   return <Navigate to={slug ? `/blog/${slug}` : '/blog'} replace />;
 };
 
+// Temporary private-preview password gate toggle (set to true to re-enable ComingSoonPage).
+const COMING_SOON_GATE_ENABLED = false;
+
 const App: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
 
   const [siteUnlocked, setSiteUnlocked] = useState<boolean>(() => {
+    if (!COMING_SOON_GATE_ENABLED) return true;
     if (typeof window === 'undefined') return false;
     try {
       return localStorage.getItem('cc_coming_soon_unlocked') === 'true';
@@ -151,7 +155,7 @@ const App: React.FC = () => {
     return <CardDesignWorkshopPage />;
   }
 
-  if (!siteUnlocked) {
+  if (COMING_SOON_GATE_ENABLED && !siteUnlocked) {
     return <ComingSoonPage onUnlock={handleUnlockSite} />;
   }
 

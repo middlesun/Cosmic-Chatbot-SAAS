@@ -91,7 +91,7 @@ export const TransitDateBar: React.FC<TransitDateBarProps> = ({
         −1h
       </button>
       <div className="flex items-center gap-0.5 px-0.5">
-        <Clock className="h-3 w-3 text-[#E0BF7A] shrink-0" aria-hidden="true" />
+        <Clock className="h-3 w-3 text-[#D2BD96] shrink-0" aria-hidden="true" />
         <input
           type="time"
           value={timeHHmm}
@@ -117,7 +117,7 @@ export const TransitDateBar: React.FC<TransitDateBarProps> = ({
       type="button"
       onClick={onResetNow}
       title="Jump to current moment"
-      className="inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-lg border border-[#F3D79B]/50 bg-gradient-to-b from-[#E0BF7A] to-[#BC954E] px-2.5 text-[11px] font-bold text-[#231B11] shadow-[inset_0_1px_0_rgba(255,250,235,0.65)] hover:brightness-105 transition-all whitespace-nowrap cursor-pointer"
+      className="inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-lg border border-[#E6D6B8]/50 bg-gradient-to-b from-[#D2BD96] to-[#BFA67A] px-2.5 text-[11px] font-bold text-[#171512] shadow-[inset_0_1px_0_rgba(255,250,235,0.65)] hover:brightness-105 transition-all whitespace-nowrap cursor-pointer"
     >
       <RotateCcw className="h-3 w-3" aria-hidden="true" />
       <span>Now</span>
@@ -130,7 +130,7 @@ export const TransitDateBar: React.FC<TransitDateBarProps> = ({
         isRealTime && isLivePresent
           ? 'bg-[#6EE7B7] animate-pulse'
           : isLivePresent
-          ? 'bg-[#E0BF7A]'
+          ? 'bg-[#D2BD96]'
           : 'bg-[#A78BFA]'
       }`}
     />
@@ -142,7 +142,7 @@ export const TransitDateBar: React.FC<TransitDateBarProps> = ({
         type="button"
         onClick={() => onStep('year', -1)}
         aria-label="Step back one year"
-        className="inline-flex h-8 xl:h-7 items-center justify-center rounded-lg border border-white/[0.10] bg-white/[0.04] px-2 text-[10.5px] font-semibold text-[#C8C0B4] hover:bg-white/[0.10] hover:text-[#FBE4B4] transition-colors whitespace-nowrap cursor-pointer"
+        className="inline-flex h-8 xl:h-7 items-center justify-center rounded-lg border border-white/[0.10] bg-white/[0.04] px-2 text-[10.5px] font-semibold text-[#C8C0B4] hover:bg-white/[0.10] hover:text-[#E6D6B8] transition-colors whitespace-nowrap cursor-pointer"
       >
         −1y
       </button>
@@ -150,7 +150,7 @@ export const TransitDateBar: React.FC<TransitDateBarProps> = ({
         type="button"
         onClick={() => onStep('year', 1)}
         aria-label="Step forward one year"
-        className="inline-flex h-8 xl:h-7 items-center justify-center rounded-lg border border-white/[0.10] bg-white/[0.04] px-2 text-[10.5px] font-semibold text-[#C8C0B4] hover:bg-white/[0.10] hover:text-[#FBE4B4] transition-colors whitespace-nowrap cursor-pointer"
+        className="inline-flex h-8 xl:h-7 items-center justify-center rounded-lg border border-white/[0.10] bg-white/[0.04] px-2 text-[10.5px] font-semibold text-[#C8C0B4] hover:bg-white/[0.10] hover:text-[#E6D6B8] transition-colors whitespace-nowrap cursor-pointer"
       >
         +1y
       </button>
@@ -347,7 +347,7 @@ export const TransitDateBar: React.FC<TransitDateBarProps> = ({
           <div className="flex items-center gap-3 tabular-nums">
             {yearStepButtonsEl}
             {isLoading && (
-              <span className="text-[10.5px] font-semibold text-[#FBE4B4]">Updating…</span>
+              <span className="text-[10.5px] font-semibold text-[#E6D6B8]">Updating…</span>
             )}
           </div>
         </div>

@@ -82,7 +82,7 @@ export const DeepWindowDrawer: React.FC<DeepWindowDrawerProps> = ({
           <div className="space-y-1 min-w-0">
             <div
               className={`flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.12em] ${
-                isViolet ? 'text-[#E0BF7A]' : 'text-[#B8965A]'
+                isViolet ? 'text-[#D2BD96]' : 'text-[#B8965A]'
               }`}
             >
               <Compass className="h-3.5 w-3.5" />
@@ -121,7 +121,7 @@ export const DeepWindowDrawer: React.FC<DeepWindowDrawerProps> = ({
           {isPreviewSimulation ? (
             <div className={`rounded-2xl p-5 space-y-3 ${isViolet ? 'bg-[#14181E]' : 'border border-[#B8965A]/30 bg-[#FDFBF7]'}`}>
               <div className={`flex items-center gap-2 text-sm font-bold ${isViolet ? 'text-[#FAF7F2]' : 'text-[#3D3830]'}`}>
-                <ShieldAlert className={`h-4 w-4 ${isViolet ? 'text-[#E0BF7A]' : 'text-[#B8965A]'}`} />
+                <ShieldAlert className={`h-4 w-4 ${isViolet ? 'text-[#D2BD96]' : 'text-[#B8965A]'}`} />
                 <span>Live Server Inspection Requires an Active Account Chart</span>
               </div>
               <p className={`text-xs leading-relaxed ${isViolet ? 'text-[#D9D2C5]' : 'text-[#5C5449]'}`}>
@@ -136,7 +136,7 @@ export const DeepWindowDrawer: React.FC<DeepWindowDrawerProps> = ({
                     isViolet ? 'bg-[#12151B] text-[#D9D2C5]' : 'border border-[#3D3830]/10 bg-[#FAF7F2] text-[#5C5449]'
                   }`}
                 >
-                  <div className={`font-semibold ${isViolet ? 'text-[#FBE4B4]' : 'text-[#3D3830]'}`}>
+                  <div className={`font-semibold ${isViolet ? 'text-[#E6D6B8]' : 'text-[#3D3830]'}`}>
                     Active Lens Practical Guardrail ({activeLens.label})
                   </div>
                   <p>{activeLens.practicalGuardrails.note}</p>
@@ -145,7 +145,7 @@ export const DeepWindowDrawer: React.FC<DeepWindowDrawerProps> = ({
             </div>
           ) : isLoading ? (
             <div className="py-16 flex flex-col items-center justify-center gap-3 text-center">
-              <Loader2 className={`h-6 w-6 animate-spin ${isViolet ? 'text-[#E0BF7A]' : 'text-[#B8965A]'}`} />
+              <Loader2 className={`h-6 w-6 animate-spin ${isViolet ? 'text-[#D2BD96]' : 'text-[#B8965A]'}`} />
               <div className={`text-sm font-semibold ${isViolet ? 'text-[#FAF7F2]' : 'text-[#3D3830]'}`}>
                 Evaluating {isPractitioner ? 'T06–T08 multi-clock convergence' : 'timing layers'}…
               </div>
@@ -172,7 +172,7 @@ export const DeepWindowDrawer: React.FC<DeepWindowDrawerProps> = ({
               <div
                 className={`rounded-2xl p-4 text-xs space-y-1 ${
                   isViolet
-                    ? 'bg-[#14181E] border border-[#E0BF7A]/25 text-[#D9D2C5]'
+                    ? 'bg-[#14181E] border border-[#D2BD96]/25 text-[#D9D2C5]'
                     : 'border border-[#B8965A]/35 bg-[#FDFBF7] text-[#5C5449]'
                 }`}
               >
@@ -194,7 +194,7 @@ export const DeepWindowDrawer: React.FC<DeepWindowDrawerProps> = ({
                       ? 'T05 Dynamic Domain Posture & Resilience'
                       : 'Domain Conditions & Structure'}
                   </h3>
-                  <span className={`text-xs font-semibold ${isViolet ? 'text-[#FBE4B4]' : 'text-[#3D3830]'}`}>
+                  <span className={`text-xs font-semibold ${isViolet ? 'text-[#E6D6B8]' : 'text-[#3D3830]'}`}>
                     {data.t05Domain.natalBaselineStatus.replace(/_/g, ' ')}
                   </span>
                 </div>
@@ -273,7 +273,7 @@ export const DeepWindowDrawer: React.FC<DeepWindowDrawerProps> = ({
                     className={`text-xs font-semibold ${
                       data.t06Convergence.independentConfirmationAchieved
                         ? isViolet ? 'text-[#6EE7B7]' : 'text-[#2D6A4F]'
-                        : isViolet ? 'text-[#FBE4B4]' : 'text-[#8B6F3E]'
+                        : isViolet ? 'text-[#E6D6B8]' : 'text-[#8B6F3E]'
                     }`}
                   >
                     {data.t06Convergence.verdict.replace(/_/g, ' ')}
@@ -299,10 +299,10 @@ export const DeepWindowDrawer: React.FC<DeepWindowDrawerProps> = ({
                 {data.t06Convergence.supportingWCoreInterval && (
                   <div
                     className={`rounded-xl p-3 text-xs space-y-1 tabular-nums ${
-                      isViolet ? 'bg-[#12151B] border border-[#E0BF7A]/25' : 'bg-[#FAF7F2] border border-[#B8965A]/30'
+                      isViolet ? 'bg-[#12151B] border border-[#D2BD96]/25' : 'bg-[#FAF7F2] border border-[#B8965A]/30'
                     }`}
                   >
-                    <div className={`font-semibold ${isViolet ? 'text-[#FBE4B4]' : 'text-[#3D3830]'}`}>
+                    <div className={`font-semibold ${isViolet ? 'text-[#E6D6B8]' : 'text-[#3D3830]'}`}>
                       {isPractitioner ? 'Robust Core Interval (W_core)' : 'Strongest Overlap Window'}
                     </div>
                     <div className={isViolet ? 'text-[#D9D2C5]' : 'text-[#5C5449]'}>
@@ -418,10 +418,10 @@ export const DeepWindowDrawer: React.FC<DeepWindowDrawerProps> = ({
               <div className={`rounded-2xl p-4 space-y-2.5 text-xs ${isViolet ? 'bg-[#14181E]' : 'border border-[#3D3830]/12 bg-[#FDFBF7]'}`}>
                 <div className="flex items-center justify-between gap-2">
                   <span className={`text-xs font-bold uppercase tracking-[0.12em] inline-flex items-center gap-1.5 ${isViolet ? 'text-[#D9D2C5]' : 'text-[#8B8275]'}`}>
-                    <Layers className={`h-3.5 w-3.5 ${isViolet ? 'text-[#E0BF7A]' : 'text-[#B8965A]'}`} />
+                    <Layers className={`h-3.5 w-3.5 ${isViolet ? 'text-[#D2BD96]' : 'text-[#B8965A]'}`} />
                     {isPractitioner ? 'T08 Adjudication & Epistemic Scope' : 'Reliability & Scope'}
                   </span>
-                  <span className={`font-semibold ${isViolet ? 'text-[#FBE4B4]' : 'text-[#3D3830]'}`}>
+                  <span className={`font-semibold ${isViolet ? 'text-[#E6D6B8]' : 'text-[#3D3830]'}`}>
                     Ceiling: {data.t08Adjudication.precisionCeiling.replace(/_/g, ' ')}
                   </span>
                 </div>
@@ -450,7 +450,7 @@ export const DeepWindowDrawer: React.FC<DeepWindowDrawerProps> = ({
           }`}
         >
           <span className="inline-flex items-center gap-1.5">
-            <Sparkles className={`h-3.5 w-3.5 ${isViolet ? 'text-[#E0BF7A]' : 'text-[#B8965A]'}`} />
+            <Sparkles className={`h-3.5 w-3.5 ${isViolet ? 'text-[#D2BD96]' : 'text-[#B8965A]'}`} />
             Deterministic Kernel · Zero LLM Fabrication
           </span>
           <button
@@ -458,7 +458,7 @@ export const DeepWindowDrawer: React.FC<DeepWindowDrawerProps> = ({
             onClick={onClose}
             className={`min-h-[36px] rounded-xl px-4 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
               isViolet
-                ? 'bg-[#E0BF7A] text-[#171224] hover:brightness-105'
+                ? 'bg-[#D2BD96] text-[#171512] hover:brightness-105'
                 : 'bg-[#4A453D] hover:bg-[#38342E] text-[#FAF7F2]'
             }`}
           >

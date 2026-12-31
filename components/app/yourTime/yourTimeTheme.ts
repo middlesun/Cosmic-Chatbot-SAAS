@@ -58,10 +58,10 @@ export const YT_COLORS = {
   inner: '#12151B',
   recessed: '#101318',
   bed: '#0E1115',
-  brass: '#E0BF7A',
-  brassBright: '#FBE4B4',
-  brassDeep: '#BC954E',
-  brassInk: '#171224',
+  brass: '#D2BD96',
+  brassBright: '#E6D6B8',
+  brassDeep: '#BFA67A',
+  brassInk: '#171512',
   violet: '#A78BFA',
   textPrimary: '#FAF7F2',
   textWarm: '#F2EBDD',
@@ -73,7 +73,7 @@ export const YT_COLORS = {
   constraintTrack: 'rgba(252, 165, 165, 0.14)',
   constraintBg: 'rgba(90, 33, 38, 0.35)',
   hairline: 'rgba(255, 255, 255, 0.08)',
-  hairlineBrass: 'rgba(224, 191, 122, 0.22)',
+  hairlineBrass: 'rgba(210, 189, 150, 0.22)',
 } as const;
 
 export const YT_CLASSES = {
@@ -93,25 +93,25 @@ export const YT_CLASSES = {
   divider: 'border-white/[0.08]',
   /** Eyebrow label */
   eyebrow:
-    'text-[11px] font-bold uppercase tracking-[0.14em] text-[#E0BF7A]',
+    'text-[11px] font-bold uppercase tracking-[0.14em] text-[#D2BD96]',
   /** Section micro-heading */
   sectionHeading:
     'text-xs font-bold uppercase tracking-[0.12em] text-[#D9D2C5]',
   /** Primary champagne brass action button */
   primaryBtn:
-    'min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#E0BF7A] to-[#BC954E] px-4 py-2.5 text-xs sm:text-sm font-bold text-[#171224] shadow-[inset_0_1px_0_rgba(255,250,235,0.55)] hover:brightness-105 transition-all cursor-pointer disabled:opacity-50',
+    'min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#D2BD96] to-[#BFA67A] px-4 py-2.5 text-xs sm:text-sm font-bold text-[#171512] shadow-[inset_0_1px_0_rgba(255,250,235,0.55)] hover:brightness-105 transition-all cursor-pointer disabled:opacity-50',
   /** Secondary tonal action button */
   secondaryBtn:
     'min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#12151B] hover:bg-[#231B38] px-3.5 py-2 text-xs font-bold text-[#F2EBDD] transition-colors cursor-pointer disabled:opacity-40',
   /** Subtle brass-accented outline button (only for high-value actions) */
   brassOutlineBtn:
-    'min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#12151B] hover:bg-[#231B38] border border-[#E0BF7A]/35 px-4 py-2 text-xs font-bold text-[#FBE4B4] transition-colors cursor-pointer',
+    'min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#12151B] hover:bg-[#231B38] border border-[#D2BD96]/35 px-4 py-2 text-xs font-bold text-[#E6D6B8] transition-colors cursor-pointer',
   /** Segmented control wrapper */
   segmentedTrack:
     'inline-flex items-center gap-1 rounded-xl bg-[#101318] p-1',
   /** Segmented control active pill */
   segmentedActive:
-    'bg-[#E0BF7A] text-[#171224] font-bold',
+    'bg-[#D2BD96] text-[#171512] font-bold',
   /** Segmented control inactive pill */
   segmentedInactive:
     'text-[#D9D2C5] hover:text-[#FAF7F2] hover:bg-white/[0.06] font-semibold',

@@ -1,0 +1,164 @@
+[
+  {
+    "app": "Your Time",
+    "category": "Timing & Trackers",
+    "asset": "icons/your-time.webp",
+    "status": "Shortlisted"
+  },
+  {
+    "app": "Time Tracker",
+    "category": "Timing & Trackers",
+    "asset": "icons/time-tracker.webp",
+    "status": "Shortlisted"
+  },
+  {
+    "app": "Dasha Tracker",
+    "category": "Timing & Trackers",
+    "asset": "icons/dasha-tracker.webp",
+    "status": "New artwork"
+  },
+  {
+    "app": "Transit Tracker",
+    "category": "Timing & Trackers",
+    "asset": "icons/transit-tracker.webp",
+    "status": "New artwork"
+  },
+  {
+    "app": "Daily Horoscope",
+    "category": "Timing",
+    "asset": "icons/daily-horoscope.webp",
+    "status": "Shortlisted"
+  },
+  {
+    "app": "Weekly Horoscope",
+    "category": "Timing",
+    "asset": "icons/weekly-horoscope.webp",
+    "status": "New artwork"
+  },
+  {
+    "app": "Monthly Forecast",
+    "category": "Timing",
+    "asset": "icons/monthly-forecast.webp",
+    "status": "Shortlisted"
+  },
+  {
+    "app": "Current Transits",
+    "category": "Timing",
+    "asset": "icons/current-transits.webp",
+    "status": "Shortlisted"
+  },
+  {
+    "app": "Dasha Analysis",
+    "category": "Timing",
+    "asset": "icons/dasha-analysis.webp",
+    "status": "Shortlisted"
+  },
+  {
+    "app": "Chart Breakdown",
+    "category": "Identity",
+    "asset": "icons/chart-breakdown.webp",
+    "status": "Shortlisted"
+  },
+  {
+    "app": "Numerology",
+    "category": "Identity",
+    "asset": "icons/numerology.webp",
+    "status": "New artwork"
+  },
+  {
+    "app": "Planet Strength",
+    "category": "Identity",
+    "asset": "icons/planet-strength.webp",
+    "status": "New artwork"
+  },
+  {
+    "app": "Soul Compass",
+    "category": "Identity",
+    "asset": "icons/soul-compass.webp",
+    "status": "New artwork"
+  },
+  {
+    "app": "Cosmic Archetype",
+    "category": "Identity",
+    "asset": "icons/cosmic-archetype.webp",
+    "status": "Shortlisted"
+  },
+  {
+    "app": "Love Forecast",
+    "category": "Love",
+    "asset": "icons/love-forecast.webp",
+    "status": "Shortlisted"
+  },
+  {
+    "app": "Compatibility",
+    "category": "Love",
+    "asset": "icons/compatibility.webp",
+    "status": "Shortlisted"
+  },
+  {
+    "app": "Chart Matching",
+    "category": "Love",
+    "asset": "icons/chart-matching.webp",
+    "status": "Shortlisted"
+  },
+  {
+    "app": "Breakup Closure",
+    "category": "Love",
+    "asset": "icons/breakup-closure.webp",
+    "status": "Shortlisted"
+  },
+  {
+    "app": "Pattern Decoder",
+    "category": "Love",
+    "asset": "icons/pattern-decoder.webp",
+    "status": "Shortlisted"
+  },
+  {
+    "app": "Wealth Blueprint",
+    "category": "Money & Career",
+    "asset": "icons/wealth-blueprint.webp",
+    "status": "Shortlisted"
+  },
+  {
+    "app": "Career Navigator",
+    "category": "Money & Career",
+    "asset": "icons/career-navigator.webp",
+    "status": "New artwork"
+  },
+  {
+    "app": "Salary Strategist",
+    "category": "Money & Career",
+    "asset": "icons/salary-strategist.webp",
+    "status": "New artwork"
+  },
+  {
+    "app": "Jupiter Windows",
+    "category": "Money & Career",
+    "asset": "icons/jupiter-windows.webp",
+    "status": "Shortlisted"
+  },
+  {
+    "app": "Dream Interpreter",
+    "category": "Mind & Wellness",
+    "asset": "icons/dream-interpreter.webp",
+    "status": "Shortlisted"
+  },
+  {
+    "app": "Affirmations",
+    "category": "Mind & Wellness",
+    "asset": "icons/affirmations.webp",
+    "status": "Shortlisted"
+  },
+  {
+    "app": "Discover Yourself",
+    "category": "Learn & Reflect",
+    "asset": "icons/discover-yourself.webp",
+    "status": "Shortlisted"
+  },
+  {
+    "app": "Chart Breakdown",
+    "category": "Learn & Reflect",
+    "asset": "icons/chart-breakdown.webp",
+    "status": "Shortlisted"
+  }
+]

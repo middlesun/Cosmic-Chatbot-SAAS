@@ -118,7 +118,7 @@ export const TransitInspectorPanel: React.FC<TransitInspectorPanelProps> = ({
           </div>
 
           <div className="relative z-10 mt-3 flex flex-wrap items-center gap-1.5">
-            <span className="rounded-md border border-white/[0.2] bg-black/35 px-2 py-0.5 text-[10.5px] font-bold text-[#FBE4B4]">
+            <span className="rounded-md border border-white/[0.2] bg-black/35 px-2 py-0.5 text-[10.5px] font-bold text-[#E6D6B8]">
               {getOrdinal(houseId)} House
             </span>
             <span
@@ -137,7 +137,7 @@ export const TransitInspectorPanel: React.FC<TransitInspectorPanelProps> = ({
                 : 'Direct'}
             </span>
             {isLL && (
-              <span className="rounded-md border border-[#E0BF7A]/50 bg-[#E0BF7A]/20 px-2 py-0.5 text-[10px] font-bold text-[#FBE4B4]">
+              <span className="rounded-md border border-[#D2BD96]/50 bg-[#D2BD96]/20 px-2 py-0.5 text-[10px] font-bold text-[#E6D6B8]">
                 Lagna Lord
               </span>
             )}
@@ -192,10 +192,10 @@ export const TransitInspectorPanel: React.FC<TransitInspectorPanelProps> = ({
           {/* Transit Period Progress */}
           <div className="rounded-xl border border-white/[0.1] bg-black/25 p-3 space-y-2 tabular-nums">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#E0BF7A]">
+              <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#D2BD96]">
                 Current Sign Stay
               </span>
-              <span className="text-[11px] font-bold text-[#FBE4B4]">
+              <span className="text-[11px] font-bold text-[#E6D6B8]">
                 {daysLeft.label} left
               </span>
             </div>
@@ -282,14 +282,14 @@ export const TransitInspectorPanel: React.FC<TransitInspectorPanelProps> = ({
           </div>
 
           {/* Grounded Plain-English Reading */}
-          <div className="rounded-xl border border-[#E0BF7A]/25 bg-[#F7F1E5]/[0.07] p-3 space-y-1.5">
-            <div className="flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-wider text-[#FBE4B4]">
+          <div className="rounded-xl border border-[#D2BD96]/25 bg-[#F7F1E5]/[0.07] p-3 space-y-1.5">
+            <div className="flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-wider text-[#E6D6B8]">
               <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{houseTheme?.title}</span>
             </div>
             <p className="text-[12px] leading-relaxed text-[#FAF7F2]/88">
               {PLANET_TRANSIT_NOTES[selectedPlanet.name]} Moving through the{' '}
-              <strong className="text-[#FBE4B4]">{getOrdinal(houseId)} house</strong> ({houseTheme?.short.toLowerCase()}).
+              <strong className="text-[#E6D6B8]">{getOrdinal(houseId)} house</strong> ({houseTheme?.short.toLowerCase()}).
             </p>
             {selectedPlanet.dignityFramework === 'node_excluded' && (
               <p className="text-[11px] text-[#C8C0B4] pt-1 border-t border-white/[0.08]">
@@ -323,7 +323,7 @@ export const TransitInspectorPanel: React.FC<TransitInspectorPanelProps> = ({
         <div className="relative p-4 border-b border-white/[0.12] bg-gradient-to-br from-[#2B2046] via-[#1E1733] to-[#140F22]">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#E0BF7A]">
+              <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#D2BD96]">
                 House {selectedHouse} · {theme.short}
               </p>
               <h3 className="mt-0.5 text-xl font-bold tracking-[-0.02em]">
@@ -353,7 +353,7 @@ export const TransitInspectorPanel: React.FC<TransitInspectorPanelProps> = ({
               <button
                 type="button"
                 onClick={() => onSelectPlanet(signLordPlanet)}
-                className="rounded-lg border border-[#E0BF7A]/40 bg-[#E0BF7A]/14 px-2.5 py-1.5 text-[11px] font-bold text-[#FBE4B4] hover:bg-[#E0BF7A]/24 transition-colors"
+                className="rounded-lg border border-[#D2BD96]/40 bg-[#D2BD96]/14 px-2.5 py-1.5 text-[11px] font-bold text-[#E6D6B8] hover:bg-[#D2BD96]/24 transition-colors"
               >
                 Lord: {signLord} →
               </button>
@@ -418,8 +418,8 @@ export const TransitInspectorPanel: React.FC<TransitInspectorPanelProps> = ({
             )}
           </div>
 
-          <div className="rounded-xl border border-[#E0BF7A]/25 bg-[#F7F1E5]/[0.07] p-3 space-y-1.5">
-            <div className="flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-wider text-[#FBE4B4]">
+          <div className="rounded-xl border border-[#D2BD96]/25 bg-[#F7F1E5]/[0.07] p-3 space-y-1.5">
+            <div className="flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-wider text-[#E6D6B8]">
               <Compass className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{theme.title}</span>
             </div>
@@ -432,7 +432,7 @@ export const TransitInspectorPanel: React.FC<TransitInspectorPanelProps> = ({
 
   return (
     <div className="rounded-2xl border border-dashed border-white/[0.18] bg-[#14181E]/56 p-5 text-center space-y-3 backdrop-blur-md">
-      <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl border border-[#E0BF7A]/30 bg-[#E0BF7A]/12 text-[#FBE4B4]">
+      <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl border border-[#D2BD96]/30 bg-[#D2BD96]/12 text-[#E6D6B8]">
         <Orbit className="h-5 w-5" aria-hidden="true" />
       </div>
       <div className="space-y-1">

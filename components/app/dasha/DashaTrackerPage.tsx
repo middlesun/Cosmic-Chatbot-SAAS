@@ -290,7 +290,7 @@ const DashaTrackerPage: React.FC<DashaTrackerPageProps> = ({
       return (
         <div className={embedded ? 'yt-violet py-4' : 'max-w-3xl mx-auto py-12 px-4 yt-violet'}>
           <div className="rounded-2xl sm:rounded-3xl bg-[#171B21] border border-white/[0.08] p-8 sm:p-10 text-center space-y-4 shadow-[0_24px_60px_-28px_rgba(14,17,22,0.85)]">
-            <div className="mx-auto h-12 w-12 rounded-2xl bg-[#12151B] border border-[#E0BF7A]/25 flex items-center justify-center text-[#E0BF7A]">
+            <div className="mx-auto h-12 w-12 rounded-2xl bg-[#12151B] border border-[#D2BD96]/25 flex items-center justify-center text-[#D2BD96]">
               <Clock className="h-6 w-6" />
             </div>
             <h2 className="text-2xl sm:text-3xl font-bold text-[#FAF7F2] tracking-tight">
@@ -301,7 +301,7 @@ const DashaTrackerPage: React.FC<DashaTrackerPageProps> = ({
             </p>
             <Link
               to="/app/profiles?new=1"
-              className="min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-gradient-to-b from-[#E0BF7A] to-[#BC954E] px-6 py-2.5 text-sm font-bold text-[#171224] hover:brightness-105 transition-all"
+              className="min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-gradient-to-b from-[#D2BD96] to-[#BFA67A] px-6 py-2.5 text-sm font-bold text-[#171512] hover:brightness-105 transition-all"
             >
               <UserPlus className="h-4 w-4" />
               <span>Create Birth Profile</span>
@@ -416,7 +416,7 @@ const DashaTrackerPage: React.FC<DashaTrackerPageProps> = ({
       {loadingDetail && (
         isViolet ? (
           <div className="rounded-2xl bg-[#171B21] border border-white/[0.08] px-5 py-4 flex items-center gap-3 text-sm text-[#F2EBDD]">
-            <RefreshCw className="h-4 w-4 animate-spin text-[#E0BF7A] shrink-0" />
+            <RefreshCw className="h-4 w-4 animate-spin text-[#D2BD96] shrink-0" />
             <span>Loading Vimshottari Dasha timeline…</span>
           </div>
         ) : (
@@ -443,7 +443,7 @@ const DashaTrackerPage: React.FC<DashaTrackerPageProps> = ({
             </p>
             <Link
               to="/app/profiles"
-              className="min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-gradient-to-b from-[#E0BF7A] to-[#BC954E] px-5 py-2.5 text-sm font-bold text-[#171224] hover:brightness-105 transition-all"
+              className="min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-gradient-to-b from-[#D2BD96] to-[#BFA67A] px-5 py-2.5 text-sm font-bold text-[#171512] hover:brightness-105 transition-all"
             >
               <span>Open Birth Charts</span>
             </Link>
@@ -483,7 +483,7 @@ const DashaTrackerPage: React.FC<DashaTrackerPageProps> = ({
           {isViolet ? (
             <div className="rounded-2xl sm:rounded-3xl bg-[#171B21] border border-white/[0.08] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-[0_24px_60px_-32px_rgba(14,17,22,0.85)]">
               <div className="space-y-1">
-                <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#E0BF7A]">
+                <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#D2BD96]">
                   Deep Timing Convergence
                 </p>
                 <p className="text-sm sm:text-base text-[#F2EBDD] font-medium">
@@ -494,9 +494,9 @@ const DashaTrackerPage: React.FC<DashaTrackerPageProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenTab('deep', { source: 'chapters' })}
-                  className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#E0BF7A] to-[#BC954E] px-5 py-2.5 text-sm font-bold text-[#171224] hover:brightness-105 transition-all whitespace-nowrap shrink-0 cursor-pointer"
+                  className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#D2BD96] to-[#BFA67A] px-5 py-2.5 text-sm font-bold text-[#171512] hover:brightness-105 transition-all whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <Compass className="h-4 w-4 text-[#171224]" />
+                  <Compass className="h-4 w-4 text-[#171512]" />
                   <span>Explore Deep Timing →</span>
                 </button>
               ) : (
@@ -506,9 +506,9 @@ const DashaTrackerPage: React.FC<DashaTrackerPageProps> = ({
                       ? `?profileId=${encodeURIComponent(loadedProfile.id)}`
                       : ''
                   }`}
-                  className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#E0BF7A] to-[#BC954E] px-5 py-2.5 text-sm font-bold text-[#171224] hover:brightness-105 transition-all whitespace-nowrap shrink-0"
+                  className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#D2BD96] to-[#BFA67A] px-5 py-2.5 text-sm font-bold text-[#171512] hover:brightness-105 transition-all whitespace-nowrap shrink-0"
                 >
-                  <Compass className="h-4 w-4 text-[#171224]" />
+                  <Compass className="h-4 w-4 text-[#171512]" />
                   <span>Open Timing Intelligence</span>
                 </Link>
               )}

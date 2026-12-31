@@ -333,8 +333,8 @@ function getVioletIntensityStyle(intensity: ConvergenceWindow['intensity']): {
   if (intensity === 'Steady Consolidation') {
     return {
       label: 'Steady Growth',
-      barColor: '#E0BF7A',
-      badgeClass: 'bg-[#E0BF7A]/16 text-[#FBE4B4]',
+      barColor: '#D2BD96',
+      badgeClass: 'bg-[#D2BD96]/16 text-[#E6D6B8]',
       fillPercent: 62,
     };
   }
@@ -415,7 +415,7 @@ const SkyBalanceRing: React.FC<SkyBalanceRingProps> = ({ supportive, neutral, in
 
   const segments = [
     { count: supportive, color: '#6EE7B7' },
-    { count: neutral, color: '#E0BF7A' },
+    { count: neutral, color: '#D2BD96' },
     { count: intense, color: '#FCA5A5' },
   ].filter((s) => s.count > 0);
 
@@ -456,7 +456,7 @@ const SkyBalanceRing: React.FC<SkyBalanceRingProps> = ({ supportive, neutral, in
           <span className="tabular-nums">{supportive} Supportive</span>
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full bg-[#E0BF7A]" aria-hidden="true" />
+          <span className="h-2 w-2 rounded-full bg-[#D2BD96]" aria-hidden="true" />
           <span className="tabular-nums">{neutral} Steady</span>
         </span>
         <span className="inline-flex items-center gap-1.5">
@@ -691,7 +691,7 @@ export const YourTimeOverviewTab: React.FC<YourTimeOverviewTabProps> = ({ onOpen
   if (isLoading && !radar) {
     return (
       <div className="yt-violet rounded-2xl sm:rounded-3xl bg-[#171B21] p-8 sm:p-10 text-center space-y-3 shadow-[0_24px_60px_-28px_rgba(14,17,22,0.85)]">
-        <Loader2 className="h-6 w-6 animate-spin text-[#E0BF7A] mx-auto" aria-hidden="true" />
+        <Loader2 className="h-6 w-6 animate-spin text-[#D2BD96] mx-auto" aria-hidden="true" />
         <p className="text-base font-bold text-[#FAF7F2]">Synthesising your overview…</p>
         <p className="text-xs sm:text-sm text-[#D9D2C5] max-w-md mx-auto">
           Bringing together your active life chapters, upcoming shifts, and slow-moving planets.
@@ -710,7 +710,7 @@ export const YourTimeOverviewTab: React.FC<YourTimeOverviewTabProps> = ({ onOpen
         <button
           type="button"
           onClick={() => setReloadNonce((n) => n + 1)}
-          className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#E0BF7A] to-[#BC954E] px-5 py-2.5 text-xs sm:text-sm font-bold text-[#171224] hover:brightness-105 transition-all shrink-0 cursor-pointer"
+          className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#D2BD96] to-[#BFA67A] px-5 py-2.5 text-xs sm:text-sm font-bold text-[#171512] hover:brightness-105 transition-all shrink-0 cursor-pointer"
         >
           <RefreshCw className="h-4 w-4" aria-hidden="true" />
           <span>Retry</span>
@@ -724,7 +724,7 @@ export const YourTimeOverviewTab: React.FC<YourTimeOverviewTabProps> = ({ onOpen
       <div className="yt-violet rounded-2xl sm:rounded-3xl bg-[#171B21] p-7 sm:p-10 shadow-[0_24px_60px_-28px_rgba(14,17,22,0.85)]">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="space-y-2.5 max-w-xl">
-            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#E0BF7A] inline-flex items-center gap-1.5">
+            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#D2BD96] inline-flex items-center gap-1.5">
               <Compass className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Your Time · Overview</span>
             </p>
@@ -737,7 +737,7 @@ export const YourTimeOverviewTab: React.FC<YourTimeOverviewTabProps> = ({ onOpen
           </div>
           <Link
             to="/app/profiles?new=1"
-            className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#E0BF7A] to-[#BC954E] px-6 py-2.5 text-sm font-bold text-[#171224] hover:brightness-105 transition-all whitespace-nowrap shrink-0"
+            className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#D2BD96] to-[#BFA67A] px-6 py-2.5 text-sm font-bold text-[#171512] hover:brightness-105 transition-all whitespace-nowrap shrink-0"
           >
             <UserPlus className="h-4 w-4" aria-hidden="true" />
             <span>Create Birth Profile</span>
@@ -830,7 +830,7 @@ export const YourTimeOverviewTab: React.FC<YourTimeOverviewTabProps> = ({ onOpen
           {/* Header & Calm Provenance Row */}
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
             <div className="min-w-0 space-y-1.5">
-              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#E0BF7A]">
+              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#D2BD96]">
                 {isWesternView ? 'Your Current Timing Cycles' : 'Your Current Life Chapter'}
               </p>
               <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#FAF7F2] break-words">
@@ -850,16 +850,16 @@ export const YourTimeOverviewTab: React.FC<YourTimeOverviewTabProps> = ({ onOpen
                 to={discussPhaseUrl}
                 className="min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#12151B]/85 hover:bg-[#231B38] border border-white/[0.1] px-4 py-2 text-xs font-bold text-[#F2EBDD] transition-colors whitespace-nowrap"
               >
-                <Sparkles className="h-3.5 w-3.5 text-[#E0BF7A]" aria-hidden="true" />
+                <Sparkles className="h-3.5 w-3.5 text-[#D2BD96]" aria-hidden="true" />
                 <span>Ask astrologer →</span>
               </Link>
               {!isWesternView && (
                 <button
                   type="button"
                   onClick={() => onOpenTab('chapters', { source: 'overview' })}
-                  className="min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-b from-[#E0BF7A] to-[#BC954E] px-4 py-2 text-xs font-bold text-[#171224] shadow-[inset_0_1px_0_rgba(255,250,235,0.65)] hover:brightness-105 transition-all whitespace-nowrap cursor-pointer"
+                  className="min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-b from-[#D2BD96] to-[#BFA67A] px-4 py-2 text-xs font-bold text-[#171512] shadow-[inset_0_1px_0_rgba(255,250,235,0.65)] hover:brightness-105 transition-all whitespace-nowrap cursor-pointer"
                 >
-                  <Layers className="h-3.5 w-3.5 text-[#171224]" aria-hidden="true" />
+                  <Layers className="h-3.5 w-3.5 text-[#171512]" aria-hidden="true" />
                   <span>Explore your current chapter →</span>
                 </button>
               )}
@@ -872,7 +872,7 @@ export const YourTimeOverviewTab: React.FC<YourTimeOverviewTabProps> = ({ onOpen
               non_predictive · reflective guidance only
             </span>
             {radar.provenance?.inputLimited && (
-              <span className="rounded-lg bg-[#E0BF7A]/14 px-2.5 py-1 font-semibold text-[#FBE4B4]">
+              <span className="rounded-lg bg-[#D2BD96]/14 px-2.5 py-1 font-semibold text-[#E6D6B8]">
                 input_limited
               </span>
             )}
@@ -900,7 +900,7 @@ export const YourTimeOverviewTab: React.FC<YourTimeOverviewTabProps> = ({ onOpen
               const artUrl = getGrahaArtwork(artPlanet);
               const atmos = getGrahaAtmosphereToken(artPlanet);
               const progressColor =
-                idx === 0 ? '#E0BF7A' : idx === 1 ? '#6EE7B7' : '#A78BFA';
+                idx === 0 ? '#D2BD96' : idx === 1 ? '#6EE7B7' : '#A78BFA';
 
               return (
                 <div
@@ -929,7 +929,7 @@ export const YourTimeOverviewTab: React.FC<YourTimeOverviewTabProps> = ({ onOpen
 
                   <div className="relative z-10 flex items-start justify-between gap-3">
                     <div className="min-w-0 space-y-1">
-                      <p className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#FBE4B4]">
+                      <p className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#E6D6B8]">
                         {item.level}
                       </p>
                       <h3 className="text-xl sm:text-[22px] font-bold tracking-tight text-[#FAF7F2] leading-tight break-words">
@@ -976,7 +976,7 @@ export const YourTimeOverviewTab: React.FC<YourTimeOverviewTabProps> = ({ onOpen
           {radar.upcomingShift && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#12151B]/80 px-4 py-2.5 text-xs text-[#F2EBDD]">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
-                <span className="font-bold uppercase tracking-[0.12em] text-[10.5px] text-[#E0BF7A]">
+                <span className="font-bold uppercase tracking-[0.12em] text-[10.5px] text-[#D2BD96]">
                   Next Transition
                 </span>
                 <span className="text-[#D9D2C5]">
@@ -985,12 +985,12 @@ export const YourTimeOverviewTab: React.FC<YourTimeOverviewTabProps> = ({ onOpen
                     {radar.upcomingShift.fromLord}
                   </strong>{' '}
                   →{' '}
-                  <strong className="font-bold text-[#FBE4B4]">
+                  <strong className="font-bold text-[#E6D6B8]">
                     {radar.upcomingShift.toLord}
                   </strong>
                 </span>
               </div>
-              <span className="font-bold tabular-nums text-[#E0BF7A] shrink-0">
+              <span className="font-bold tabular-nums text-[#D2BD96] shrink-0">
                 {formatFriendlyDate(radar.upcomingShift.transitionDate)}
               </span>
             </div>
@@ -1006,8 +1006,8 @@ export const YourTimeOverviewTab: React.FC<YourTimeOverviewTabProps> = ({ onOpen
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <CalendarClock className="h-4 w-4 text-[#E0BF7A] shrink-0" aria-hidden="true" />
-            <h2 className="text-xs font-bold uppercase tracking-[0.12em] text-[#E0BF7A]">
+            <CalendarClock className="h-4 w-4 text-[#D2BD96] shrink-0" aria-hidden="true" />
+            <h2 className="text-xs font-bold uppercase tracking-[0.12em] text-[#D2BD96]">
               Current Brief
             </h2>
           </div>
@@ -1033,7 +1033,7 @@ export const YourTimeOverviewTab: React.FC<YourTimeOverviewTabProps> = ({ onOpen
                   onClick={() => setBriefView(opt.id)}
                   className={`min-h-[36px] rounded-lg px-3.5 text-xs transition-colors cursor-pointer ${
                     active
-                      ? 'bg-[#E0BF7A] text-[#171224] font-bold'
+                      ? 'bg-[#D2BD96] text-[#171512] font-bold'
                       : 'text-[#D9D2C5] hover:text-[#FAF7F2] hover:bg-white/[0.06] font-semibold'
                   }`}
                 >
@@ -1058,7 +1058,7 @@ export const YourTimeOverviewTab: React.FC<YourTimeOverviewTabProps> = ({ onOpen
               {briefView === 'daily' ? radar.dailyBrief.guidance : radar.monthlyBrief.guidance}
             </p>
             <p className="text-xs text-[#F2EBDD] pt-1">
-              <span className="font-bold text-[#E0BF7A]">
+              <span className="font-bold text-[#D2BD96]">
                 {briefView === 'daily' ? 'Focus: ' : 'Watch: '}
               </span>
               {briefView === 'daily'
@@ -1070,7 +1070,7 @@ export const YourTimeOverviewTab: React.FC<YourTimeOverviewTabProps> = ({ onOpen
           <button
             type="button"
             onClick={() => onOpenTab('today', { source: 'overview' })}
-            className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#E0BF7A] to-[#BC954E] px-5 py-2.5 text-xs sm:text-sm font-bold text-[#171224] hover:brightness-105 transition-all whitespace-nowrap shrink-0 cursor-pointer"
+            className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#D2BD96] to-[#BFA67A] px-5 py-2.5 text-xs sm:text-sm font-bold text-[#171512] hover:brightness-105 transition-all whitespace-nowrap shrink-0 cursor-pointer"
           >
             <span>Open Today →</span>
           </button>
@@ -1086,7 +1086,7 @@ export const YourTimeOverviewTab: React.FC<YourTimeOverviewTabProps> = ({ onOpen
         >
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div className="space-y-1">
-              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#E0BF7A]">
+              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#D2BD96]">
                 Upcoming Transitions &amp; Key Windows
               </p>
               <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[#FAF7F2]">
@@ -1098,7 +1098,7 @@ export const YourTimeOverviewTab: React.FC<YourTimeOverviewTabProps> = ({ onOpen
               <button
                 type="button"
                 onClick={() => onOpenTab('deep', { source: 'overview' })}
-                className="min-h-[38px] inline-flex items-center gap-1.5 text-xs font-bold text-[#FBE4B4] hover:text-[#FAF7F2] transition-colors cursor-pointer"
+                className="min-h-[38px] inline-flex items-center gap-1.5 text-xs font-bold text-[#E6D6B8] hover:text-[#FAF7F2] transition-colors cursor-pointer"
               >
                 <span>Open Deep Timing</span>
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1132,7 +1132,7 @@ export const YourTimeOverviewTab: React.FC<YourTimeOverviewTabProps> = ({ onOpen
                   >
                     <div className="space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-[11px] font-semibold tabular-nums text-[#E0BF7A]">
+                        <p className="text-[11px] font-semibold tabular-nums text-[#D2BD96]">
                           {parsedRange.text}
                         </p>
                         <span
@@ -1173,7 +1173,7 @@ export const YourTimeOverviewTab: React.FC<YourTimeOverviewTabProps> = ({ onOpen
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-white/[0.06]">
                         <Link
                           to={askWinUrl}
-                          className="min-h-[36px] inline-flex items-center text-xs font-bold text-[#F2EBDD] hover:text-[#FBE4B4] transition-colors"
+                          className="min-h-[36px] inline-flex items-center text-xs font-bold text-[#F2EBDD] hover:text-[#E6D6B8] transition-colors"
                         >
                           Ask astrologer →
                         </Link>
@@ -1186,7 +1186,7 @@ export const YourTimeOverviewTab: React.FC<YourTimeOverviewTabProps> = ({ onOpen
                                 source: 'overview',
                               })
                             }
-                            className="min-h-[36px] inline-flex items-center text-xs font-bold text-[#E0BF7A] hover:text-[#FBE4B4] transition-colors cursor-pointer"
+                            className="min-h-[36px] inline-flex items-center text-xs font-bold text-[#D2BD96] hover:text-[#E6D6B8] transition-colors cursor-pointer"
                           >
                             Inspect window in Deep Timing →
                           </button>
@@ -1224,7 +1224,7 @@ export const YourTimeOverviewTab: React.FC<YourTimeOverviewTabProps> = ({ onOpen
                           source: 'overview',
                         })
                       }
-                      className="min-h-[36px] inline-flex items-center text-xs font-bold text-[#E0BF7A] hover:text-[#FBE4B4] transition-colors cursor-pointer"
+                      className="min-h-[36px] inline-flex items-center text-xs font-bold text-[#D2BD96] hover:text-[#E6D6B8] transition-colors cursor-pointer"
                     >
                       Inspect phase →
                     </button>
@@ -1253,7 +1253,7 @@ export const YourTimeOverviewTab: React.FC<YourTimeOverviewTabProps> = ({ onOpen
         >
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="space-y-1">
-              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#E0BF7A]">
+              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#D2BD96]">
                 Slow-Moving Backdrop
               </p>
               <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[#FAF7F2]">
@@ -1278,13 +1278,13 @@ export const YourTimeOverviewTab: React.FC<YourTimeOverviewTabProps> = ({ onOpen
                   ? '#6EE7B7'
                   : t.signal === 'intense'
                   ? '#FCA5A5'
-                  : '#E0BF7A';
+                  : '#D2BD96';
               const sigBadgeClass =
                 t.signal === 'supportive'
                   ? 'bg-[#6EE7B7]/14 text-[#6EE7B7]'
                   : t.signal === 'intense'
                   ? 'bg-[rgba(90,33,38,0.55)] text-[#FCA5A5]'
-                  : 'bg-[#E0BF7A]/14 text-[#FBE4B4]';
+                  : 'bg-[#D2BD96]/14 text-[#E6D6B8]';
               const sigLabel =
                 t.signal === 'supportive'
                   ? 'Supportive'
@@ -1378,9 +1378,9 @@ export const YourTimeOverviewTab: React.FC<YourTimeOverviewTabProps> = ({ onOpen
             <button
               type="button"
               onClick={() => onOpenTab('transits', { source: 'overview' })}
-              className="min-h-[42px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#12151B] hover:bg-[#231B38] border border-white/[0.1] px-4 py-2 text-xs font-bold text-[#FBE4B4] transition-colors cursor-pointer"
+              className="min-h-[42px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#12151B] hover:bg-[#231B38] border border-white/[0.1] px-4 py-2 text-xs font-bold text-[#E6D6B8] transition-colors cursor-pointer"
             >
-              <Compass className="h-3.5 w-3.5 text-[#E0BF7A]" aria-hidden="true" />
+              <Compass className="h-3.5 w-3.5 text-[#D2BD96]" aria-hidden="true" />
               <span>Explore live sky map →</span>
             </button>
           </div>

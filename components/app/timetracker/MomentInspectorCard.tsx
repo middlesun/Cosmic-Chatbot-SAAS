@@ -92,7 +92,7 @@ export const MomentInspectorCard: React.FC<MomentInspectorCardProps> = ({
               isViolet ? 'text-[#A7A094]' : 'text-[#8B8275]'
             }`}
           >
-            <span className={`uppercase tracking-[0.12em] font-bold ${isViolet ? 'text-[#E0BF7A]' : 'text-[#B8965A]'}`}>
+            <span className={`uppercase tracking-[0.12em] font-bold ${isViolet ? 'text-[#D2BD96]' : 'text-[#B8965A]'}`}>
               Playhead Moment
             </span>
             <span aria-hidden="true">·</span>
@@ -129,7 +129,7 @@ export const MomentInspectorCard: React.FC<MomentInspectorCardProps> = ({
             className={`min-h-[36px] rounded-lg px-3 py-1 text-xs font-bold transition-colors cursor-pointer ${
               mode === 'plain'
                 ? isViolet
-                  ? 'bg-[#E0BF7A] text-[#171224]'
+                  ? 'bg-[#D2BD96] text-[#171512]'
                   : 'bg-[#4A453D] text-[#FAF7F2]'
                 : isViolet
                 ? 'text-[#D9D2C5] hover:text-[#FAF7F2]'
@@ -146,7 +146,7 @@ export const MomentInspectorCard: React.FC<MomentInspectorCardProps> = ({
             className={`min-h-[36px] rounded-lg px-3 py-1 text-xs font-bold transition-colors cursor-pointer ${
               mode === 'telemetry'
                 ? isViolet
-                  ? 'bg-[#E0BF7A] text-[#171224]'
+                  ? 'bg-[#D2BD96] text-[#171512]'
                   : 'bg-[#4A453D] text-[#FAF7F2]'
                 : isViolet
                 ? 'text-[#D9D2C5] hover:text-[#FAF7F2]'
@@ -288,7 +288,7 @@ export const MomentInspectorCard: React.FC<MomentInspectorCardProps> = ({
               <span className={`text-xs font-bold uppercase tracking-[0.12em] ${isViolet ? 'text-[#D9D2C5]' : 'text-[#8B8275]'}`}>
                 Dual-Channel Balance
               </span>
-              <span className={`text-xs font-semibold ${isViolet ? 'text-[#FBE4B4]' : 'text-[#3D3830]'}`}>
+              <span className={`text-xs font-semibold ${isViolet ? 'text-[#E6D6B8]' : 'text-[#3D3830]'}`}>
                 {moment.structuralState}
               </span>
             </div>
@@ -347,11 +347,11 @@ export const MomentInspectorCard: React.FC<MomentInspectorCardProps> = ({
               onClick={() => onInspectDeepWindow(moment.localDateIso, inspectDomainK08Id)}
               className={`min-h-[44px] w-full inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-colors cursor-pointer ${
                 isViolet
-                  ? 'bg-[#12151B] hover:bg-[#231B38] border border-[#E0BF7A]/35 text-[#FBE4B4]'
+                  ? 'bg-[#12151B] hover:bg-[#231B38] border border-[#D2BD96]/35 text-[#E6D6B8]'
                   : 'border border-[#B8965A]/55 bg-[#FDFBF7] hover:bg-[#F1ECE3] text-[#3D3830]'
               }`}
             >
-              <Compass className={`h-4 w-4 ${isViolet ? 'text-[#E0BF7A]' : 'text-[#B8965A]'}`} />
+              <Compass className={`h-4 w-4 ${isViolet ? 'text-[#D2BD96]' : 'text-[#B8965A]'}`} />
               <span>
                 {isPractitioner
                   ? 'Inspect Deep Window (T06 / T07 / T08)'
@@ -383,7 +383,7 @@ export const MomentInspectorCard: React.FC<MomentInspectorCardProps> = ({
               })}
               className={`min-h-[44px] w-full inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition-colors ${
                 isViolet
-                  ? 'bg-gradient-to-b from-[#E0BF7A] to-[#BC954E] text-[#171224] shadow-[inset_0_1px_0_rgba(255,250,235,0.55)] hover:brightness-105'
+                  ? 'bg-gradient-to-b from-[#D2BD96] to-[#BFA67A] text-[#171512] shadow-[inset_0_1px_0_rgba(255,250,235,0.55)] hover:brightness-105'
                   : 'bg-[#4A453D] hover:bg-[#38342E] text-[#FAF7F2]'
               }`}
             >

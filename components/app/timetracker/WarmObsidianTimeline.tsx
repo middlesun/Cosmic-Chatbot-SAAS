@@ -200,7 +200,7 @@ export const WarmObsidianTimeline: React.FC<WarmObsidianTimelineProps> = ({
               {dataset.title}
             </h2>
             {isLoadingHorizon && (
-              <span className={`inline-flex items-center gap-1 text-xs ${isViolet ? 'text-[#E0BF7A]' : 'text-[#B8965A]'}`}>
+              <span className={`inline-flex items-center gap-1 text-xs ${isViolet ? 'text-[#D2BD96]' : 'text-[#B8965A]'}`}>
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 <span>Syncing…</span>
               </span>
@@ -272,7 +272,7 @@ export const WarmObsidianTimeline: React.FC<WarmObsidianTimelineProps> = ({
                     className={`min-h-[36px] px-3 sm:px-3.5 rounded-xl text-xs transition-colors whitespace-nowrap focus:outline-none cursor-pointer ${
                       isViolet
                         ? active
-                          ? 'bg-[#E0BF7A] text-[#171224] font-bold'
+                          ? 'bg-[#D2BD96] text-[#171512] font-bold'
                           : 'text-[#D9D2C5] hover:text-[#FAF7F2] hover:bg-white/[0.06] font-semibold'
                         : `focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
                             active
@@ -311,11 +311,11 @@ export const WarmObsidianTimeline: React.FC<WarmObsidianTimelineProps> = ({
               onClick={onJumpToToday}
               className={`min-h-[36px] inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                 isViolet
-                  ? 'border border-[#E0BF7A]/45 bg-[#E0BF7A]/14 text-[#FBE4B4] hover:bg-[#E0BF7A]/24'
+                  ? 'border border-[#D2BD96]/45 bg-[#D2BD96]/14 text-[#E6D6B8] hover:bg-[#D2BD96]/24'
                   : 'border border-[#B8965A]/45 bg-[#B8965A]/15 text-[#F4EFE6] hover:bg-[#B8965A]/25'
               }`}
             >
-              <Crosshair className={`h-3.5 w-3.5 ${isViolet ? 'text-[#E0BF7A]' : 'text-[#B8965A]'}`} />
+              <Crosshair className={`h-3.5 w-3.5 ${isViolet ? 'text-[#D2BD96]' : 'text-[#B8965A]'}`} />
               <span>Today</span>
             </button>
             <button
@@ -358,7 +358,7 @@ export const WarmObsidianTimeline: React.FC<WarmObsidianTimelineProps> = ({
                   className={`min-h-[34px] rounded-xl px-2.5 py-1 text-xs font-semibold transition-colors focus:outline-none cursor-pointer ${
                     isViolet
                       ? on
-                        ? 'bg-[#E0BF7A]/16 text-[#FBE4B4] border border-[#E0BF7A]/40'
+                        ? 'bg-[#D2BD96]/16 text-[#E6D6B8] border border-[#D2BD96]/40'
                         : 'bg-[#101318] text-[#A7A094] hover:text-[#FAF7F2] border border-transparent'
                       : `border focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
                           on
@@ -401,7 +401,7 @@ export const WarmObsidianTimeline: React.FC<WarmObsidianTimelineProps> = ({
           onPointerCancel={handlePointerUp}
           className={`relative select-none touch-none rounded-2xl px-2.5 sm:px-3.5 py-3.5 space-y-3.5 cursor-ew-resize focus:outline-none ${
             isViolet
-              ? 'bg-[#0E1115] focus-visible:ring-2 focus-visible:ring-[#E0BF7A]'
+              ? 'bg-[#0E1115] focus-visible:ring-2 focus-visible:ring-[#D2BD96]'
               : 'bg-[#1C1916]/75 border border-white/10 focus-visible:ring-2 focus-visible:ring-[#B8965A]'
           }`}
         >
@@ -414,7 +414,7 @@ export const WarmObsidianTimeline: React.FC<WarmObsidianTimelineProps> = ({
             >
               <span
                 className={`absolute -top-0.5 -translate-x-1/2 rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider ${
-                  isViolet ? 'bg-[#2A2142] text-[#FBE4B4]' : 'bg-[#3D3830] text-[#F4EFE6]/85'
+                  isViolet ? 'bg-[#2A2142] text-[#E6D6B8]' : 'bg-[#3D3830] text-[#F4EFE6]/85'
                 }`}
               >
                 Now
@@ -427,17 +427,17 @@ export const WarmObsidianTimeline: React.FC<WarmObsidianTimelineProps> = ({
             aria-hidden="true"
             style={{ left: `${playheadPct}%` }}
             className={`pointer-events-none absolute top-1 bottom-1 w-0.5 z-20 ${
-              isViolet ? 'bg-[#E0BF7A]' : 'bg-[#B8965A]'
+              isViolet ? 'bg-[#D2BD96]' : 'bg-[#B8965A]'
             }`}
           >
             <div
               className={`absolute -top-1 -translate-x-1/2 h-3 w-3 rounded-full ring-4 ${
-                isViolet ? 'bg-[#E0BF7A] ring-[#E0BF7A]/25' : 'bg-[#B8965A] ring-[#B8965A]/25'
+                isViolet ? 'bg-[#D2BD96] ring-[#D2BD96]/25' : 'bg-[#B8965A] ring-[#B8965A]/25'
               }`}
             />
             <div
               className={`absolute -bottom-1 -translate-x-1/2 h-2 w-2 rounded-full ${
-                isViolet ? 'bg-[#E0BF7A]' : 'bg-[#B8965A]'
+                isViolet ? 'bg-[#D2BD96]' : 'bg-[#B8965A]'
               }`}
             />
           </div>
@@ -516,7 +516,7 @@ export const WarmObsidianTimeline: React.FC<WarmObsidianTimelineProps> = ({
                     ? `${isViolet ? 'bg-[#6EE7B7]' : 'bg-[#52B788]'} ${pinBorder}`
                     : cat.polarity === 'constraint'
                     ? `${isViolet ? 'bg-[#FCA5A5]' : 'bg-[#D66853]'} ${pinBorder}`
-                    : `${isViolet ? 'bg-[#E0BF7A]' : 'bg-[#B8965A]'} ${pinBorder}`;
+                    : `${isViolet ? 'bg-[#D2BD96]' : 'bg-[#B8965A]'} ${pinBorder}`;
                 return (
                   <button
                     key={cat.id}

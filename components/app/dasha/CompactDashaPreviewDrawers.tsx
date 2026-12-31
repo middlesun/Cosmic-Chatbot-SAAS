@@ -222,7 +222,7 @@ export const DashaPeriodInterpretationPanel: React.FC<
                 className={`min-h-[36px] inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   isViolet
                     ? isSelected
-                      ? 'border-[#E0BF7A]/55 bg-[#261D3A] text-[#FAF7F2]'
+                      ? 'border-[#D2BD96]/55 bg-[#261D3A] text-[#FAF7F2]'
                       : 'border-white/[0.10] bg-white/[0.04] text-[#D9D2C5] hover:bg-white/[0.09] hover:text-[#FAF7F2]'
                     : isSelected
                     ? 'border-[#3D3830] bg-[#25221E] text-[#F4EFE6]'
@@ -353,7 +353,7 @@ export const CompactDashaTimelinePreview: React.FC<CompactDashaTimelinePreviewPr
         className="rounded-2xl border border-white/[0.14] bg-[#12151B]/78 backdrop-blur-md p-4 sm:p-5 text-[#FAF7F2] space-y-2"
       >
         <div className="flex items-center justify-between gap-2">
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#FBE4B4]">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#E6D6B8]">
             Vimshottari Timeline Unavailable
           </p>
           {onClose && (
@@ -371,7 +371,7 @@ export const CompactDashaTimelinePreview: React.FC<CompactDashaTimelinePreviewPr
           Recompile this profile in{' '}
           <Link
             to="/app/profiles"
-            className="font-semibold text-[#FBE4B4] underline underline-offset-4 hover:text-[#FAF7F2]"
+            className="font-semibold text-[#E6D6B8] underline underline-offset-4 hover:text-[#FAF7F2]"
           >
             Birth Charts
           </Link>{' '}
@@ -395,7 +395,7 @@ export const CompactDashaTimelinePreview: React.FC<CompactDashaTimelinePreviewPr
       >
         <div className="flex flex-wrap items-start justify-between gap-2.5">
           <div className="space-y-0.5 min-w-0">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#FBE4B4]">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#E6D6B8]">
               Mahadasha Arc (Birth to Age 80+)
             </p>
             {activeMd && activeMdProgress && (
@@ -403,7 +403,7 @@ export const CompactDashaTimelinePreview: React.FC<CompactDashaTimelinePreviewPr
                 Active:{' '}
                 <strong className="font-semibold text-[#FAF7F2]">{activeMd.lord}</strong>{' '}
                 ({formatDashaDateRange(activeMd.startDate, activeMd.endDate)}) ·{' '}
-                <span className="font-mono tabular-nums text-[#FBE4B4]">
+                <span className="font-mono tabular-nums text-[#E6D6B8]">
                   {activeMdProgress.percentElapsed.toFixed(1)}% elapsed
                 </span>
               </p>
@@ -413,7 +413,7 @@ export const CompactDashaTimelinePreview: React.FC<CompactDashaTimelinePreviewPr
           <div className="flex items-center gap-2 shrink-0">
             <Link
               to={dashaTrackerUrl}
-              className="min-h-[36px] inline-flex items-center gap-1.5 rounded-full border border-white/18 bg-white/[0.08] px-3.5 py-1.5 text-xs font-semibold text-[#FBE4B4] hover:bg-white/[0.15] hover:text-[#FAF7F2] transition-colors whitespace-nowrap"
+              className="min-h-[36px] inline-flex items-center gap-1.5 rounded-full border border-white/18 bg-white/[0.08] px-3.5 py-1.5 text-xs font-semibold text-[#E6D6B8] hover:bg-white/[0.15] hover:text-[#FAF7F2] transition-colors whitespace-nowrap"
             >
               <span>Open in Dasha Tracker</span>
               <ArrowRight className="h-3.5 w-3.5" />
@@ -440,10 +440,10 @@ export const CompactDashaTimelinePreview: React.FC<CompactDashaTimelinePreviewPr
                 style={{ left: `${timelineModel.todayPct}%` }}
                 aria-hidden="true"
               >
-                <span className="rounded-md bg-[#FBE4B4] px-1.5 py-0.5 text-[10px] font-mono font-semibold text-[#171B21] whitespace-nowrap shadow-xs">
+                <span className="rounded-md bg-[#E6D6B8] px-1.5 py-0.5 text-[10px] font-mono font-semibold text-[#171B21] whitespace-nowrap shadow-xs">
                   Today
                 </span>
-                <div className="w-0.5 flex-1 bg-[#FBE4B4]" />
+                <div className="w-0.5 flex-1 bg-[#E6D6B8]" />
               </div>
             )}
 
@@ -467,7 +467,7 @@ export const CompactDashaTimelinePreview: React.FC<CompactDashaTimelinePreviewPr
                       borderRight: '1px solid rgba(255, 255, 255, 0.12)',
                     }}
                     className={`relative h-full flex items-center justify-center overflow-hidden ${
-                      isCurrent ? 'ring-1 ring-inset ring-[#FBE4B4]/75 z-10' : ''
+                      isCurrent ? 'ring-1 ring-inset ring-[#E6D6B8]/75 z-10' : ''
                     }`}
                   >
                     <span
@@ -539,9 +539,9 @@ export const CompactDashaTimelinePreview: React.FC<CompactDashaTimelinePreviewPr
                 ref={isCurrent ? activeCardRef : undefined}
                 className={`snap-start shrink-0 w-[166px] sm:w-[178px] rounded-xl border p-3 flex flex-col justify-between gap-2 transition-colors ${
                   isCurrent
-                    ? 'border-[#FBE4B4]/70 bg-white/[0.10] shadow-[0_0_24px_-10px_rgba(251,228,180,0.45)]'
+                    ? 'border-[#E6D6B8]/70 bg-white/[0.10] shadow-[0_0_24px_-10px_rgba(251,228,180,0.45)]'
                     : isNext
-                    ? 'border-[#FBE4B4]/30 bg-white/[0.06]'
+                    ? 'border-[#E6D6B8]/30 bg-white/[0.06]'
                     : 'border-white/[0.12] bg-white/[0.04]'
                 }`}
               >
@@ -559,7 +559,7 @@ export const CompactDashaTimelinePreview: React.FC<CompactDashaTimelinePreviewPr
                   <span
                     className={`font-mono tabular-nums text-[10px] font-semibold whitespace-nowrap shrink-0 ${
                       isCurrent
-                        ? 'text-[#FBE4B4]'
+                        ? 'text-[#E6D6B8]'
                         : isNext
                         ? 'text-[#E6D3B3]'
                         : 'text-[#FAF7F2]/55'
@@ -641,7 +641,7 @@ export const CompactDashaTimelinePreview: React.FC<CompactDashaTimelinePreviewPr
     >
       <div className="flex flex-wrap items-start justify-between gap-2.5">
         <div className="space-y-0.5 min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#FBE4B4]">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#E6D6B8]">
             {eyebrow}
           </p>
           {parentNode && (
@@ -654,7 +654,7 @@ export const CompactDashaTimelinePreview: React.FC<CompactDashaTimelinePreviewPr
                 <>
                   {' '}
                   ·{' '}
-                  <span className="font-mono tabular-nums text-[#FBE4B4]">
+                  <span className="font-mono tabular-nums text-[#E6D6B8]">
                     {formatDaysRemaining(parentProgress)}
                   </span>
                 </>
@@ -666,7 +666,7 @@ export const CompactDashaTimelinePreview: React.FC<CompactDashaTimelinePreviewPr
         <div className="flex items-center gap-2 shrink-0">
           <Link
             to={dashaTrackerUrl}
-            className="min-h-[36px] inline-flex items-center gap-1.5 rounded-full border border-white/18 bg-white/[0.08] px-3.5 py-1.5 text-xs font-semibold text-[#FBE4B4] hover:bg-white/[0.15] hover:text-[#FAF7F2] transition-colors whitespace-nowrap"
+            className="min-h-[36px] inline-flex items-center gap-1.5 rounded-full border border-white/18 bg-white/[0.08] px-3.5 py-1.5 text-xs font-semibold text-[#E6D6B8] hover:bg-white/[0.15] hover:text-[#FAF7F2] transition-colors whitespace-nowrap"
           >
             <span>Open in Dasha Tracker</span>
             <ArrowRight className="h-3.5 w-3.5" />
@@ -715,7 +715,7 @@ export const CompactDashaTimelinePreview: React.FC<CompactDashaTimelinePreviewPr
                     borderRight: '1px solid rgba(255, 255, 255, 0.12)',
                   }}
                   className={`relative h-full flex items-center justify-center overflow-hidden ${
-                    isCurrent ? 'ring-1 ring-inset ring-[#FBE4B4]/75 z-10' : ''
+                    isCurrent ? 'ring-1 ring-inset ring-[#E6D6B8]/75 z-10' : ''
                   }`}
                 >
                   <span
@@ -763,9 +763,9 @@ export const CompactDashaTimelinePreview: React.FC<CompactDashaTimelinePreviewPr
                     isAntardasha ? 'w-[176px] sm:w-[188px]' : 'w-[164px]'
                   } rounded-xl border p-3 flex flex-col justify-between gap-2.5 transition-colors ${
                     isCurrent
-                      ? 'border-[#FBE4B4]/70 bg-white/[0.10] shadow-[0_0_24px_-10px_rgba(251,228,180,0.45)]'
+                      ? 'border-[#E6D6B8]/70 bg-white/[0.10] shadow-[0_0_24px_-10px_rgba(251,228,180,0.45)]'
                       : isNext
-                      ? 'border-[#FBE4B4]/30 bg-white/[0.06]'
+                      ? 'border-[#E6D6B8]/30 bg-white/[0.06]'
                       : 'border-white/[0.12] bg-white/[0.04]'
                   }`}
                 >
@@ -783,7 +783,7 @@ export const CompactDashaTimelinePreview: React.FC<CompactDashaTimelinePreviewPr
                     <span
                       className={`font-mono tabular-nums text-[10.5px] font-semibold whitespace-nowrap shrink-0 ${
                         isCurrent
-                          ? 'text-[#FBE4B4]'
+                          ? 'text-[#E6D6B8]'
                           : isNext
                           ? 'text-[#E6D3B3]'
                           : 'text-[#FAF7F2]/55'
@@ -891,7 +891,7 @@ export const CompactActivePeriodDetailsDrawer: React.FC<
         className="rounded-2xl border border-white/[0.14] bg-[#12151B]/78 backdrop-blur-md p-4 sm:p-5 text-[#FAF7F2] space-y-2 min-w-0"
       >
         <div className="flex items-center justify-between gap-2">
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#FBE4B4]">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#E6D6B8]">
             Active Life Period Unavailable
           </p>
           {onClose && (
@@ -909,7 +909,7 @@ export const CompactActivePeriodDetailsDrawer: React.FC<
           Recompile this profile in{' '}
           <Link
             to="/app/profiles"
-            className="font-semibold text-[#FBE4B4] underline underline-offset-4 hover:text-[#FAF7F2]"
+            className="font-semibold text-[#E6D6B8] underline underline-offset-4 hover:text-[#FAF7F2]"
           >
             Birth Charts
           </Link>{' '}
@@ -940,8 +940,8 @@ export const CompactActivePeriodDetailsDrawer: React.FC<
       <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-3.5 border-b border-white/[0.12] pb-4">
         <div className="space-y-1.5 min-w-0">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-            <span className="inline-flex items-center gap-1.5 font-semibold uppercase tracking-[0.14em] text-[#FBE4B4]">
-              <Sparkles className="h-3.5 w-3.5 text-[#FBE4B4] shrink-0" />
+            <span className="inline-flex items-center gap-1.5 font-semibold uppercase tracking-[0.14em] text-[#E6D6B8]">
+              <Sparkles className="h-3.5 w-3.5 text-[#E6D6B8] shrink-0" />
               <span>Active Life Period</span>
             </span>
             {selectedAgeYears !== null && (
@@ -964,7 +964,7 @@ export const CompactActivePeriodDetailsDrawer: React.FC<
                     focusedProgress.status === 'current'
                       ? 'text-[#7EE0B0]'
                       : focusedProgress.status === 'future'
-                      ? 'text-[#FBE4B4]'
+                      ? 'text-[#E6D6B8]'
                       : 'text-[#FAF7F2]/70'
                   }`}
                 >
@@ -987,7 +987,7 @@ export const CompactActivePeriodDetailsDrawer: React.FC<
           {focusedNode && (
             <p className="text-xs sm:text-[13px] text-[#FAF7F2]/78">
               Window:{' '}
-              <span className="font-mono tabular-nums font-medium text-[#FBE4B4]">
+              <span className="font-mono tabular-nums font-medium text-[#E6D6B8]">
                 {formatDashaDateRange(focusedNode.startDate, focusedNode.endDate)}
               </span>{' '}
               <span className="text-[#FAF7F2]/70">
@@ -1109,7 +1109,7 @@ export const CompactActivePeriodDetailsDrawer: React.FC<
                     </div>
                   </div>
                   {insight.house !== null && (
-                    <span className="rounded-lg bg-white/[0.10] border border-white/[0.12] px-2.5 py-1 font-mono tabular-nums text-xs font-semibold text-[#FBE4B4] shrink-0 whitespace-nowrap">
+                    <span className="rounded-lg bg-white/[0.10] border border-white/[0.12] px-2.5 py-1 font-mono tabular-nums text-xs font-semibold text-[#E6D6B8] shrink-0 whitespace-nowrap">
                       House {insight.house}
                     </span>
                   )}
@@ -1142,7 +1142,7 @@ export const CompactActivePeriodDetailsDrawer: React.FC<
                     )}
                   </p>
                   {flags.length > 0 && (
-                    <p className="text-xs font-medium text-[#FBE4B4]">
+                    <p className="text-xs font-medium text-[#E6D6B8]">
                       {flags.join(' · ')}
                     </p>
                   )}
@@ -1164,7 +1164,7 @@ export const CompactActivePeriodDetailsDrawer: React.FC<
 
       {/* Deterministic Calculation Disclaimer */}
       <div className="flex items-start sm:items-center gap-2 text-xs text-[#FAF7F2]/65 pt-0.5 leading-relaxed">
-        <Compass className="h-3.5 w-3.5 text-[#FBE4B4] shrink-0 mt-0.5 sm:mt-0" />
+        <Compass className="h-3.5 w-3.5 text-[#E6D6B8] shrink-0 mt-0.5 sm:mt-0" />
         <span>
           Deterministic Lahiri Vimshottari calculation (Sidereal / 365.2425d/yr). Planetary periods signal developmental timing themes rather than fixed outcomes.
         </span>

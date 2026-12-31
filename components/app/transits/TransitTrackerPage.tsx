@@ -648,7 +648,7 @@ const TransitTrackerPage: React.FC<TransitTrackerPageProps> = ({
             <button
               type="button"
               onClick={() => setMobileControlsOpen(true)}
-              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-white/[0.16] bg-[#14181E]/80 px-3 text-[11px] font-bold text-[#FBE4B4]"
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-white/[0.16] bg-[#14181E]/80 px-3 text-[11px] font-bold text-[#E6D6B8]"
             >
               <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Controls</span>
@@ -658,7 +658,7 @@ const TransitTrackerPage: React.FC<TransitTrackerPageProps> = ({
               onClick={() => updatePrefs((p) => ({ ...p, showAspects: !p.showAspects }))}
               className={`h-9 shrink-0 rounded-xl border px-3 text-[11px] font-bold ${
                 prefs.showAspects
-                  ? 'bg-gradient-to-b from-[#E0BF7A] to-[#BC954E] text-[#231B11] border-[#F3D79B]/60'
+                  ? 'bg-gradient-to-b from-[#D2BD96] to-[#BFA67A] text-[#171512] border-[#E6D6B8]/60'
                   : 'bg-[#14181E]/75 text-[#FAF7F2]/85 border-white/[0.14]'
               }`}
             >
@@ -669,7 +669,7 @@ const TransitTrackerPage: React.FC<TransitTrackerPageProps> = ({
               onClick={() => updatePrefs((p) => ({ ...p, showDegrees: !p.showDegrees }))}
               className={`h-9 shrink-0 rounded-xl border px-3 text-[11px] font-bold ${
                 prefs.showDegrees
-                  ? 'bg-gradient-to-b from-[#E0BF7A] to-[#BC954E] text-[#231B11] border-[#F3D79B]/60'
+                  ? 'bg-gradient-to-b from-[#D2BD96] to-[#BFA67A] text-[#171512] border-[#E6D6B8]/60'
                   : 'bg-[#14181E]/75 text-[#FAF7F2]/85 border-white/[0.14]'
               }`}
             >
@@ -680,7 +680,7 @@ const TransitTrackerPage: React.FC<TransitTrackerPageProps> = ({
               onClick={() => updatePrefs((p) => ({ ...p, showDaysLeft: !p.showDaysLeft }))}
               className={`h-9 shrink-0 rounded-xl border px-3 text-[11px] font-bold ${
                 prefs.showDaysLeft
-                  ? 'bg-gradient-to-b from-[#E0BF7A] to-[#BC954E] text-[#231B11] border-[#F3D79B]/60'
+                  ? 'bg-gradient-to-b from-[#D2BD96] to-[#BFA67A] text-[#171512] border-[#E6D6B8]/60'
                   : 'bg-[#14181E]/75 text-[#FAF7F2]/85 border-white/[0.14]'
               }`}
             >
@@ -691,7 +691,7 @@ const TransitTrackerPage: React.FC<TransitTrackerPageProps> = ({
               onClick={handleToggleRealTime}
               className={`inline-flex h-9 shrink-0 items-center gap-1 rounded-xl border px-3 text-[11px] font-bold ${
                 prefs.isRealTime
-                  ? 'bg-gradient-to-b from-[#E0BF7A] to-[#BC954E] text-[#231B11] border-[#F3D79B]/60'
+                  ? 'bg-gradient-to-b from-[#D2BD96] to-[#BFA67A] text-[#171512] border-[#E6D6B8]/60'
                   : 'bg-[#14181E]/75 text-[#FAF7F2]/85 border-white/[0.14]'
               }`}
             >
@@ -705,7 +705,7 @@ const TransitTrackerPage: React.FC<TransitTrackerPageProps> = ({
               }
               className={`h-9 shrink-0 rounded-xl border px-3 text-[11px] font-bold ${
                 prefs.showDashaHighlights
-                  ? 'bg-gradient-to-b from-[#E0BF7A] to-[#BC954E] text-[#231B11] border-[#F3D79B]/60'
+                  ? 'bg-gradient-to-b from-[#D2BD96] to-[#BFA67A] text-[#171512] border-[#E6D6B8]/60'
                   : 'bg-[#14181E]/75 text-[#FAF7F2]/85 border-white/[0.14]'
               }`}
             >
@@ -820,7 +820,7 @@ const TransitTrackerPage: React.FC<TransitTrackerPageProps> = ({
                 <div className="mt-1.5 px-1 flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-[#C8C0B4]">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <span className="inline-flex items-center gap-1.5">
-                      <span className="h-2.5 w-2.5 rounded-full border-2 border-[#E0BF7A]" />
+                      <span className="h-2.5 w-2.5 rounded-full border-2 border-[#D2BD96]" />
                       <span>LL: {ascendantLord}</span>
                     </span>
                     {prefs.showDashaHighlights && dashaHighlights.mahadasha && (
@@ -836,7 +836,7 @@ const TransitTrackerPage: React.FC<TransitTrackerPageProps> = ({
                       </span>
                     )}
                     {prefs.showDashaHighlights && !dashaHighlights.isCalculated && (
-                      <span className="text-[#FBE4B4]/85">(Manual)</span>
+                      <span className="text-[#E6D6B8]/85">(Manual)</span>
                     )}
                   </div>
 
@@ -845,7 +845,7 @@ const TransitTrackerPage: React.FC<TransitTrackerPageProps> = ({
                       <button
                         type="button"
                         onClick={() => setInspectorOpen(true)}
-                        className="rounded-lg border border-[#E0BF7A]/40 bg-[#E0BF7A]/14 px-2.5 py-1 text-[11px] font-bold text-[#FBE4B4] hover:bg-[#E0BF7A]/24 transition-colors"
+                        className="rounded-lg border border-[#D2BD96]/40 bg-[#D2BD96]/14 px-2.5 py-1 text-[11px] font-bold text-[#E6D6B8] hover:bg-[#D2BD96]/24 transition-colors"
                       >
                         Open details
                       </button>
@@ -883,7 +883,7 @@ const TransitTrackerPage: React.FC<TransitTrackerPageProps> = ({
           {/* Honest Provenance & Convention Footer */}
           <footer className="rounded-xl border border-white/[0.1] bg-[#120D1F]/70 px-3.5 py-2.5 text-[11px] text-[#C8C0B4] flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
-              <Info className="h-3.5 w-3.5 shrink-0 text-[#E0BF7A]" aria-hidden="true" />
+              <Info className="h-3.5 w-3.5 shrink-0 text-[#D2BD96]" aria-hidden="true" />
               <span className="truncate sm:whitespace-normal">
                 Lahiri sidereal · Mean Node · Parashari whole-sign drishti (Rahu/Ketu 7th only) ·
                 Deterministic canonical ephemeris (non-AI, zero credits).

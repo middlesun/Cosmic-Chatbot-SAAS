@@ -283,7 +283,7 @@ export const TransitKundliChart: React.FC<TransitKundliChartProps> = ({
             <stop offset="100%" stopColor="#100C1C" stopOpacity="0.95" />
           </linearGradient>
           <radialGradient id="cc-kundli-selected-house" cx="50%" cy="50%" r="70%">
-            <stop offset="0%" stopColor="#E0BF7A" stopOpacity="0.22" />
+            <stop offset="0%" stopColor="#D2BD96" stopOpacity="0.22" />
             <stop offset="100%" stopColor="#9B7FD1" stopOpacity="0.06" />
           </radialGradient>
         </defs>
@@ -294,7 +294,7 @@ export const TransitKundliChart: React.FC<TransitKundliChartProps> = ({
           height={CHART_H}
           rx="18"
           fill="url(#cc-kundli-bg)"
-          stroke="rgba(224, 191, 122, 0.42)"
+          stroke="rgba(210, 189, 150, 0.42)"
           strokeWidth={isMobile ? '10' : '9'}
         />
 
@@ -307,7 +307,7 @@ export const TransitKundliChart: React.FC<TransitKundliChartProps> = ({
               points={h.points}
               fill={isSelected ? 'url(#cc-kundli-selected-house)' : 'transparent'}
               style={{ outline: 'none' }}
-              className="cursor-pointer outline-none focus:outline-none focus-visible:stroke-[#E0BF7A] transition-colors duration-150 hover:fill-[#E0BF7A]/[0.08]"
+              className="cursor-pointer outline-none focus:outline-none focus-visible:stroke-[#D2BD96] transition-colors duration-150 hover:fill-[#D2BD96]/[0.08]"
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => onHouseClick(h.id)}
               role="button"
@@ -340,7 +340,7 @@ export const TransitKundliChart: React.FC<TransitKundliChartProps> = ({
           <polygon
             points={HOUSE_POLYGONS[selectedHouse - 1].points}
             fill="none"
-            stroke="#E0BF7A"
+            stroke="#D2BD96"
             strokeWidth={isMobile ? '10' : '8'}
             strokeOpacity="0.82"
             pointerEvents="none"
@@ -449,7 +449,7 @@ export const TransitKundliChart: React.FC<TransitKundliChartProps> = ({
                 x={house.x}
                 y={labelY - (isMobile ? 64 : 52)}
                 textAnchor="middle"
-                fill={isLagna ? '#FBE4B4' : 'rgba(250, 247, 242, 0.88)'}
+                fill={isLagna ? '#E6D6B8' : 'rgba(250, 247, 242, 0.88)'}
                 fontSize={isMobile ? '82' : '64'}
                 fontWeight="700"
               >
@@ -459,7 +459,7 @@ export const TransitKundliChart: React.FC<TransitKundliChartProps> = ({
                 x={house.x}
                 y={labelY}
                 textAnchor="middle"
-                fill={isLagna ? '#E0BF7A' : 'rgba(200, 192, 180, 0.68)'}
+                fill={isLagna ? '#D2BD96' : 'rgba(200, 192, 180, 0.68)'}
                 fontSize={isMobile ? '54' : '44'}
                 fontWeight="600"
                 letterSpacing="3"
@@ -523,8 +523,8 @@ export const TransitKundliChart: React.FC<TransitKundliChartProps> = ({
               {isSelected && (
                 <circle
                   r={orbR + (isMobile ? 28 : 24)}
-                  fill="rgba(224, 191, 122, 0.14)"
-                  stroke="#FBE4B4"
+                  fill="rgba(210, 189, 150, 0.14)"
+                  stroke="#E6D6B8"
                   strokeWidth={isMobile ? '8' : '7'}
                 />
               )}
@@ -551,7 +551,7 @@ export const TransitKundliChart: React.FC<TransitKundliChartProps> = ({
                 <circle
                   r={orbR + (isMd || isAd || isPd ? (isMobile ? 32 : 27) : isMobile ? 14 : 12)}
                   fill="none"
-                  stroke="#E0BF7A"
+                  stroke="#D2BD96"
                   strokeWidth={isMobile ? '7' : '6'}
                   strokeOpacity="0.9"
                 />
@@ -634,7 +634,7 @@ export const TransitKundliChart: React.FC<TransitKundliChartProps> = ({
                   <text
                     textAnchor="middle"
                     dominantBaseline="central"
-                    fill="#FBE4B4"
+                    fill="#E6D6B8"
                     fontSize={isMobile ? '54' : '46'}
                     fontWeight="700"
                   >
@@ -661,7 +661,7 @@ export const TransitKundliChart: React.FC<TransitKundliChartProps> = ({
               />
               <span className="text-sm font-bold truncate">{hoveredPlanet.name}</span>
             </div>
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-[#FBE4B4]/90 shrink-0">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-[#E6D6B8]/90 shrink-0">
               {hoveredPlanet.dignityFramework === 'node_excluded'
                 ? 'Node'
                 : hoveredPlanet.signDignity !== 'None'
@@ -721,7 +721,7 @@ export const TransitKundliChart: React.FC<TransitKundliChartProps> = ({
                     : '—'}
                 </span>
               </div>
-              <div className="flex justify-between gap-2 font-bold text-[#FBE4B4]">
+              <div className="flex justify-between gap-2 font-bold text-[#E6D6B8]">
                 <span>Remaining</span>
                 <span>{formatDaysRemaining(hoveredPlanet.nextIngress?.hoursFromReference).label}</span>
               </div>

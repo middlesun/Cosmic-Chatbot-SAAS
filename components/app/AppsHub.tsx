@@ -21,50 +21,50 @@ function buildWarmSquirclePhoto(photoId: string): string {
   return `https://images.pexels.com/photos/${photoId}/pexels-photo-${photoId}.jpeg?auto=compress&cs=tinysrgb&w=400&h=400&fit=crop`;
 }
 
-// Verified Pexels photo IDs already used in the workspace (Instant Clarity pool)
+// Final curated square WebP artwork (1024×1024) mapped per app-artwork-mapping.json
 const APP_SQUIRCLE_PHOTO_BY_SLUG: Readonly<Record<string, string>> = {
   // Flagship / Core artwork (if pinned in Favourites)
   'instant-clarity': getSupabaseImageUrl('dash_v7_reports_1797505822668.jpg'),
   'life-portrait': getSupabaseImageUrl('dash_v7_portrait_1797505027053.jpg'),
-  'discover-yourself': getSupabaseImageUrl('dash_v7_discover_1797505027138.jpg'),
-  'chart-breakdown': getSupabaseImageUrl('dash_v7_insights_1797505027618.jpg'),
+  'discover-yourself': '/icons/discover-yourself.webp',
+  'chart-breakdown': '/icons/chart-breakdown.webp',
 
   // Timing & Trackers
-  'your-time': buildWarmSquirclePhoto('15352928'),
-  'time-tracker': buildWarmSquirclePhoto('9063397'),
-  'dasha-tracker': buildWarmSquirclePhoto('39555932'),
-  'transit-tracker': buildWarmSquirclePhoto('136351'),
+  'your-time': '/icons/your-time.webp',
+  'time-tracker': '/icons/time-tracker.webp',
+  'dasha-tracker': '/icons/dasha-tracker.webp',
+  'transit-tracker': '/icons/transit-tracker.webp',
 
   // Timing
-  'daily-horoscope': buildWarmSquirclePhoto('15352928'),
-  'weekly-horoscope': buildWarmSquirclePhoto('906160'),
-  'monthly-horoscope': buildWarmSquirclePhoto('8828457'),
-  'current-transits': buildWarmSquirclePhoto('136351'),
-  'dasha-analysis': buildWarmSquirclePhoto('39555932'),
+  'daily-horoscope': '/icons/daily-horoscope.webp',
+  'weekly-horoscope': '/icons/weekly-horoscope.webp',
+  'monthly-horoscope': '/icons/monthly-forecast.webp',
+  'current-transits': '/icons/current-transits.webp',
+  'dasha-analysis': '/icons/dasha-analysis.webp',
 
   // Identity
-  'birth-chart-breakdown': buildWarmSquirclePhoto('9063392'),
-  'numerology': buildWarmSquirclePhoto('8086363'),
-  'planet-strength-tester': buildWarmSquirclePhoto('5717314'),
-  'soul-compass': buildWarmSquirclePhoto('285938'),
-  'cosmic-archetype': buildWarmSquirclePhoto('36713433'),
+  'birth-chart-breakdown': '/icons/chart-breakdown.webp',
+  'numerology': '/icons/numerology.webp',
+  'planet-strength-tester': '/icons/planet-strength.webp',
+  'soul-compass': '/icons/soul-compass.webp',
+  'cosmic-archetype': '/icons/cosmic-archetype.webp',
 
   // Love
-  'love-forecast': buildWarmSquirclePhoto('5263706'),
-  'love-compatibility': buildWarmSquirclePhoto('4629906'),
-  'birth-chart-matching': buildWarmSquirclePhoto('4924894'),
-  'breakup-clarity': buildWarmSquirclePhoto('5087593'),
-  'relationship-patterns': buildWarmSquirclePhoto('36813446'),
+  'love-forecast': '/icons/love-forecast.webp',
+  'love-compatibility': '/icons/compatibility.webp',
+  'birth-chart-matching': '/icons/chart-matching.webp',
+  'breakup-clarity': '/icons/breakup-closure.webp',
+  'relationship-patterns': '/icons/pattern-decoder.webp',
 
   // Money & Career
-  'wealth-blueprint': buildWarmSquirclePhoto('36714221'),
-  'career-navigator': buildWarmSquirclePhoto('8936769'),
-  'salary-negotiator': buildWarmSquirclePhoto('5717557'),
-  'jupiter-opportunities': buildWarmSquirclePhoto('11911820'),
+  'wealth-blueprint': '/icons/wealth-blueprint.webp',
+  'career-navigator': '/icons/career-navigator.webp',
+  'salary-negotiator': '/icons/salary-strategist.webp',
+  'jupiter-opportunities': '/icons/jupiter-windows.webp',
 
   // Mind & Wellness
-  'dream-interpreter': buildWarmSquirclePhoto('6832189'),
-  'affirmations-generator': buildWarmSquirclePhoto('6632216'),
+  'dream-interpreter': '/icons/dream-interpreter.webp',
+  'affirmations-generator': '/icons/affirmations.webp',
 };
 
 const FALLBACK_WARM_PHOTO_IDS = [
@@ -80,7 +80,7 @@ const FALLBACK_WARM_PHOTO_IDS = [
   '8936769',
 ] as const;
 
-function resolveAppPhotoUrl(slug: string, customIconUrl?: string | null): string {
+export function resolveAppPhotoUrl(slug: string, customIconUrl?: string | null): string {
   if (customIconUrl && customIconUrl.trim()) return customIconUrl;
   const mapped = APP_SQUIRCLE_PHOTO_BY_SLUG[slug];
   if (mapped) return mapped;
@@ -102,9 +102,38 @@ interface WarmPhotoAppCardProps {
   onToggleFavorite: (e: React.MouseEvent) => void;
   onOpen: () => void;
   delayMs?: number;
+  statusNode?: React.ReactNode;
 }
 
-const WarmPhotoAppCard: React.FC<WarmPhotoAppCardProps> = ({
+/**
+ * Reusable Celestial Crystal watch-glass icon wrapper.
+ * Keeps all optical finish, rim highlights, moving sheen, and press physics
+ * completely independent of the underlying full-bleed square artwork.
+ */
+export const CelestialCrystalIcon: React.FC<{
+  src: string;
+  sizeClassName?: string;
+}> = ({
+  src,
+  sizeClassName = 'h-[68px] w-[68px] sm:h-[74px] sm:w-[74px]',
+}) => (
+  <div className={`cc-crystal-icon ${sizeClassName} shrink-0`}>
+    <div className="cc-crystal-icon-clip">
+      <img
+        src={src}
+        alt=""
+        aria-hidden="true"
+        loading="lazy"
+        decoding="async"
+        referrerPolicy="no-referrer"
+        className="h-full w-full rounded-[inherit] object-cover transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.045] group-active:scale-[1.01] motion-reduce:transition-none"
+      />
+    </div>
+    <div aria-hidden="true" className="cc-crystal-icon-lens" />
+  </div>
+);
+
+export const WarmPhotoAppCard: React.FC<WarmPhotoAppCardProps> = ({
   title,
   subtitle,
   photoUrl,
@@ -112,70 +141,51 @@ const WarmPhotoAppCard: React.FC<WarmPhotoAppCardProps> = ({
   onToggleFavorite,
   onOpen,
   delayMs = 0,
+  statusNode,
 }) => (
   <article
-    className="group relative flex items-center gap-3.5 rounded-[20px] border border-[#3D3830]/[0.11] bg-[#FFFFFF] p-3.5 sm:p-4 shadow-[0_1px_2px_rgba(61,56,48,0.04),0_8px_20px_-14px_rgba(61,56,48,0.14)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#B8965A]/45 animate-cc-card-float min-w-0 h-full"
+    className="group relative flex items-center gap-3.5 sm:gap-4 rounded-[23px] border border-[#3D3830]/[0.11] bg-[#FDFBF7] p-3 sm:p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.88),0_2px_6px_-2px_rgba(61,56,48,0.06),0_10px_24px_-16px_rgba(61,56,48,0.18)] transition-[transform,box-shadow,border-color,background-color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 hover:border-[#B8965A]/40 hover:bg-[#FEFDFB] hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_6px_14px_-6px_rgba(61,56,48,0.10),0_16px_30px_-18px_rgba(61,56,48,0.22)] active:translate-y-0 active:scale-[0.992] active:duration-100 motion-reduce:transition-none animate-cc-card-float min-w-0 h-full"
     style={{ animationDelay: `${Math.min(delayMs, 360)}ms` }}
   >
     <button
       type="button"
       onClick={onOpen}
       aria-label={`Open ${title}`}
-      className="absolute inset-0 z-10 cursor-pointer rounded-[20px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
+      className="absolute inset-0 z-10 cursor-pointer rounded-[23px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
     />
 
-    {/* Smooth 3D photo squircle with lighter subtle warm brass glaze (no outer drop shadow) */}
-    <div
-      className="relative h-14 w-14 sm:h-[58px] sm:w-[58px] shrink-0 overflow-hidden rounded-[17px] isolate bg-[#EAE2D3] transition-transform duration-300 ease-out group-hover:-translate-y-0.5"
-      style={{ transform: 'translateZ(0)' }}
-    >
-      <img
-        src={photoUrl}
-        alt=""
-        aria-hidden="true"
-        loading="lazy"
-        decoding="async"
-        referrerPolicy="no-referrer"
-        className="h-full w-full object-cover scale-[1.04] saturate-[0.84] sepia-[0.14] contrast-[1.03] brightness-[0.98] transition-[transform,filter] duration-500 ease-out group-hover:scale-[1.09] group-hover:saturate-[0.96] group-hover:sepia-[0.04] group-hover:brightness-100"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[#8F6D42]/[0.11] mix-blend-multiply transition-opacity duration-300 group-hover:opacity-45"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 rounded-[inherit]"
-        style={{
-          background:
-            'linear-gradient(180deg, rgba(255,250,240,0.26) 0%, rgba(255,248,236,0.06) 28%, rgba(255,255,255,0) 56%, rgba(44,32,20,0.18) 100%)',
-          boxShadow:
-            'inset 0 1px 1px rgba(255,252,245,0.52), inset 0 -1.5px 2.5px rgba(48,36,22,0.20), inset 0 0 0 1px rgba(108,84,54,0.12)',
-        }}
-      />
-    </div>
+    <CelestialCrystalIcon src={photoUrl} />
 
-    <div className="min-w-0 flex-1 pointer-events-none">
-      <h3 className="font-sans text-[14.5px] sm:text-[15.5px] font-semibold tracking-[-0.015em] text-[#26221C] truncate">
+    <div className="min-w-0 flex-1 pr-1 pointer-events-none">
+      <h3 className="font-sans text-[15px] sm:text-[15.5px] font-medium tracking-[-0.015em] text-[#26221C] leading-snug">
         {title}
       </h3>
-      <p className="mt-0.5 text-[12px] leading-snug text-[#62594E] line-clamp-2">
+      <p className="mt-1 text-[12px] sm:text-[12.5px] leading-[1.42] text-[#635A4E] line-clamp-2">
         {subtitle}
       </p>
+      {statusNode ? <div className="mt-1">{statusNode}</div> : null}
     </div>
 
-    <button
-      type="button"
-      onClick={onToggleFavorite}
-      aria-pressed={isFavorite}
-      aria-label={isFavorite ? `Remove ${title} from favourites` : `Pin ${title} to favourites`}
-      className={`relative z-20 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition-all cursor-pointer ${
-        isFavorite
-          ? 'opacity-100 border-[#C26D5C]/35 bg-[#C26D5C]/10 text-[#B85A47]'
-          : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 border-[#3D3830]/10 bg-[#FAF7F2] text-[#8B8275] hover:text-[#B85A47]'
-      }`}
-    >
-      <Heart className={`h-3.5 w-3.5 ${isFavorite ? 'fill-current' : ''}`} />
-    </button>
+    <div className="flex flex-col items-center justify-between self-stretch py-0.5 shrink-0">
+      <button
+        type="button"
+        onClick={onToggleFavorite}
+        aria-pressed={isFavorite}
+        aria-label={isFavorite ? `Remove ${title} from favourites` : `Pin ${title} to favourites`}
+        className={`relative z-20 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A] ${
+          isFavorite
+            ? 'text-[#B85A47] hover:bg-[#C26D5C]/[0.10]'
+            : 'text-[#9A9082] hover:bg-[#C26D5C]/[0.08] hover:text-[#B85A47]'
+        }`}
+      >
+        <Heart className={`h-3.5 w-3.5 ${isFavorite ? 'fill-current' : ''}`} />
+      </button>
+
+      <ArrowRight
+        aria-hidden="true"
+        className="pointer-events-none h-3.5 w-3.5 text-[#9E9486]/75 transition-[transform,color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-0.5 group-hover:text-[#5E5447] motion-reduce:transition-none"
+      />
+    </div>
   </article>
 );
 
@@ -270,17 +280,17 @@ const AppsHub: React.FC = () => {
   const categoryTabs = useMemo(() => {
     const tabs: Array<{ id: string; label: string }> = [
       { id: 'all', label: 'All' },
-      { id: 'timing_trackers', label: 'Trackers' },
     ];
     if (favouriteApps.length > 0) {
       tabs.push({ id: 'favorites', label: `Favourites (${favouriteApps.length})` });
     }
+    tabs.push({ id: 'timing_trackers', label: 'Trackers' });
     for (const cat of DEFAULT_MINI_APP_CATEGORY_RECORDS) {
       if (!cat.isActive) continue;
       if (tabs.some((t) => t.id === cat.slug)) continue;
       tabs.push({ id: cat.slug, label: cat.label });
     }
-    tabs.push({ id: 'learn', label: 'Learn & Reflect' });
+    tabs.push({ id: 'learn', label: 'Birth Chart' });
     return tabs;
   }, [favouriteApps.length]);
 
@@ -315,6 +325,20 @@ const AppsHub: React.FC = () => {
       .filter((g) => g.entries.length > 0);
   }, [appEntries]);
 
+  const allAppsEntries = useMemo(() => {
+    const ordered: ExperienceEntry[] = [
+      ...timingEntries,
+      ...focusedMiniAppGroups.flatMap((g) => g.entries),
+      ...learnEntries,
+    ];
+    const seen = new Set<string>();
+    return ordered.filter((entry) => {
+      if (seen.has(entry.id)) return false;
+      seen.add(entry.id);
+      return true;
+    });
+  }, [timingEntries, focusedMiniAppGroups, learnEntries]);
+
   const searchResult = useMemo(
     () => searchExperienceDirectory(entries, searchQuery, 'apps'),
     [entries, searchQuery]
@@ -331,13 +355,11 @@ const AppsHub: React.FC = () => {
       return base.filter((e) => e.category === activeCategory);
     }
 
-    if (activeCategory === 'all') return appEntries;
+    if (activeCategory === 'all') return allAppsEntries;
     if (activeCategory === 'favorites') return appEntries.filter((e) => isFavorite(e.id));
     if (activeCategory === 'learn') return learnEntries;
     return appEntries.filter((e) => e.category === activeCategory);
-  }, [searchQuery, searchResult.appMatches, activeCategory, appEntries, isFavorite, learnEntries]);
-
-  const showCuratedShelves = !searchQuery.trim() && activeCategory === 'all';
+  }, [searchQuery, searchResult.appMatches, activeCategory, allAppsEntries, appEntries, isFavorite, learnEntries]);
 
   const getAppPhoto = (entry: ExperienceEntry) => {
     const def = entry.isMiniApp ? miniAppBySlug.get(entry.slug) : undefined;
@@ -442,213 +464,80 @@ const AppsHub: React.FC = () => {
         </div>
       </section>
 
-      {showCuratedShelves ? (
-        <div key="curated-all" className="space-y-8 sm:space-y-10">
-          {/* 1. Favourites Shelf (replaces Flagship) */}
-          <section className="space-y-3">
-            <div className="flex items-baseline justify-between gap-2">
-              <div className="flex items-baseline gap-2.5">
-                <h2 className="font-sans text-[17px] sm:text-[20px] font-bold text-[#2D2923] tracking-[-0.022em]">
-                  Favourites
-                </h2>
-                {favouriteApps.length > 0 && (
-                  <span className="font-mono text-xs tabular-nums text-[#6E665B]">
-                    {favouriteApps.length}
-                  </span>
-                )}
-              </div>
-              <span className="text-xs text-[#6E665B]">Pinned quick access</span>
-            </div>
-
-            {favouriteApps.length > 0 ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-3.5">
-                {favouriteApps.map((entry, idx) => (
-                  <WarmPhotoAppCard
-                    key={entry.id}
-                    title={entry.title}
-                    subtitle={entry.subtitle}
-                    photoUrl={getAppPhoto(entry)}
-                    isFavorite={isFavorite(entry.id)}
-                    onToggleFavorite={(e) => {
-                      e.stopPropagation();
-                      toggleFavorite(entry);
-                    }}
-                    onOpen={() => handleOpenEntry(entry)}
-                    delayMs={idx * 36}
-                  />
-                ))}
-              </div>
-            ) : (
-              <div className="rounded-[20px] border border-[#3D3830]/[0.10] bg-[#FDFBF7] px-4 py-4 flex items-center gap-3 text-[13px] text-[#62594E]">
-                <Heart className="h-4 w-4 text-[#B85A47]/70 shrink-0" aria-hidden="true" />
-                <span>Hover any app card and tap the heart to pin it here for quick access.</span>
-              </div>
-            )}
-          </section>
-
-          {/* 2. Timing & Trackers Shelf */}
-          <section className="space-y-3">
-            <div className="flex items-baseline justify-between gap-2">
-              <h2 className="font-sans text-[17px] sm:text-[20px] font-bold text-[#2D2923] tracking-[-0.022em]">
-                Timing &amp; Trackers
-              </h2>
-              <span className="text-xs text-[#6E665B]">Live cycles &amp; windows</span>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-3.5">
-              {timingEntries.map((entry, idx) => (
-                <WarmPhotoAppCard
-                  key={entry.id}
-                  title={entry.title}
-                  subtitle={entry.subtitle}
-                  photoUrl={getAppPhoto(entry)}
-                  isFavorite={isFavorite(entry.id)}
-                  onToggleFavorite={(e) => {
-                    e.stopPropagation();
-                    toggleFavorite(entry);
-                  }}
-                  onOpen={() => handleOpenEntry(entry)}
-                  delayMs={(idx + 1) * 36}
-                />
-              ))}
-            </div>
-          </section>
-
-          {/* 3. Focused Mini-Apps grouped by authoritative categories */}
-          {focusedMiniAppGroups.map((group) => (
-            <section key={group.slug} className="space-y-3">
-              <div className="flex items-baseline justify-between gap-2">
-                <div className="flex items-baseline gap-2.5">
-                  <h2 className="font-sans text-[17px] sm:text-[20px] font-bold text-[#2D2923] tracking-[-0.022em]">
-                    {group.label}
-                  </h2>
-                  <span className="font-mono text-xs tabular-nums text-[#6E665B]">
-                    {group.entries.length}
-                  </span>
-                </div>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-3.5">
-                {group.entries.map((entry, idx) => (
-                  <WarmPhotoAppCard
-                    key={entry.id}
-                    title={entry.title}
-                    subtitle={entry.subtitle}
-                    photoUrl={getAppPhoto(entry)}
-                    isFavorite={isFavorite(entry.id)}
-                    onToggleFavorite={(e) => {
-                      e.stopPropagation();
-                      toggleFavorite(entry);
-                    }}
-                    onOpen={() => handleOpenEntry(entry)}
-                    delayMs={idx * 36}
-                  />
-                ))}
-              </div>
-            </section>
-          ))}
-
-          {/* 4. Learn & Reflect Shelf */}
-          <section className="space-y-3">
-            <div className="flex items-baseline justify-between gap-2">
-              <h2 className="font-sans text-[17px] sm:text-[20px] font-bold text-[#2D2923] tracking-[-0.022em]">
-                Learn &amp; Reflect
-              </h2>
-              <span className="text-xs text-[#6E665B]">Study your placements plainly</span>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-3.5">
-              {learnEntries.map((entry, idx) => (
-                <WarmPhotoAppCard
-                  key={entry.id}
-                  title={entry.title}
-                  subtitle={entry.subtitle}
-                  photoUrl={getAppPhoto(entry)}
-                  isFavorite={isFavorite(entry.id)}
-                  onToggleFavorite={(e) => {
-                    e.stopPropagation();
-                    toggleFavorite(entry);
-                  }}
-                  onOpen={() => handleOpenEntry(entry)}
-                  delayMs={idx * 36}
-                />
-              ))}
-            </div>
-          </section>
-        </div>
-      ) : (
-        /* Filtered / Search Results View */
-        <section className="space-y-4">
+      {/* Unified Apps Grid (flat under All, filterable by category tabs & search) */}
+      <section className="space-y-4">
+        {searchQuery.trim() && (
           <div className="flex items-baseline justify-between gap-2">
             <h2 className="font-sans text-[17px] sm:text-[20px] font-bold text-[#2D2923] tracking-[-0.022em]">
-              {searchQuery.trim()
-                ? `Results for "${searchQuery.trim()}"`
-                : categoryTabs.find((t) => t.id === activeCategory)?.label || 'Apps'}
+              {`Results for "${searchQuery.trim()}"`}
             </h2>
             <span className="font-mono text-xs tabular-nums text-[#6E665B]">
               {filteredEntries.length}
             </span>
           </div>
+        )}
 
-          {filteredEntries.length === 0 ? (
-            <div className="rounded-[24px] border border-[rgba(61,56,48,0.12)] bg-[#FFFFFF] px-6 py-12 text-center space-y-3">
-              <h3 className="font-sans text-lg font-bold text-[#2D2923] tracking-[-0.02em]">
-                {activeCategory === 'favorites'
-                  ? 'No pinned app favourites yet'
-                  : 'No matching apps found'}
-              </h3>
-              <p className="text-xs sm:text-sm text-[#5C5449] max-w-md mx-auto leading-relaxed">
-                {activeCategory === 'favorites'
-                  ? 'Tap the heart on any app to pin it here and inside the Chat & Apps sidebar.'
-                  : 'Try everyday words like "money", "love", "today", or "career".'}
-              </p>
-              <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                {searchResult.crossScopeHint && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMode('chat');
-                      navigate('/app/consultants');
-                    }}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(184,150,90,0.45)] bg-[#F7F1E5] px-4 py-2 text-xs font-bold text-[#5C4A2C] cursor-pointer"
-                  >
-                    <span>{searchResult.crossScopeHint.count} found in Explore Chat</span>
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </button>
-                )}
+        {filteredEntries.length === 0 ? (
+          <div className="rounded-[24px] border border-[rgba(61,56,48,0.12)] bg-[#FFFFFF] px-6 py-12 text-center space-y-3">
+            <h3 className="font-sans text-lg font-bold text-[#2D2923] tracking-[-0.02em]">
+              {activeCategory === 'favorites'
+                ? 'No pinned app favourites yet'
+                : 'No matching apps found'}
+            </h3>
+            <p className="text-xs sm:text-sm text-[#5C5449] max-w-md mx-auto leading-relaxed">
+              {activeCategory === 'favorites'
+                ? 'Tap the heart on any app to pin it here and inside the Chat & Apps sidebar.'
+                : 'Try everyday words like "money", "love", "today", or "career".'}
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              {searchResult.crossScopeHint && (
                 <button
                   type="button"
                   onClick={() => {
-                    setSearchQuery('', 'apps');
-                    handleSelectCategory('all');
+                    setMode('chat');
+                    navigate('/app/consultants');
                   }}
-                  className="cc-obsidian-btn min-h-[36px] rounded-full px-5 py-2 text-xs font-semibold transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(184,150,90,0.45)] bg-[#F7F1E5] px-4 py-2 text-xs font-bold text-[#5C4A2C] cursor-pointer"
                 >
-                  View all apps
+                  <span>{searchResult.crossScopeHint.count} found in Explore Chat</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
                 </button>
-              </div>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('', 'apps');
+                  handleSelectCategory('all');
+                }}
+                className="cc-obsidian-btn min-h-[36px] rounded-full px-5 py-2 text-xs font-semibold transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
+              >
+                View all apps
+              </button>
             </div>
-          ) : (
-            <div
-              key={`${activeCategory}:${searchQuery.trim()}`}
-              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-3.5"
-            >
-              {filteredEntries.map((entry, idx) => (
-                <WarmPhotoAppCard
-                  key={`${activeCategory}:${entry.id}`}
-                  title={entry.title}
-                  subtitle={entry.subtitle}
-                  photoUrl={getAppPhoto(entry)}
-                  isFavorite={isFavorite(entry.id)}
-                  onToggleFavorite={(e) => {
-                    e.stopPropagation();
-                    toggleFavorite(entry);
-                  }}
-                  onOpen={() => handleOpenEntry(entry)}
-                  delayMs={idx * 36}
-                />
-              ))}
-            </div>
-          )}
-        </section>
-      )}
+          </div>
+        ) : (
+          <div
+            key={`${activeCategory}:${searchQuery.trim()}`}
+            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-3.5"
+          >
+            {filteredEntries.map((entry, idx) => (
+              <WarmPhotoAppCard
+                key={`${activeCategory}:${entry.id}`}
+                title={entry.title}
+                subtitle={entry.subtitle}
+                photoUrl={getAppPhoto(entry)}
+                isFavorite={isFavorite(entry.id)}
+                onToggleFavorite={(e) => {
+                  e.stopPropagation();
+                  toggleFavorite(entry);
+                }}
+                onOpen={() => handleOpenEntry(entry)}
+                delayMs={idx * 36}
+              />
+            ))}
+          </div>
+        )}
+      </section>
 
       {/* Subtle Footnote Directing Serious Practitioners to Separate Chart Intelligence Workspace */}
       <footer className="border-t border-[rgba(61,56,48,0.10)] pt-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#6E665B]">
