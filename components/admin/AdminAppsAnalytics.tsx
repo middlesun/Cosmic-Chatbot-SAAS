@@ -66,6 +66,22 @@ import {
 } from '../../lib/experienceTheme';
 import AppsImportExportModal from './AppsImportExportModal';
 import type { ModelChoiceOption } from './PromptLibraryManager';
+import { getBuiltInAppIconUrl } from '../app/AppsHub';
+import { resolveMigratedAssetUrl } from '../../lib/supabaseAssets';
+
+function resolveAdminAppDisplayIcon(
+  slug: string | null | undefined,
+  customIconUrl?: string | null
+): string | null {
+  const custom = typeof customIconUrl === 'string' ? customIconUrl.trim() : '';
+  if (custom) {
+    return resolveMigratedAssetUrl(custom) || custom;
+  }
+  const cleanSlug = typeof slug === 'string' ? slug.trim() : '';
+  if (!cleanSlug) return null;
+  const builtIn = getBuiltInAppIconUrl(cleanSlug);
+  return builtIn ? resolveMigratedAssetUrl(builtIn) || builtIn : null;
+}
 
 interface MiniAppOverrideConfig {
   enabled?: boolean;
@@ -388,6 +404,7 @@ const AdminAppsAnalytics: React.FC<AdminAppsAnalyticsProps> = ({
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [clearingSlug, setClearingSlug] = useState<string | null>(null);
+  const [togglingAppSlug, setTogglingAppSlug] = useState<string | null>(null);
   const [confirmClearAll, setConfirmClearAll] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -802,6 +819,83 @@ const AdminAppsAnalytics: React.FC<AdminAppsAnalyticsProps> = ({
       setError(err instanceof Error ? err.message : 'Unable to delete Mini-App');
     } finally {
       setDeletingApp(false);
+    }
+  };
+
+  const handleToggleAppActive = async (app: AdminMiniAppRecord, explicitNext?: boolean) => {
+    const nextActive = typeof explicitNext === 'boolean' ? explicitNext : !app.isActive;
+    if (togglingAppSlug) return;
+    setTogglingAppSlug(app.slug);
+    setError(null);
+    setFeedback(null);
+    try {
+      const token = await getAccessToken();
+      if (!token) throw new Error('Authentication required');
+      const res = await fetch(`/api/admin/apps/items/${encodeURIComponent(app.slug)}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ isActive: nextActive }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || 'Failed to update app status');
+
+      const savedApp = (json.app as AdminMiniAppRecord | undefined) || {
+        ...app,
+        isActive: nextActive,
+      };
+      setManagerData((prev) =>
+        prev
+          ? {
+              ...prev,
+              apps: prev.apps.map((item) => (item.slug === app.slug ? savedApp : item)),
+            }
+          : prev
+      );
+      setDraftConfig((prev) =>
+        prev
+          ? {
+              ...prev,
+              overrides: {
+                ...prev.overrides,
+                [app.slug]: {
+                  ...(prev.overrides[app.slug] || {}),
+                  enabled: savedApp.isActive,
+                },
+              },
+            }
+          : prev
+      );
+      setData((prev) => {
+        if (!prev) return prev;
+        const perApp = prev.perApp.map((row) =>
+          row.slug === app.slug ? { ...row, enabled: savedApp.isActive } : row
+        );
+        return {
+          ...prev,
+          perApp,
+          summary: {
+            ...prev.summary,
+            activeAppsCount: perApp.filter((r) => r.enabled).length,
+          },
+        };
+      });
+      setEditorDraft((prev) =>
+        prev && prev.slug === app.slug && !isCreatingNew
+          ? { ...prev, isActive: savedApp.isActive }
+          : prev
+      );
+      setFeedback(
+        savedApp.isActive
+          ? `"${savedApp.title}" is now enabled in the user catalog.`
+          : `"${savedApp.title}" is now disabled (hidden from users).`
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to update app visibility');
+    } finally {
+      setTogglingAppSlug(null);
     }
   };
 
@@ -1594,18 +1688,21 @@ const AdminAppsAnalytics: React.FC<AdminAppsAnalyticsProps> = ({
                           className={`h-9 w-9 rounded-xl border overflow-hidden flex items-center justify-center shrink-0 ${
                             app.isActive
                               ? 'bg-[#FAF7F2] border-[#3D3830]/15 text-[#3D3830]'
-                              : 'bg-[#F1ECE3] border-[#3D3830]/10 text-[#8B8275] opacity-70'
+                              : 'bg-[#F1ECE3] border-[#3D3830]/10 text-[#8B8275] opacity-65 grayscale-[35%]'
                           }`}
                         >
-                          {app.iconUrl ? (
-                            <img
-                              src={app.iconUrl}
-                              alt={`${app.title} icon`}
-                              className="h-full w-full object-cover"
-                            />
-                          ) : (
-                            renderMiniAppIcon(app.iconKey, 'h-4 w-4')
-                          )}
+                          {(() => {
+                            const displayIcon = resolveAdminAppDisplayIcon(app.slug, app.iconUrl);
+                            return displayIcon ? (
+                              <img
+                                src={displayIcon}
+                                alt={`${app.title} icon`}
+                                className="h-full w-full object-cover"
+                              />
+                            ) : (
+                              renderMiniAppIcon(app.iconKey, 'h-4 w-4')
+                            );
+                          })()}
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5">
@@ -1632,28 +1729,51 @@ const AdminAppsAnalytics: React.FC<AdminAppsAnalyticsProps> = ({
                         </div>
                       </button>
 
-                      {canReorderApps && (
-                        <div className="flex items-center gap-1 shrink-0">
-                          <button
-                            type="button"
-                            disabled={fullIndex === 0 || reorderingApps}
-                            onClick={() => void handleMoveApp(fullIndex, -1)}
-                            aria-label={`Move ${app.title} up`}
-                            className="h-7 w-7 rounded-lg border border-[#3D3830]/12 bg-[#FAF7F2] flex items-center justify-center text-[#5C5449] hover:text-[#3D3830] hover:bg-[#EAE3D7] disabled:opacity-30 cursor-pointer disabled:cursor-default"
-                          >
-                            <ArrowUp className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={fullIndex === managerData.apps.length - 1 || reorderingApps}
-                            onClick={() => void handleMoveApp(fullIndex, 1)}
-                            aria-label={`Move ${app.title} down`}
-                            className="h-7 w-7 rounded-lg border border-[#3D3830]/12 bg-[#FAF7F2] flex items-center justify-center text-[#5C5449] hover:text-[#3D3830] hover:bg-[#EAE3D7] disabled:opacity-30 cursor-pointer disabled:cursor-default"
-                          >
-                            <ArrowDown className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      )}
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={app.isActive}
+                          aria-label={`${app.isActive ? 'Disable' : 'Enable'} ${app.title}`}
+                          title={app.isActive ? 'Enabled — click to disable' : 'Disabled — click to enable'}
+                          disabled={togglingAppSlug === app.slug}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleToggleAppActive(app);
+                          }}
+                          className={`relative inline-flex h-5 w-9 items-center rounded-full p-0.5 transition-colors shrink-0 cursor-pointer disabled:opacity-50 ${
+                            app.isActive ? 'bg-[#4A453D]' : 'bg-[#D6CEC0]'
+                          }`}
+                        >
+                          <span
+                            className={`h-4 w-4 rounded-full bg-[#FDFBF7] shadow-xs transition-transform ${
+                              app.isActive ? 'translate-x-4' : 'translate-x-0'
+                            }`}
+                          />
+                        </button>
+                        {canReorderApps && (
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              disabled={fullIndex === 0 || reorderingApps}
+                              onClick={() => void handleMoveApp(fullIndex, -1)}
+                              aria-label={`Move ${app.title} up`}
+                              className="h-7 w-7 rounded-lg border border-[#3D3830]/12 bg-[#FAF7F2] flex items-center justify-center text-[#5C5449] hover:text-[#3D3830] hover:bg-[#EAE3D7] disabled:opacity-30 cursor-pointer disabled:cursor-default"
+                            >
+                              <ArrowUp className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={fullIndex === managerData.apps.length - 1 || reorderingApps}
+                              onClick={() => void handleMoveApp(fullIndex, 1)}
+                              aria-label={`Move ${app.title} down`}
+                              className="h-7 w-7 rounded-lg border border-[#3D3830]/12 bg-[#FAF7F2] flex items-center justify-center text-[#5C5449] hover:text-[#3D3830] hover:bg-[#EAE3D7] disabled:opacity-30 cursor-pointer disabled:cursor-default"
+                            >
+                              <ArrowDown className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     </div>
                   );
                 })
@@ -1673,15 +1793,21 @@ const AdminAppsAnalytics: React.FC<AdminAppsAnalyticsProps> = ({
                 <div className="p-5 sm:p-6 border-b border-[#3D3830]/10 flex flex-wrap items-start justify-between gap-4">
                   <div className="flex items-center gap-3.5 min-w-0">
                     <div className="h-11 w-11 rounded-2xl overflow-hidden bg-[#F1ECE3] border border-[#3D3830]/12 flex items-center justify-center text-[#3D3830] shrink-0">
-                      {editorDraft.iconUrl.trim() ? (
-                        <img
-                          src={editorDraft.iconUrl.trim()}
-                          alt={`${editorDraft.title || 'App'} icon`}
-                          className="h-full w-full object-cover"
-                        />
-                      ) : (
-                        renderMiniAppIcon(editorDraft.iconKey, 'h-5 w-5')
-                      )}
+                      {(() => {
+                        const headerIcon = resolveAdminAppDisplayIcon(
+                          selectedApp?.slug || editorDraft.slug,
+                          editorDraft.iconUrl
+                        );
+                        return headerIcon ? (
+                          <img
+                            src={headerIcon}
+                            alt={`${editorDraft.title || 'App'} icon`}
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          renderMiniAppIcon(editorDraft.iconKey, 'h-5 w-5')
+                        );
+                      })()}
                     </div>
                     <div className="min-w-0">
                       <h2 className="font-cc-display text-2xl font-medium text-[#3D3830] truncate">
@@ -1698,6 +1824,44 @@ const AdminAppsAnalytics: React.FC<AdminAppsAnalyticsProps> = ({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={editorDraft.isActive}
+                      disabled={!isCreatingNew && selectedApp ? togglingAppSlug === selectedApp.slug : false}
+                      onClick={() => {
+                        if (!isCreatingNew && selectedApp) {
+                          void handleToggleAppActive(selectedApp, !editorDraft.isActive);
+                        } else {
+                          setEditorDraft({ ...editorDraft, isActive: !editorDraft.isActive });
+                        }
+                      }}
+                      className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer disabled:opacity-50 ${
+                        editorDraft.isActive
+                          ? 'border-[#3D3830]/18 bg-[#FAF7F2] text-[#3D3830] hover:bg-[#F1ECE3]'
+                          : 'border-[#7A3E36]/25 bg-[#F6ECE9] text-[#7A3E36] hover:bg-[#EFDFDB]'
+                      }`}
+                    >
+                      <span
+                        className={`relative inline-flex h-4 w-7 items-center rounded-full p-0.5 transition-colors ${
+                          editorDraft.isActive ? 'bg-[#4A453D]' : 'bg-[#C9BEB0]'
+                        }`}
+                      >
+                        <span
+                          className={`h-3 w-3 rounded-full bg-[#FDFBF7] shadow-xs transition-transform ${
+                            editorDraft.isActive ? 'translate-x-3' : 'translate-x-0'
+                          }`}
+                        />
+                      </span>
+                      <span>
+                        {!isCreatingNew && selectedApp && togglingAppSlug === selectedApp.slug
+                          ? 'Updating...'
+                          : editorDraft.isActive
+                          ? 'Enabled'
+                          : 'Disabled'}
+                      </span>
+                    </button>
+
                     {!isCreatingNew && selectedApp && selectedApp.cacheScope !== 'none' && (
                       <button
                         type="button"
@@ -1777,6 +1941,184 @@ const AdminAppsAnalytics: React.FC<AdminAppsAnalyticsProps> = ({
                 <div className="p-5 sm:p-6 space-y-6">
                   {editorTab === 'general' ? (
                     <div className="space-y-5">
+                      {/* App Icon (DP) Manager — surfaced at top of General & Experience */}
+                      {(() => {
+                        const effectiveSlug = selectedApp?.slug || editorDraft.slug;
+                        const hasCustomIcon = Boolean(editorDraft.iconUrl.trim());
+                        const defaultBuiltInIcon = effectiveSlug ? getBuiltInAppIconUrl(effectiveSlug) : null;
+                        const previewIcon = resolveAdminAppDisplayIcon(effectiveSlug, editorDraft.iconUrl);
+                        const sourceLabel = hasCustomIcon
+                          ? 'Custom DP'
+                          : defaultBuiltInIcon
+                          ? 'Default Supabase DP'
+                          : 'Fallback Vector Icon';
+
+                        return (
+                          <div className="space-y-2.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-2">
+                                <label className="block text-xs font-medium text-[#5C5449]">
+                                  App Icon (DP)
+                                </label>
+                                <span
+                                  className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                                    hasCustomIcon
+                                      ? 'bg-[#B8965A]/15 text-[#7B5D2E]'
+                                      : defaultBuiltInIcon
+                                      ? 'bg-[#EAE3D7] text-[#5C5449]'
+                                      : 'bg-[#F1ECE3] text-[#8B8275]'
+                                  }`}
+                                >
+                                  {sourceLabel}
+                                </span>
+                              </div>
+                              {hasCustomIcon && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setAppIconUploadError(null);
+                                    setEditorDraft({ ...editorDraft, iconUrl: '' });
+                                  }}
+                                  className="inline-flex items-center gap-1 rounded-full border border-[#3D3830]/15 bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-medium text-[#7A3E36] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
+                                >
+                                  <X className="h-3 w-3" />
+                                  <span>{defaultBuiltInIcon ? 'Reset to Default DP' : 'Clear Image'}</span>
+                                </button>
+                              )}
+                            </div>
+
+                            <div className="flex flex-col sm:flex-row sm:items-center gap-3 rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2] p-3">
+                              <div
+                                className="h-14 w-14 rounded-2xl overflow-hidden bg-[#F1ECE3] flex items-center justify-center text-[#5C5449] shrink-0"
+                                style={{
+                                  boxShadow:
+                                    '0 3px 8px rgba(61,56,48,0.14), inset 0 1px 0 rgba(255,252,245,0.7), inset 0 0 0 1px rgba(184,150,90,0.32)',
+                                }}
+                              >
+                                {previewIcon ? (
+                                  <img
+                                    src={previewIcon}
+                                    alt="App icon preview"
+                                    className="h-full w-full object-cover"
+                                  />
+                                ) : (
+                                  renderMiniAppIcon(editorDraft.iconKey, 'h-6 w-6')
+                                )}
+                              </div>
+
+                              <div className="flex-1 min-w-0 space-y-2">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <label className="inline-flex items-center gap-1.5 rounded-full bg-[#4A453D] px-3.5 py-1.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors cursor-pointer">
+                                    <Upload className="h-3.5 w-3.5" />
+                                    <span>{uploadingAppIcon ? 'Processing…' : 'Upload App Icon'}</span>
+                                    <input
+                                      type="file"
+                                      accept="image/png,image/jpeg,image/webp"
+                                      className="hidden"
+                                      disabled={uploadingAppIcon}
+                                      onChange={async (e) => {
+                                        const file = e.target.files?.[0];
+                                        e.target.value = '';
+                                        if (!file) return;
+                                        setAppIconUploadError(null);
+                                        if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+                                          setAppIconUploadError('Please upload a PNG, JPEG, or WebP icon image.');
+                                          return;
+                                        }
+                                        setUploadingAppIcon(true);
+                                        try {
+                                          const objectUrl = URL.createObjectURL(file);
+                                          const dataUrl = await new Promise<string>((resolve, reject) => {
+                                            const img = new Image();
+                                            img.onload = () => {
+                                              try {
+                                                const size = 320;
+                                                const canvas = document.createElement('canvas');
+                                                canvas.width = size;
+                                                canvas.height = size;
+                                                const ctx = canvas.getContext('2d');
+                                                if (!ctx) {
+                                                  reject(new Error('Canvas context unavailable'));
+                                                  return;
+                                                }
+                                                const minSide = Math.min(img.width, img.height);
+                                                const sx = Math.max(0, (img.width - minSide) / 2);
+                                                const sy = Math.max(0, (img.height - minSide) / 2);
+                                                ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+                                                let encoded = canvas.toDataURL('image/webp', 0.86);
+                                                if (!encoded.startsWith('data:image/webp')) {
+                                                  encoded = canvas.toDataURL('image/jpeg', 0.88);
+                                                }
+                                                resolve(encoded);
+                                              } catch (err) {
+                                                reject(err);
+                                              } finally {
+                                                URL.revokeObjectURL(objectUrl);
+                                              }
+                                            };
+                                            img.onerror = () => {
+                                              URL.revokeObjectURL(objectUrl);
+                                              reject(new Error('Could not decode selected image.'));
+                                            };
+                                            img.src = objectUrl;
+                                          });
+                                          const token = await getAccessToken();
+                                          if (!token) throw new Error('Admin session required.');
+                                          const res = await fetch('/api/admin/apps/upload-icon', {
+                                            method: 'POST',
+                                            headers: {
+                                              'Content-Type': 'application/json',
+                                              Authorization: `Bearer ${token}`,
+                                            },
+                                            body: JSON.stringify({ dataUrl }),
+                                          });
+                                          const body = await res.json().catch(() => ({}));
+                                          if (!res.ok || !body.icon_url) {
+                                            throw new Error(body.error || 'Failed to upload app icon.');
+                                          }
+                                          setEditorDraft((prev) =>
+                                            prev ? { ...prev, iconUrl: body.icon_url } : prev
+                                          );
+                                          setFeedback('App icon cropped (320×320) and attached — click Save Changes to apply.');
+                                        } catch (err) {
+                                          setAppIconUploadError(
+                                            err instanceof Error ? err.message : 'App icon upload failed.'
+                                          );
+                                        } finally {
+                                          setUploadingAppIcon(false);
+                                        }
+                                      }}
+                                    />
+                                  </label>
+                                  <span className="text-[11px] text-[#8B8275]">
+                                    PNG, JPEG, or WebP · auto-cropped square · click Save Changes to publish
+                                  </span>
+                                </div>
+
+                                <input
+                                  type="text"
+                                  value={editorDraft.iconUrl}
+                                  onChange={(e) => {
+                                    setAppIconUploadError(null);
+                                    setEditorDraft({ ...editorDraft, iconUrl: e.target.value });
+                                  }}
+                                  placeholder={
+                                    defaultBuiltInIcon
+                                      ? `Using default DP (${defaultBuiltInIcon}) — paste URL to override`
+                                      : 'Or paste an image URL (https://...)'
+                                  }
+                                  className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] px-3 py-1.5 text-xs text-[#3D3830] placeholder:text-[#8B8275] focus:outline-none focus:ring-1 focus:ring-[#B8965A]"
+                                />
+
+                                {appIconUploadError && (
+                                  <p className="text-[11px] text-[#7A3E36]">{appIconUploadError}</p>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })()}
+
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div className="space-y-1.5">
                           <label className="block text-xs font-medium text-[#5C5449]">
@@ -2085,153 +2427,6 @@ const AdminAppsAnalytics: React.FC<AdminAppsAnalyticsProps> = ({
                             </div>
                           </div>
                         )}
-
-                      {/* Custom App Icon Image Upload (separate from Companions) */}
-                      <div className="space-y-2.5">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <label className="block text-xs font-medium text-[#5C5449]">
-                            Custom App Icon Image (optional — falls back to icon below)
-                          </label>
-                          {editorDraft.iconUrl.trim() && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setAppIconUploadError(null);
-                                setEditorDraft({ ...editorDraft, iconUrl: '' });
-                              }}
-                              className="inline-flex items-center gap-1 rounded-full border border-[#3D3830]/15 bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-medium text-[#7A3E36] hover:bg-[#F1ECE3] transition-colors cursor-pointer"
-                            >
-                              <X className="h-3 w-3" />
-                              <span>Clear Image</span>
-                            </button>
-                          )}
-                        </div>
-
-                        <div className="flex flex-col sm:flex-row sm:items-center gap-3 rounded-2xl border border-[#3D3830]/12 bg-[#FAF7F2] p-3">
-                          <div
-                            className="h-14 w-14 rounded-2xl overflow-hidden bg-[#F1ECE3] flex items-center justify-center text-[#5C5449] shrink-0"
-                            style={{
-                              boxShadow:
-                                '0 3px 8px rgba(61,56,48,0.14), inset 0 1px 0 rgba(255,252,245,0.7), inset 0 0 0 1px rgba(184,150,90,0.32)',
-                            }}
-                          >
-                            {editorDraft.iconUrl.trim() ? (
-                              <img
-                                src={editorDraft.iconUrl.trim()}
-                                alt="App icon preview"
-                                className="h-full w-full object-cover"
-                              />
-                            ) : (
-                              renderMiniAppIcon(editorDraft.iconKey, 'h-6 w-6')
-                            )}
-                          </div>
-
-                          <div className="flex-1 min-w-0 space-y-2">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <label className="inline-flex items-center gap-1.5 rounded-full bg-[#4A453D] px-3.5 py-1.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] transition-colors cursor-pointer">
-                                <Upload className="h-3.5 w-3.5" />
-                                <span>{uploadingAppIcon ? 'Processing…' : 'Upload App Icon'}</span>
-                                <input
-                                  type="file"
-                                  accept="image/png,image/jpeg,image/webp"
-                                  className="hidden"
-                                  disabled={uploadingAppIcon}
-                                  onChange={async (e) => {
-                                    const file = e.target.files?.[0];
-                                    e.target.value = '';
-                                    if (!file) return;
-                                    setAppIconUploadError(null);
-                                    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
-                                      setAppIconUploadError('Please upload a PNG, JPEG, or WebP icon image.');
-                                      return;
-                                    }
-                                    setUploadingAppIcon(true);
-                                    try {
-                                      const objectUrl = URL.createObjectURL(file);
-                                      const dataUrl = await new Promise<string>((resolve, reject) => {
-                                        const img = new Image();
-                                        img.onload = () => {
-                                          try {
-                                            const size = 320;
-                                            const canvas = document.createElement('canvas');
-                                            canvas.width = size;
-                                            canvas.height = size;
-                                            const ctx = canvas.getContext('2d');
-                                            if (!ctx) {
-                                              reject(new Error('Canvas context unavailable'));
-                                              return;
-                                            }
-                                            const minSide = Math.min(img.width, img.height);
-                                            const sx = Math.max(0, (img.width - minSide) / 2);
-                                            const sy = Math.max(0, (img.height - minSide) / 2);
-                                            ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
-                                            let encoded = canvas.toDataURL('image/webp', 0.86);
-                                            if (!encoded.startsWith('data:image/webp')) {
-                                              encoded = canvas.toDataURL('image/jpeg', 0.88);
-                                            }
-                                            resolve(encoded);
-                                          } catch (err) {
-                                            reject(err);
-                                          } finally {
-                                            URL.revokeObjectURL(objectUrl);
-                                          }
-                                        };
-                                        img.onerror = () => {
-                                          URL.revokeObjectURL(objectUrl);
-                                          reject(new Error('Could not decode selected image.'));
-                                        };
-                                        img.src = objectUrl;
-                                      });
-                                      const token = await getAccessToken();
-                                      if (!token) throw new Error('Admin session required.');
-                                      const res = await fetch('/api/admin/apps/upload-icon', {
-                                        method: 'POST',
-                                        headers: {
-                                          'Content-Type': 'application/json',
-                                          Authorization: `Bearer ${token}`,
-                                        },
-                                        body: JSON.stringify({ dataUrl }),
-                                      });
-                                      const body = await res.json().catch(() => ({}));
-                                      if (!res.ok || !body.icon_url) {
-                                        throw new Error(body.error || 'Failed to upload app icon.');
-                                      }
-                                      setEditorDraft((prev) =>
-                                        prev ? { ...prev, iconUrl: body.icon_url } : prev
-                                      );
-                                      setFeedback('App icon cropped (320×320) and attached — click Save Changes to apply.');
-                                    } catch (err) {
-                                      setAppIconUploadError(
-                                        err instanceof Error ? err.message : 'App icon upload failed.'
-                                      );
-                                    } finally {
-                                      setUploadingAppIcon(false);
-                                    }
-                                  }}
-                                />
-                              </label>
-                              <span className="text-[11px] text-[#8B8275]">
-                                PNG, JPEG, or WebP · auto-cropped square (under 250KB)
-                              </span>
-                            </div>
-
-                            <input
-                              type="text"
-                              value={editorDraft.iconUrl}
-                              onChange={(e) => {
-                                setAppIconUploadError(null);
-                                setEditorDraft({ ...editorDraft, iconUrl: e.target.value });
-                              }}
-                              placeholder="Or paste an image URL (https://...)"
-                              className="w-full rounded-xl border border-[#3D3830]/15 bg-[#FDFBF7] px-3 py-1.5 text-xs text-[#3D3830] placeholder:text-[#8B8275] focus:outline-none focus:ring-1 focus:ring-[#B8965A]"
-                            />
-
-                            {appIconUploadError && (
-                              <p className="text-[11px] text-[#7A3E36]">{appIconUploadError}</p>
-                            )}
-                          </div>
-                        </div>
-                      </div>
 
                       {/* Icon Picker Grid */}
                       <div className="space-y-2">

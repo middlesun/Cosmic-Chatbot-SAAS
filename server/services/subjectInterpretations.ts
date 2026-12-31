@@ -54,7 +54,8 @@ import {
 import { translateChatMessageContent } from './chatTranslation';
 import {
   loadNatalMarkdownSelectively,
-  loadTemporalSnapshotColumns,
+  loadTemporalMarkdownSelectively,
+  regenerateAndPersistTemporalMarkdown,
 } from './chartIntelligenceSnapshotStore';
 import {
   OpenRouterHttpError,
@@ -1536,12 +1537,27 @@ async function runInterpretationGenerationJob(params: {
           'micro'
         ),
         shouldLoadTemporal
-          ? loadTemporalSnapshotColumns({
-              profileId: params.profile.id,
-              userId: params.userId,
-              targetDateIso: params.targetDateIso,
-              columns: 'temporal_md',
-            }).catch(() => null)
+          ? (async () => {
+              const freshness = {
+                profileUpdatedAt: params.profile.updated_at ?? null,
+                analyticalUpdatedAt: params.profile.analytical_updated_at ?? null,
+              };
+              const cached = await loadTemporalMarkdownSelectively({
+                profileId: params.profile.id,
+                userId: params.userId,
+                freshnessExpectation: freshness,
+                targetDateIso: params.targetDateIso,
+                mode: 'micro',
+              });
+              if (cached?.markdown?.trim()) return cached;
+              return regenerateAndPersistTemporalMarkdown({
+                profileId: params.profile.id,
+                userId: params.userId,
+                freshnessExpectation: freshness,
+                targetDateIso: params.targetDateIso,
+                mode: 'micro',
+              });
+            })().catch(() => null)
           : Promise.resolve(null),
         configuredNatalModSlug
           ? resolveMasterPromptFromDb(configuredNatalModSlug)
@@ -1574,10 +1590,8 @@ async function runInterpretationGenerationJob(params: {
 
     const natalMarkdown = natalMdRes?.markdown?.trim() || '';
     const temporalMarkdown =
-      shouldLoadTemporal &&
-      temporalSnap &&
-      typeof (temporalSnap as { temporal_md?: unknown }).temporal_md === 'string'
-        ? String((temporalSnap as { temporal_md?: string }).temporal_md).trim()
+      shouldLoadTemporal && temporalSnap?.markdown
+        ? temporalSnap.markdown.trim()
         : '';
     const hasTemporalSnapshot = temporalMarkdown.length > 0;
 

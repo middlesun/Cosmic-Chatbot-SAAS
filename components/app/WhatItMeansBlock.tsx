@@ -94,6 +94,10 @@ export interface WhatItMeansBlockProps {
   actionsClassName?: string;
   /** Allow primary button to flex on narrow screens for balanced two-button bars. */
   stretchActions?: boolean;
+  /** Place action button bar at the top (default) or bottom of the block. */
+  actionsPlacement?: 'top' | 'bottom';
+  /** Render smaller, borderless buttons (ideal for dark glass Dasha period panels). */
+  subtleActions?: boolean;
   className?: string;
 }
 
@@ -112,16 +116,33 @@ export function getObservatoryActionButtonClass(params: {
   role: ObservatoryActionRole;
   theme?: WhatItMeansThemeVariant;
   compact?: boolean;
+  subtle?: boolean;
 }): string {
   const theme = params.theme || 'ivory';
-  const sizeClass = params.compact
-    ? 'min-h-[40px] px-3.5 py-2 text-xs'
-    : 'min-h-[44px] px-4 sm:px-5 py-2.5 text-[13px]';
+  const sizeClass = params.subtle
+    ? 'min-h-[30px] px-2.5 py-1 text-[11px] gap-1.5'
+    : params.compact
+    ? 'min-h-[40px] px-3.5 py-2 text-xs gap-2'
+    : 'min-h-[44px] px-4 sm:px-5 py-2.5 text-[13px] gap-2';
+  const borderBase = params.subtle ? 'border-0' : 'border';
   const baseClass =
-    'max-w-full inline-flex items-center justify-center gap-2 rounded-full border font-bold tracking-[0.01em] leading-none whitespace-nowrap shrink-0 cursor-pointer select-none transition-all duration-150 ease-out hover:-translate-y-[1px] active:translate-y-[1px] motion-reduce:transform-none disabled:opacity-55 disabled:cursor-not-allowed disabled:hover:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-2';
+    `max-w-full inline-flex items-center justify-center rounded-full ${borderBase} font-semibold tracking-[0.01em] leading-none whitespace-nowrap shrink-0 cursor-pointer select-none transition-all duration-150 ease-out hover:-translate-y-[1px] active:translate-y-[1px] motion-reduce:transform-none disabled:opacity-55 disabled:cursor-not-allowed disabled:hover:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-2`;
 
   if (theme === 'violet') {
     const focusViolet = 'focus-visible:outline-[#E0BF7A]';
+    if (params.subtle) {
+      switch (params.role) {
+        case 'videos':
+          return `${baseClass} ${sizeClass} ${focusViolet} bg-[#2F2644]/90 text-[#EAE3D7] hover:bg-[#3B3054] hover:text-[#FAF7F2]`;
+        case 'interpretSaved':
+          return `${baseClass} ${sizeClass} ${focusViolet} bg-[#1E4036]/95 text-[#D8FCE9] hover:bg-[#255044]`;
+        case 'interpretActive':
+        case 'interpret':
+          return `${baseClass} ${sizeClass} ${focusViolet} bg-[#3B2E54]/95 text-[#FAF7F2] hover:bg-[#493A68]`;
+        case 'council':
+          return `${baseClass} ${sizeClass} ${focusViolet} bg-gradient-to-b from-[#E6C580] to-[#C29A52] text-[#1E182B] hover:brightness-[1.04]`;
+      }
+    }
     switch (params.role) {
       case 'videos':
         return `${baseClass} ${sizeClass} ${focusViolet} border-[#E0BF7A]/28 bg-gradient-to-b from-[#3A2F52]/95 to-[#271F3A]/95 text-[#FAF7F2] shadow-[inset_0_1px_0_rgba(255,244,225,0.18),0_2px_0_rgba(14,10,24,0.85),0_7px_16px_-6px_rgba(6,4,14,0.65)] hover:from-[#453861] hover:to-[#2F2546] hover:border-[#E0BF7A]/45 active:shadow-[inset_0_1px_2px_rgba(10,7,18,0.55),0_1px_0_rgba(14,10,24,0.75)]`;
@@ -154,8 +175,13 @@ export function getObservatoryActionIconClass(params: {
   role: ObservatoryActionRole;
   theme?: WhatItMeansThemeVariant;
   compact?: boolean;
+  subtle?: boolean;
 }): string {
-  const size = params.compact ? 'h-3.5 w-3.5 shrink-0' : 'h-4 w-4 shrink-0';
+  const size = params.subtle
+    ? 'h-3 w-3 shrink-0'
+    : params.compact
+    ? 'h-3.5 w-3.5 shrink-0'
+    : 'h-4 w-4 shrink-0';
   if (params.theme === 'violet') {
     if (params.role === 'interpretSaved') return `${size} text-[#7EE0B0]`;
     if (params.role === 'council') return `${size} text-[#1E182B]`;
@@ -542,6 +568,8 @@ export const WhatItMeansBlock: React.FC<WhatItMeansBlockProps> = ({
   showTeaser = false,
   actionsClassName,
   stretchActions = false,
+  actionsPlacement = 'top',
+  subtleActions = false,
   className = '',
 }) => {
   const { appUser, isPreviewMode: authPreviewMode, getAccessToken } = useAuth();
@@ -1131,6 +1159,7 @@ export const WhatItMeansBlock: React.FC<WhatItMeansBlockProps> = ({
         role: triggerRole,
         theme: themeVariant,
         compact,
+        subtle: subtleActions,
       })}
     >
       {isBusy ? (
@@ -1139,6 +1168,7 @@ export const WhatItMeansBlock: React.FC<WhatItMeansBlockProps> = ({
             role: triggerRole,
             theme: themeVariant,
             compact,
+            subtle: subtleActions,
           })}`}
           aria-hidden="true"
         />
@@ -1148,6 +1178,7 @@ export const WhatItMeansBlock: React.FC<WhatItMeansBlockProps> = ({
             role: triggerRole,
             theme: themeVariant,
             compact,
+            subtle: subtleActions,
           })}
           aria-hidden="true"
         />
@@ -1429,28 +1460,30 @@ export const WhatItMeansBlock: React.FC<WhatItMeansBlockProps> = ({
 
   return (
     <div className={`min-w-0 max-w-full ${className}`}>
-      {headerSlot ? (
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 min-w-0">
-          <div className="min-w-0">{headerSlot}</div>
-          <div
-            className={
-              actionsClassName ||
-              'flex flex-wrap items-center gap-2 shrink-0 md:justify-end min-w-0'
-            }
-          >
+      {actionsPlacement !== 'bottom' && (
+        headerSlot ? (
+          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 min-w-0">
+            <div className="min-w-0">{headerSlot}</div>
+            <div
+              className={
+                actionsClassName ||
+                'flex flex-wrap items-center gap-2 shrink-0 md:justify-end min-w-0'
+              }
+            >
+              {leadingAction}
+              {triggerButton}
+              {trailingAction}
+            </div>
+          </div>
+        ) : hasSiblingBar ? (
+          <div className={actionsClassName || 'flex flex-wrap items-center gap-2 min-w-0'}>
             {leadingAction}
             {triggerButton}
             {trailingAction}
           </div>
-        </div>
-      ) : hasSiblingBar ? (
-        <div className={actionsClassName || 'flex flex-wrap items-center gap-2 min-w-0'}>
-          {leadingAction}
-          {triggerButton}
-          {trailingAction}
-        </div>
-      ) : (
-        triggerButton
+        ) : (
+          triggerButton
+        )
       )}
 
       {/* Quiet 2-line teaser strip in sheet mode once reading is saved */}
@@ -1704,6 +1737,14 @@ export const WhatItMeansBlock: React.FC<WhatItMeansBlockProps> = ({
               )}
             </div>
           )}
+        </div>
+      )}
+
+      {actionsPlacement === 'bottom' && (
+        <div className={actionsClassName || 'mt-2.5 flex flex-wrap items-center justify-end gap-1.5 min-w-0'}>
+          {leadingAction}
+          {triggerButton}
+          {trailingAction}
         </div>
       )}
 

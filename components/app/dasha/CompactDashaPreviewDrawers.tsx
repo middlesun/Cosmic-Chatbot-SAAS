@@ -181,7 +181,7 @@ export const DashaPeriodInterpretationPanel: React.FC<
   if (!batch.isVisible) {
     if (!leadingAction && !askCouncilAction) return null;
     return (
-      <div className={`flex flex-wrap items-center gap-2 min-w-0 ${className}`}>
+      <div className={`flex flex-wrap items-center justify-end gap-1.5 min-w-0 ${className}`}>
         {leadingAction}
         {askCouncilAction}
       </div>
@@ -278,6 +278,9 @@ export const DashaPeriodInterpretationPanel: React.FC<
         leadingAction={leadingAction}
         trailingAction={askCouncilAction}
         compact={compact}
+        actionsPlacement="bottom"
+        subtleActions={isViolet}
+        actionsClassName="mt-2.5 flex flex-wrap items-center justify-end gap-1.5 min-w-0"
       />
     </div>
   );
@@ -1028,6 +1031,7 @@ export const CompactActivePeriodDetailsDrawer: React.FC<
               role: 'videos',
               theme: 'violet',
               compact: true,
+              subtle: true,
             })}
           >
             <PlayCircle
@@ -1035,6 +1039,7 @@ export const CompactActivePeriodDetailsDrawer: React.FC<
                 role: 'videos',
                 theme: 'violet',
                 compact: true,
+                subtle: true,
               })}
               aria-hidden="true"
             />
@@ -1060,6 +1065,7 @@ export const CompactActivePeriodDetailsDrawer: React.FC<
                 role: 'council',
                 theme: 'violet',
                 compact: true,
+                subtle: true,
               })}
             >
               <MessageSquare
@@ -1067,6 +1073,7 @@ export const CompactActivePeriodDetailsDrawer: React.FC<
                   role: 'council',
                   theme: 'violet',
                   compact: true,
+                  subtle: true,
                 })}
                 aria-hidden="true"
               />

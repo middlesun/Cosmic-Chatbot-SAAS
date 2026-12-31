@@ -71,6 +71,10 @@ const APP_SQUIRCLE_PHOTO_BY_SLUG: Readonly<Record<string, string>> = {
   'affirmations-generator': getSupabaseAppIconUrl('affirmations.webp'),
 };
 
+export function getBuiltInAppIconUrl(slug: string): string | null {
+  return APP_SQUIRCLE_PHOTO_BY_SLUG[slug] || null;
+}
+
 const FALLBACK_WARM_PHOTO_IDS = [
   '15352928',
   '906160',
