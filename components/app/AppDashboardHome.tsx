@@ -348,7 +348,6 @@ const AppDashboardHome: React.FC = () => {
     if (prevProfileIdRef.current !== nextId) {
       prevProfileIdRef.current = nextId;
       setActiveTrackerTab(null);
-      setClarityExternalSelection(null);
     }
   }, [effectivePrimaryProfile?.id]);
 
