@@ -29,6 +29,8 @@ interface PublicCreditPack {
 }
 
 const CURRENCIES: PricingCurrency[] = ['INR', 'USD', 'AED', 'EUR'];
+// Hide recurring subscription tiers on the landing page (set true to reinstate).
+const SHOW_MEMBERSHIP_PLANS = false;
 
 const CURRENCY_SYMBOLS: Record<PricingCurrency, string> = {
   INR: '₹',
@@ -204,13 +206,13 @@ export const PricingSection: React.FC = () => {
                 Pricing
               </span>
               <h2
-                className="font-cc-recoleta text-[clamp(2rem,4.2vw,3.35rem)] font-semibold leading-[1.1] tracking-[-0.016em] text-[#3D3830]"
+                className="font-sans text-[clamp(2rem,4.2vw,3.35rem)] font-bold leading-[1.08] tracking-[-0.028em] text-[#3D3830]"
                 style={{ textWrap: 'balance' }}
               >
-                Simple plans &amp; Wallet Balance
+                Pay as you go
               </h2>
               <p className="text-base sm:text-lg leading-[1.65] text-[#5C5449]">
-                Start free with $0.50 in wallet balance on signup, add funds in USD whenever you need, or save up to $50 on larger wallet packs.
+                No monthly subscription, pay only when you need
               </p>
             </div>
 
@@ -237,7 +239,8 @@ export const PricingSection: React.FC = () => {
           </div>
         </EditorialReveal>
 
-        {/* Membership Plans */}
+        {/* Membership Plans (hidden when SHOW_MEMBERSHIP_PLANS is false) */}
+        {SHOW_MEMBERSHIP_PLANS && (
         <div className="space-y-6">
           <EditorialReveal>
             <div className="space-y-1">
@@ -327,9 +330,10 @@ export const PricingSection: React.FC = () => {
             })}
           </div>
         </div>
+        )}
 
         {/* Wallet Funding Packs */}
-        <div className="space-y-6 pt-4 border-t border-[#3D3830]/10">
+        <div className={`space-y-6 ${SHOW_MEMBERSHIP_PLANS ? 'pt-4 border-t border-[#3D3830]/10' : ''}`}>
           <EditorialReveal>
             <div className="space-y-1">
               <h3 className="font-cc-recoleta text-2xl sm:text-3xl font-semibold tracking-[-0.015em] text-[#3D3830]">

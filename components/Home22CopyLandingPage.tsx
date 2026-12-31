@@ -82,7 +82,8 @@ interface Home22CopyLandingPageProps {
 
 type HeroVariant = 'split_with_form' | 'centered_editorial';
 const ACTIVE_HERO_VARIANT = 'split_with_form' as HeroVariant;
-const ACTIVE_HERO_RIGHT_PANEL: 'instant_clarity' | 'birth_chart' = 'instant_clarity';
+const ACTIVE_HERO_RIGHT_PANEL: 'instant_clarity' | 'birth_chart' = 'birth_chart';
+const SHOW_HERO_GUIDANCE_CARDS = false;
 const SHOW_COMBINED_PLATFORM_SHOWCASE = false;
 
 type RevealDirection = 'up' | 'down' | 'left' | 'right' | 'fade';
@@ -2188,7 +2189,7 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = ({
                 </div>
               </div>
 
-              {/* RIGHT COLUMN: Instant Clarity Form (flip ACTIVE_HERO_RIGHT_PANEL to 'birth_chart' to reinstate LandingBirthChartCard) */}
+              {/* RIGHT COLUMN: Birth Chart Form (flip ACTIVE_HERO_RIGHT_PANEL to 'instant_clarity' to switch back) */}
               <div
                 id="hero-chart-form-card"
                 className="lg:col-span-5 lg:sticky lg:top-24 space-y-4 animate-cc-slide-up"
@@ -2226,8 +2227,8 @@ const Home22CopyLandingPage: React.FC<Home22CopyLandingPageProps> = ({
         {/* 1.02 INTERACTIVE LIVE DASHBOARD EXPERIENCE (auto-loaded desktop iframe; compact mobile showcase) */}
         <InteractiveDashboardSection />
 
-        {/* 1.05 HERO QUICK GUIDANCE CARDS (single dark-slate row: 2 cols mobile, 4 cols desktop) */}
-        <HeroGuidanceCardsSection />
+        {/* 1.05 HERO QUICK GUIDANCE CARDS (hidden per landing page update; toggle SHOW_HERO_GUIDANCE_CARDS to reinstate) */}
+        {SHOW_HERO_GUIDANCE_CARDS && <HeroGuidanceCardsSection />}
 
         {/* 1.1 SEGMENTED SHOWCASE: THE EXPERIENCE | THE INTELLIGENCE | COMPARISON */}
         <SegmentedPlatformShowcase
