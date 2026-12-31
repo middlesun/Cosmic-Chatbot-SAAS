@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import express, { Router, type Request, type Response } from 'express';
 import { getSupabaseAdmin } from '../lib/supabaseAdmin';
-import { requireAuth, type AuthenticatedRequest } from '../middleware/auth';
+import { requireAuth, isPrimaryAdminEmail, type AuthenticatedRequest } from '../middleware/auth';
 import { rewardReferralIfEligible } from '../services/referralReward';
 import { formatFixedUsd, getFundingPackSavings } from '../../lib/currency';
 import { getPricingConfig, type PricingConfig } from '../services/platformSettings';
@@ -126,7 +126,11 @@ export const MEMBERSHIP_TIERS: MembershipTierItem[] = [
 ];
 
 export function getDodoEnvironment(): 'live' | 'test' | null {
-  const raw = String(process.env.DODO_ENVIRONMENT || '').trim().toLowerCase();
+  const raw = String(process.env.DODO_ENVIRONMENT || '')
+    .trim()
+    .replace(/^['"]+|['"]+$/g, '')
+    .trim()
+    .toLowerCase();
   if (raw === 'live') return 'live';
   if (raw === 'test') return 'test';
   return null;
@@ -227,19 +231,27 @@ router.get('/catalog', requireAuth, async (req: AuthenticatedRequest, res) => {
 
   const dodoReady = isDodoConfigured(pricingConfig);
   const dodoEnv = getDodoEnvironment();
+  const isEffectiveAdmin =
+    Boolean(req.appUser.is_admin) || isPrimaryAdminEmail(req.appUser.email);
   const sandboxAdminAllowed =
-    !pricingConfig.dodo_enabled && dodoEnv === 'test' && Boolean(req.appUser.is_admin);
+    !pricingConfig.dodo_enabled && dodoEnv === 'test' && isEffectiveAdmin;
+  const canCheckout = dodoReady && (pricingConfig.dodo_enabled || sandboxAdminAllowed);
 
+  res.setHeader('Cache-Control', 'no-store');
   res.json({
     creditPacks: enrichedPacks,
     tiers: pricingConfig.subscriptions_enabled ? pricingConfig.membership_tiers : [],
     subscriptionsEnabled: pricingConfig.subscriptions_enabled,
     dodoEnabled: pricingConfig.dodo_enabled || sandboxAdminAllowed,
+    globalDodoEnabled: pricingConfig.dodo_enabled,
     sandboxAdminOverride: sandboxAdminAllowed,
+    canCheckout,
+    dodoReady,
+    viewerIsAdmin: isEffectiveAdmin,
     minTopupUsd: pricingConfig.min_topup_usd,
     signupWelcomeCredits: pricingConfig.signup_welcome_credits,
     referralRewardCredits: pricingConfig.referral_reward_credits,
-    dodoConfigured: dodoReady && (pricingConfig.dodo_enabled || sandboxAdminAllowed),
+    dodoConfigured: canCheckout,
     dodoEnvironment: dodoEnv,
     checkoutCurrency: 'USD',
     transactions: transactions || [],
@@ -307,10 +319,12 @@ router.post('/checkout', requireAuth, async (req: AuthenticatedRequest, res) => 
   }
 
   const pricingConfig = await getPricingConfig();
+  const isEffectiveAdmin =
+    Boolean(req.appUser.is_admin) || isPrimaryAdminEmail(req.appUser.email);
   const sandboxAdminAllowed =
     !pricingConfig.dodo_enabled &&
     getDodoEnvironment() === 'test' &&
-    Boolean(req.appUser.is_admin);
+    isEffectiveAdmin;
   if (!pricingConfig.dodo_enabled && !sandboxAdminAllowed) {
     res.status(503).json({
       error: 'Payments are temporarily paused by administrator settings.',

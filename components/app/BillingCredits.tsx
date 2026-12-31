@@ -237,6 +237,12 @@ const BillingCredits: React.FC<BillingCreditsProps> = ({
   const [dodoConfigured, setDodoConfigured] = useState(true);
   const [subscriptionsEnabled, setSubscriptionsEnabled] = useState(false);
   const [dodoEnabled, setDodoEnabled] = useState(true);
+  const [globalDodoEnabled, setGlobalDodoEnabled] = useState(true);
+  const [canCheckout, setCanCheckout] = useState(true);
+  const [sandboxAdminOverride, setSandboxAdminOverride] = useState(false);
+  const [dodoReady, setDodoReady] = useState(true);
+  const [dodoEnvironment, setDodoEnvironment] = useState<'live' | 'test' | null>(null);
+  const [viewerIsAdmin, setViewerIsAdmin] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [checkoutLoadingSlug, setCheckoutLoadingSlug] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -303,6 +309,7 @@ const BillingCredits: React.FC<BillingCreditsProps> = ({
       const [res, usageRes] = await Promise.all([
         fetch('/api/payments/catalog', {
           headers: { Authorization: `Bearer ${token}` },
+          cache: 'no-store',
         }),
         fetch('/api/apps/usage-summary', {
           headers: { Authorization: `Bearer ${token}` },
@@ -311,14 +318,32 @@ const BillingCredits: React.FC<BillingCreditsProps> = ({
 
       if (res.ok) {
         const data = await res.json();
+        const nextConfigured = Boolean(data.dodoConfigured);
+        const nextEnabled = data.dodoEnabled !== false;
+        const nextCanCheckout =
+          typeof data.canCheckout === 'boolean'
+            ? data.canCheckout
+            : nextConfigured && nextEnabled;
         setCreditPacks(data.creditPacks || []);
         setTiers(data.tiers || []);
         setTransactions(data.transactions || []);
         setReferrals(data.referrals || []);
         setReferralRewardCredits(Number(data.referralRewardCredits ?? 0));
-        setDodoConfigured(Boolean(data.dodoConfigured));
+        setDodoConfigured(nextConfigured);
         setSubscriptionsEnabled(Boolean(data.subscriptionsEnabled));
-        setDodoEnabled(data.dodoEnabled !== false);
+        setDodoEnabled(nextEnabled);
+        setGlobalDodoEnabled(
+          typeof data.globalDodoEnabled === 'boolean' ? data.globalDodoEnabled : nextEnabled
+        );
+        setCanCheckout(nextCanCheckout);
+        setSandboxAdminOverride(Boolean(data.sandboxAdminOverride));
+        setDodoReady(typeof data.dodoReady === 'boolean' ? data.dodoReady : nextConfigured);
+        setDodoEnvironment(
+          data.dodoEnvironment === 'live' || data.dodoEnvironment === 'test'
+            ? data.dodoEnvironment
+            : null
+        );
+        setViewerIsAdmin(Boolean(data.viewerIsAdmin || appUser?.is_admin));
       }
       if (usageRes && usageRes.ok) {
         const uData = (await usageRes.json()) as UsageSummaryResponse;
@@ -703,9 +728,19 @@ const BillingCredits: React.FC<BillingCreditsProps> = ({
           </div>
         )}
 
-        {(!dodoConfigured || !dodoEnabled) && !isPreviewMode && (
+        {sandboxAdminOverride && canCheckout && !isPreviewMode && (
+          <div className="rounded-2xl bg-[#F4EFE4] border border-[#9E824C]/35 px-5 py-3.5 text-xs text-[#3D3830]">
+            Admin sandbox test mode is active (DODO_ENVIRONMENT=test). Global wallet checkout remains paused for regular users.
+          </div>
+        )}
+
+        {!canCheckout && !isPreviewMode && (
           <div className="rounded-2xl bg-[#F1ECE3] border border-[#3D3830]/15 px-5 py-3.5 text-xs text-[#5C5449]">
-            {!dodoEnabled
+            {viewerIsAdmin && !globalDodoEnabled && dodoEnvironment !== 'test'
+              ? `Admin sandbox checkout unavailable: server sees DODO_ENVIRONMENT=${dodoEnvironment ?? 'unconfigured'} (must be "test" for Admin-only checkout while dodo_enabled is false).`
+              : viewerIsAdmin && !dodoReady
+              ? 'Admin sandbox checkout unavailable: one or more required Dodo server variables are missing (DODO_API_KEY, DODO_WEBHOOK_SECRET, DODO_ENVIRONMENT, DODO_CREDITS_PRODUCT_ID).'
+              : !dodoEnabled
               ? 'Wallet checkout is temporarily paused. Existing wallet balances remain active for consultations and unlocks.'
               : 'Checkout is currently awaiting payment configuration in backend environment settings. Pricing shown below reflects your live catalog.'}
           </div>
@@ -719,10 +754,14 @@ const BillingCredits: React.FC<BillingCreditsProps> = ({
             onSelectSlug={setSelectedPackSlug}
             onSubmit={(slug) => void handleStartCheckout('credit_pack', slug)}
             loadingSlug={checkoutLoadingSlug}
-            disabled={!isPreviewMode && (!dodoConfigured || !dodoEnabled)}
+            disabled={!isPreviewMode && !canCheckout}
             isLoading={isLoading}
             checkoutCurrency="USD"
-            disclosureNote="One-time purchase · Checkout charged in USD"
+            disclosureNote={
+              sandboxAdminOverride && canCheckout
+                ? 'Sandbox test purchase · Charged in USD (test mode)'
+                : 'One-time purchase · Checkout charged in USD'
+            }
           />
         </section>
 

@@ -49,11 +49,13 @@ const HomeAddFundsInlinePanel: React.FC<HomeAddFundsInlinePanelProps> = ({
         }
         const res = await fetch('/api/payments/catalog', {
           headers: { Authorization: `Bearer ${token}` },
+          cache: 'no-store',
           signal: controller.signal,
         });
         const data = (await res.json().catch(() => ({}))) as {
           creditPacks?: AddFundsPackItem[];
           dodoConfigured?: boolean;
+          canCheckout?: boolean;
           error?: string;
         };
         if (cancelled) return;
@@ -62,7 +64,11 @@ const HomeAddFundsInlinePanel: React.FC<HomeAddFundsInlinePanelProps> = ({
           return;
         }
         setPacks(Array.isArray(data.creditPacks) ? data.creditPacks : []);
-        setDodoConfigured(Boolean(data.dodoConfigured));
+        setDodoConfigured(
+          typeof data.canCheckout === 'boolean'
+            ? data.canCheckout
+            : Boolean(data.dodoConfigured)
+        );
       } catch (err) {
         if ((err as { name?: string })?.name === 'AbortError' || cancelled) return;
         setError('Unable to load funding packs right now.');
