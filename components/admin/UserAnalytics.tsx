@@ -123,7 +123,11 @@ interface PaymentOrderRow {
   amount_paid: number | null;
   currency: string | null;
   credits_granted: number | null;
+  tax_amount_minor?: number | null;
+  refunded_amount_minor?: number | null;
+  failure_reason?: string | null;
   status: string | null;
+  is_sandbox?: boolean;
   created_at: string;
 }
 
@@ -1437,24 +1441,52 @@ const UserAnalytics: React.FC<UserAnalyticsProps> = ({
                                     </td>
                                   </tr>
                                 ) : (
-                                  economics.purchases.payment_orders.map((po) => (
+                                  economics.purchases.payment_orders.map((po) => {
+                                    const st = String(po.status || '').toLowerCase();
+                                    const isGranted =
+                                      st === 'succeeded' ||
+                                      st === 'partially_refunded' ||
+                                      st === 'refunded' ||
+                                      st === 'disputed';
+                                    const refundMinor = Math.max(0, Math.round(Number(po.refunded_amount_minor || 0)));
+                                    return (
                                     <tr key={po.id} className="hover:bg-[#FAF7F2]/60">
                                       <td className="px-4 py-2.5 whitespace-nowrap font-mono tabular-nums text-[11px] text-[#5C5449]">
                                         {formatDate(po.created_at, true)}
                                       </td>
                                       <td className="px-4 py-2.5 whitespace-nowrap capitalize text-[#3D3830] font-medium">
-                                        {po.order_type ? formatTxType(po.order_type) : '—'}
+                                        <span className="inline-flex items-center gap-1.5">
+                                          <span>{po.order_type ? formatTxType(po.order_type) : '—'}</span>
+                                          {po.is_sandbox && (
+                                            <span className="inline-block rounded-md border border-[#B8965A]/40 bg-[#F7F1E5] px-1.5 py-0.5 text-[9.5px] font-semibold text-[#5C5449] normal-case">
+                                              Test
+                                            </span>
+                                          )}
+                                        </span>
                                       </td>
                                       <td className="px-4 py-2.5 whitespace-nowrap text-[#5C5449]">
                                         {po.package_slug || '—'}
                                       </td>
                                       <td className="px-4 py-2.5 text-right font-mono tabular-nums font-semibold text-[#3D3830] whitespace-nowrap">
-                                        {formatCurrencyAmount(po.amount_paid, po.currency)}
+                                        <div>{formatCurrencyAmount(po.amount_paid, po.currency)}</div>
+                                        {refundMinor > 0 && (
+                                          <div className="text-[10px] font-normal text-[#7A3E36]">
+                                            -{formatCurrencyAmount(refundMinor / 100, po.currency)} ref
+                                          </div>
+                                        )}
                                       </td>
-                                      <td className="px-4 py-2.5 text-right font-mono tabular-nums text-[#2D6A4F] whitespace-nowrap">
-                                        {po.credits_granted !== null && po.credits_granted !== undefined
-                                          ? `+${Number(po.credits_granted).toLocaleString()}`
-                                          : '—'}
+                                      <td className="px-4 py-2.5 text-right font-mono tabular-nums whitespace-nowrap">
+                                        {isGranted && po.credits_granted !== null && po.credits_granted !== undefined ? (
+                                          <span className="text-[#2D6A4F]">
+                                            +{Number(po.credits_granted).toLocaleString()}
+                                          </span>
+                                        ) : po.credits_granted ? (
+                                          <span className="text-[#8B8275]" title="Intended allocation only; no wallet credits granted">
+                                            0 ({Number(po.credits_granted).toLocaleString()} intended)
+                                          </span>
+                                        ) : (
+                                          <span className="text-[#8B8275]">—</span>
+                                        )}
                                       </td>
                                       <td className="px-4 py-2.5 whitespace-nowrap">
                                         <span
@@ -1462,14 +1494,15 @@ const UserAnalytics: React.FC<UserAnalyticsProps> = ({
                                             po.status
                                           )}`}
                                         >
-                                          {po.status || 'unknown'}
+                                          {po.status ? po.status.replace(/_/g, ' ') : 'unknown'}
                                         </span>
                                       </td>
                                       <td className="px-4 py-2.5 font-mono text-[10px] text-[#8B8275] max-w-[140px] truncate">
                                         {po.dodo_payment_id || po.id.slice(0, 8)}
                                       </td>
                                     </tr>
-                                  ))
+                                    );
+                                  })
                                 )}
                               </tbody>
                             </table>

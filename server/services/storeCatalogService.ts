@@ -756,6 +756,7 @@ export async function getUserLibrarySummary(params: {
     creditsBalance: number;
     includedMonthlyCredits: number;
     profileLimit: number;
+    subscriptionsEnabled: boolean;
   };
   reports: Array<{
     orderId: string;
@@ -788,6 +789,7 @@ export async function getUserLibrarySummary(params: {
     creditsBalance: params.creditsBalance,
     includedMonthlyCredits: matchedTier?.includedMonthlyCredits ?? 0,
     profileLimit: pricing.max_profiles_per_account,
+    subscriptionsEnabled: Boolean(pricing.subscriptions_enabled),
   };
 
   if (!supabaseAdmin) {

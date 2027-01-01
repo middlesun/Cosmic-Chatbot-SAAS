@@ -7,6 +7,7 @@ import { formatFixedUsd, getFundingPackSavings } from '../../lib/currency';
 import { getPricingConfig, type PricingConfig } from '../services/platformSettings';
 import { checkRateLimit } from '../services/abuseGuard';
 import { logger } from '../lib/logger';
+import { isPaymentOrderSandbox } from '../../lib/ledgerClassification';
 
 const router = Router();
 
@@ -193,13 +194,15 @@ router.get('/catalog', requireAuth, async (req: AuthenticatedRequest, res) => {
     getPricingConfig(),
     supabaseAdmin
       .from('credit_transactions')
-      .select('id, amount, balance_after, tx_type, description, created_at')
+      .select('id, amount, balance_after, tx_type, reference_id, description, created_at')
       .eq('user_id', req.appUser.id)
       .order('created_at', { ascending: false })
       .limit(40),
     supabaseAdmin
       .from('payment_orders')
-      .select('id, dodo_payment_id, order_type, package_slug, amount_paid, currency, credits_granted, status, created_at')
+      .select(
+        'id, dodo_payment_id, order_type, package_slug, amount_paid, currency, credits_granted, refunded_amount_minor, tax_amount_minor, status, metadata, created_at'
+      )
       .eq('user_id', req.appUser.id)
       .order('created_at', { ascending: false })
       .limit(20),
@@ -209,6 +212,35 @@ router.get('/catalog', requireAuth, async (req: AuthenticatedRequest, res) => {
       .eq('referrer_id', req.appUser.id)
       .order('created_at', { ascending: false }),
   ]);
+
+  const sandboxOrderRefs = new Set<string>();
+  const annotatedOrders = (orders || []).map((po) => {
+    const row = po as Record<string, unknown>;
+    const isSandbox = isPaymentOrderSandbox(
+      row.metadata as Record<string, unknown> | null | undefined
+    );
+    if (isSandbox && typeof row.dodo_payment_id === 'string' && row.dodo_payment_id) {
+      sandboxOrderRefs.add(row.dodo_payment_id);
+    }
+    return {
+      ...row,
+      is_sandbox: isSandbox,
+    };
+  });
+
+  const annotatedTransactions = (transactions || []).map((tx) => {
+    const row = tx as Record<string, unknown>;
+    const refId = typeof row.reference_id === 'string' ? row.reference_id : '';
+    const desc = typeof row.description === 'string' ? row.description : '';
+    const isSandbox =
+      (refId && sandboxOrderRefs.has(refId)) ||
+      (refId.startsWith('sandbox_cleanup:')) ||
+      Array.from(sandboxOrderRefs).some((r) => desc.includes(r));
+    return {
+      ...row,
+      is_sandbox: isSandbox,
+    };
+  });
 
   const enrichedPacks = pricingConfig.credit_packs
     .filter((p) => p.is_active !== false)
@@ -254,8 +286,8 @@ router.get('/catalog', requireAuth, async (req: AuthenticatedRequest, res) => {
     dodoConfigured: canCheckout,
     dodoEnvironment: dodoEnv,
     checkoutCurrency: 'USD',
-    transactions: transactions || [],
-    orders: orders || [],
+    transactions: annotatedTransactions,
+    orders: annotatedOrders,
     referrals: referrals || [],
   });
 });
@@ -292,6 +324,7 @@ router.get('/orders/:ref/status', requireAuth, async (req: AuthenticatedRequest,
     .eq('id', req.appUser.id)
     .maybeSingle();
 
+  res.setHeader('Cache-Control', 'no-store');
   res.json({
     order,
     creditsBalance: Number(userRow?.credits_balance ?? req.appUser.credits_balance ?? 0),
@@ -462,6 +495,15 @@ router.post('/checkout', requireAuth, async (req: AuthenticatedRequest, res) => 
       billing_currency: selectedCurrency,
       return_url: returnUrl,
       product_cart: [cartItem],
+      ...(normalizedType === 'credit_pack'
+        ? {
+            // Keep Adaptive / non-USD currency switching disabled for CosmicCouncil
+            // without affecting other products under the same Dodo account.
+            feature_flags: {
+              allow_currency_selection: false,
+            },
+          }
+        : {}),
       metadata: {
         user_id: req.appUser.id,
         order_type: normalizedType,
@@ -982,8 +1024,8 @@ export const dodoWebhookHandler = async (req: Request, res: Response): Promise<v
           ? Math.min(remainingCredits, Math.round((totalCredits * thisRefundMinor) / expectedMinor))
           : remainingCredits;
         description = isPartial
-          ? `Partial refund adjustment (${data.refund_id || primaryRef})`
-          : `Full refund adjustment (${data.refund_id || primaryRef})`;
+          ? `Partial payment refund (${data.refund_id || primaryRef})`
+          : `Full payment refund (${data.refund_id || primaryRef})`;
       } else if (eventType === 'refund.failed') {
         // Keep order status unchanged; record event idempotently
         res.json({ received: true, recorded: true, eventType });
@@ -1006,7 +1048,7 @@ export const dodoWebhookHandler = async (req: Request, res: Response): Promise<v
         );
         clawbackCredits = Math.max(0, totalCredits - prevClawedCredits);
         refundAmountMinor = expectedMinor;
-        description = `Chargeback/dispute lost adjustment (${data.dispute_id || primaryRef})`;
+        description = `Dispute reversal (${data.dispute_id || primaryRef})`;
       }
 
       const revRef = data.refund_id || data.dispute_id || `${primaryRef}:${eventType}`;

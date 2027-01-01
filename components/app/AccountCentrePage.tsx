@@ -103,13 +103,16 @@ interface AccountChartRow {
 interface AccountPurchaseRow {
   id: string;
   consultation_ref?: string;
-  kind: 'order' | 'tx';
-  category: 'consultation' | 'chart_activation' | 'portable_pack' | 'other';
+  kind: 'order' | 'tx' | 'payment';
+  category: 'wallet_topup' | 'consultation' | 'chart_activation' | 'portable_pack' | 'other';
   title: string;
   subtitle: string;
   status: string;
   status_label?: string;
   amount_credits: number;
+  amount_display?: string;
+  amount_note?: string | null;
+  is_sandbox?: boolean;
   created_at: string;
   href: string | null;
   receipt_url: string;
@@ -124,6 +127,7 @@ interface AccountFundTxRow {
   revenue_bucket: string;
   reference_id: string | null;
   description: string | null;
+  is_sandbox?: boolean;
   created_at: string;
 }
 
@@ -132,6 +136,7 @@ interface AccountSummaryPayload {
     credits: number;
     usd_formatted: string;
   };
+  subscriptionsEnabled?: boolean;
   metrics: {
     savedCharts: number;
     maxSavedCharts: number;
@@ -147,15 +152,22 @@ interface AccountSummaryPayload {
     paymentOrders: Array<{
       id: string;
       dodo_payment_id: string | null;
+      order_type?: string | null;
       package_slug: string | null;
       amount_paid: number | null;
       currency: string | null;
       credits_granted: number | null;
+      intended_credits?: number | null;
+      tax_amount_minor?: number | null;
+      refunded_amount_minor?: number | null;
       status: string | null;
+      status_label?: string | null;
+      is_sandbox?: boolean;
       created_at: string;
     }>;
     totals: {
       externalPaymentsCredits: number;
+      sandboxPaymentsCredits?: number;
       complimentaryCredits: number;
       refundsCredits: number;
       adjustmentsNetCredits: number;
@@ -195,15 +207,36 @@ function formatDateShort(iso?: string | null): string {
   });
 }
 
+function formatOrderCurrency(currency?: string | null, amount?: number | null): string {
+  const code = String(currency || 'USD').toUpperCase();
+  const num = Number(amount || 0);
+  try {
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: code,
+      maximumFractionDigits: 2,
+    }).format(num);
+  } catch {
+    return `${code} ${num.toFixed(2)}`;
+  }
+}
+
 function statusPillClasses(status: string): string {
   const s = status.toLowerCase();
-  if (s === 'completed' || s === 'published' || s === 'paid' || s === 'active') {
+  if (s === 'completed' || s === 'published' || s === 'paid' || s === 'active' || s === 'succeeded') {
     return 'bg-[#2D6A4F]/12 text-[#2D6A4F] border-[#2D6A4F]/25';
   }
-  if (s === 'queued' || s === 'processing' || s === 'pending' || s === 'running' || s === 'preparing') {
+  if (
+    s === 'queued' ||
+    s === 'processing' ||
+    s === 'pending' ||
+    s === 'running' ||
+    s === 'preparing' ||
+    s === 'partially_refunded'
+  ) {
     return 'bg-[#B8965A]/15 text-[#5C5449] border-[#B8965A]/30';
   }
-  if (s === 'failed' || s === 'cancelled' || s === 'refunded') {
+  if (s === 'failed' || s === 'cancelled' || s === 'refunded' || s === 'disputed') {
     return 'bg-[#7A3E36]/12 text-[#7A3E36] border-[#7A3E36]/25';
   }
   return 'bg-[#EFEAE0] text-[#5C5449] border-[rgba(61,56,48,0.12)]';
@@ -225,6 +258,7 @@ const AccountCentrePage: React.FC<AccountCentrePageProps> = ({ defaultTab = 'ove
     markAllRead: markAllNotificationsRead,
   } = useNotifications();
   const [activityFilter, setActivityFilter] = useState<'all' | 'unread'>('all');
+  const [purchaseFilter, setPurchaseFilter] = useState<'all' | 'topups' | 'products' | 'refunds'>('all');
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
 
@@ -590,12 +624,14 @@ const AccountCentrePage: React.FC<AccountCentrePageProps> = ({ defaultTab = 'ove
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-[rgba(61,56,48,0.08)]">
-              <span className="inline-flex items-center rounded-full border border-[rgba(61,56,48,0.12)] bg-[#EFEAE0] px-3 py-1 text-[11px] font-semibold text-[#3D3830] capitalize">
-                {appUser?.tier === 'guru'
-                  ? 'Guru Plan'
-                  : appUser?.tier === 'pro'
-                  ? 'Professional Plan'
-                  : 'Personal Plan'}
+              <span className="inline-flex items-center rounded-full border border-[rgba(61,56,48,0.12)] bg-[#EFEAE0] px-3 py-1 text-[11px] font-semibold text-[#3D3830]">
+                {summary?.subscriptionsEnabled
+                  ? appUser?.tier === 'guru'
+                    ? 'Guru Plan'
+                    : appUser?.tier === 'pro'
+                    ? 'Professional Plan'
+                    : 'Personal Plan'
+                  : 'Pay-As-You-Go Wallet'}
               </span>
               <span className="inline-flex items-center rounded-full border border-[rgba(61,56,48,0.10)] bg-[#FAF7F2] px-3 py-1 text-[11px] font-medium text-[#5C5449]">
                 {isSummaryAvailable
@@ -814,9 +850,16 @@ const AccountCentrePage: React.FC<AccountCentrePageProps> = ({ defaultTab = 'ove
                           className="flex flex-wrap items-center justify-between gap-3 py-3 text-xs"
                         >
                           <div className="min-w-0">
-                            <p className="font-semibold text-[#3D3830]">
-                              {tx.customer_label || formatLedgerTxLabel(tx.tx_type, tx.description)}
-                            </p>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <p className="font-semibold text-[#3D3830]">
+                                {tx.customer_label || formatLedgerTxLabel(tx.tx_type, tx.description)}
+                              </p>
+                              {tx.is_sandbox && (
+                                <span className="inline-flex items-center rounded-full border border-[#B8965A]/40 bg-[#F7F1E5] px-2 py-0.5 text-[10px] font-semibold text-[#5C5449]">
+                                  Sandbox Test
+                                </span>
+                              )}
+                            </div>
                             <p className="text-[11px] text-[#6E665B] truncate">
                               {formatDateShort(tx.created_at)}
                               {tx.description ? ` · ${tx.description}` : ''}
@@ -851,13 +894,28 @@ const AccountCentrePage: React.FC<AccountCentrePageProps> = ({ defaultTab = 'ove
         )}
 
         {/* TAB 2: PURCHASES */}
-        {activeTab === 'purchases' && (
+        {activeTab === 'purchases' && (() => {
+          const allPurchases = summary?.purchases || [];
+          const topupCount = allPurchases.filter((p) => p.category === 'wallet_topup').length;
+          const productCount = allPurchases.filter((p) => p.category !== 'wallet_topup').length;
+          const refundCount = allPurchases.filter(
+            (p) => p.status === 'refunded' || p.status === 'partially_refunded' || p.status === 'disputed'
+          ).length;
+          const visiblePurchases = allPurchases.filter((p) => {
+            if (purchaseFilter === 'topups') return p.category === 'wallet_topup';
+            if (purchaseFilter === 'products') return p.category !== 'wallet_topup';
+            if (purchaseFilter === 'refunds') {
+              return p.status === 'refunded' || p.status === 'partially_refunded' || p.status === 'disputed';
+            }
+            return true;
+          });
+          return (
           <SurfaceCard level="elevated" radius="xl" padding="lg" className="space-y-4">
             <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[rgba(61,56,48,0.08)] pb-4">
               <div>
                 <h2 className="text-lg font-bold text-[#3D3830]">Purchases &amp; Receipts</h2>
                 <p className="mt-1 text-xs text-[#6E665B]">
-                  Consultations, chart activations, and portable packs. Downloads are Purchase Receipts / Transaction Summaries (not tax invoices).
+                  Online wallet top-ups, consultations, chart activations, unlocks, and portable packs. Downloads are Purchase Receipts / Transaction Summaries (not tax invoices).
                 </p>
               </div>
               <Link
@@ -869,13 +927,32 @@ const AccountCentrePage: React.FC<AccountCentrePageProps> = ({ defaultTab = 'ove
               </Link>
             </div>
 
-            {(summary?.purchases.length ?? 0) === 0 ? (
+            {allPurchases.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <FilterChip selected={purchaseFilter === 'all'} onClick={() => setPurchaseFilter('all')} count={allPurchases.length}>
+                  All
+                </FilterChip>
+                <FilterChip selected={purchaseFilter === 'topups'} onClick={() => setPurchaseFilter('topups')} count={topupCount}>
+                  Top-Ups
+                </FilterChip>
+                <FilterChip selected={purchaseFilter === 'products'} onClick={() => setPurchaseFilter('products')} count={productCount}>
+                  Products
+                </FilterChip>
+                <FilterChip selected={purchaseFilter === 'refunds'} onClick={() => setPurchaseFilter('refunds')} count={refundCount}>
+                  Refunds
+                </FilterChip>
+              </div>
+            )}
+
+            {visiblePurchases.length === 0 ? (
               <p className="py-8 text-center text-xs text-[#6E665B]">
-                No completed purchases recorded yet.
+                {allPurchases.length === 0
+                  ? 'No purchases or top-ups recorded yet.'
+                  : 'No entries match this filter.'}
               </p>
             ) : (
               <div className="divide-y divide-[rgba(61,56,48,0.08)]">
-                {summary?.purchases.map((item) => (
+                {visiblePurchases.map((item) => (
                   <div
                     key={`${item.kind}:${item.id}`}
                     className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-4"
@@ -884,12 +961,17 @@ const AccountCentrePage: React.FC<AccountCentrePageProps> = ({ defaultTab = 'ove
                       <div className="flex flex-wrap items-center gap-2">
                         <p className="text-sm font-bold text-[#3D3830]">{item.title}</p>
                         <span
-                          className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[10px] font-semibold capitalize ${statusPillClasses(
+                          className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${statusPillClasses(
                             item.status
                           )}`}
                         >
                           {item.status_label || item.status.replace(/_/g, ' ')}
                         </span>
+                        {item.is_sandbox && (
+                          <span className="inline-flex items-center rounded-full border border-[#B8965A]/40 bg-[#F7F1E5] px-2 py-0.5 text-[10px] font-semibold text-[#5C5449]">
+                            Sandbox Test
+                          </span>
+                        )}
                         {item.consultation_ref && (
                           <span className="font-mono text-[10.5px] font-semibold text-[#6E665B] bg-[#FAF7F2] border border-[#3D3830]/12 rounded-md px-1.5 py-0.5 tabular-nums">
                             {item.consultation_ref}
@@ -899,10 +981,19 @@ const AccountCentrePage: React.FC<AccountCentrePageProps> = ({ defaultTab = 'ove
                       <p className="text-xs text-[#6E665B]">
                         {item.subtitle} · {formatDateShort(item.created_at)}
                       </p>
+                      {item.amount_note && (
+                        <p className="text-[11px] text-[#6E665B]">{item.amount_note}</p>
+                      )}
                     </div>
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      <span className="text-sm font-bold tabular-nums text-[#3D3830] mr-2">
-                        {formatFixedUsd(item.amount_credits)}
+                      <span
+                        className={`text-sm font-bold tabular-nums mr-2 ${
+                          item.status === 'failed' || item.status === 'cancelled'
+                            ? 'text-[#6E665B]'
+                            : 'text-[#3D3830]'
+                        }`}
+                      >
+                        {item.amount_display || formatFixedUsd(item.amount_credits)}
                       </span>
                       {item.href && (
                         <Link
@@ -937,7 +1028,8 @@ const AccountCentrePage: React.FC<AccountCentrePageProps> = ({ defaultTab = 'ove
               </div>
             )}
           </SurfaceCard>
-        )}
+          );
+        })()}
 
         {/* TAB 3: FUNDS */}
         {activeTab === 'funds' && (
@@ -979,26 +1071,64 @@ const AccountCentrePage: React.FC<AccountCentrePageProps> = ({ defaultTab = 'ove
             {/* Downloadable Receipts for Funding Orders */}
             {(summary?.funds.paymentOrders.length ?? 0) > 0 && (
               <SurfaceCard level="elevated" radius="xl" padding="lg" className="space-y-3">
-                <h2 className="text-base font-bold text-[#3D3830]">Online Payment Orders</h2>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-base font-bold text-[#3D3830]">Online Payment Orders</h2>
+                  <button
+                    type="button"
+                    onClick={() => switchTab('purchases')}
+                    className="text-xs font-semibold text-[#5C5449] hover:text-[#3D3830] underline underline-offset-4 cursor-pointer"
+                  >
+                    View all receipts
+                  </button>
+                </div>
                 <div className="divide-y divide-[rgba(61,56,48,0.08)]">
-                  {summary?.funds.paymentOrders.map((po) => (
+                  {summary?.funds.paymentOrders.map((po) => {
+                    const st = String(po.status || '').toLowerCase();
+                    const isFailed = st === 'failed' || st === 'cancelled';
+                    const refundMinor = Math.max(0, Math.round(Number(po.refunded_amount_minor || 0)));
+                    return (
                     <div
                       key={po.id}
                       className="flex flex-wrap items-center justify-between gap-3 py-3 text-xs"
                     >
-                      <div>
-                        <p className="font-semibold text-[#3D3830]">
-                          {po.package_slug
-                            ? po.package_slug.replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
-                            : 'Online Top-Up'}
-                        </p>
+                      <div className="space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="font-semibold text-[#3D3830]">
+                            {po.package_slug
+                              ? po.package_slug.replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+                              : 'Online Top-Up'}
+                          </p>
+                          <span
+                            className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold ${statusPillClasses(
+                              st
+                            )}`}
+                          >
+                            {po.status_label || po.status || 'Recorded'}
+                          </span>
+                          {po.is_sandbox && (
+                            <span className="inline-flex items-center rounded-full border border-[#B8965A]/40 bg-[#F7F1E5] px-2 py-0.5 text-[10px] font-semibold text-[#5C5449]">
+                              Sandbox Test
+                            </span>
+                          )}
+                        </div>
                         <p className="text-[11px] text-[#6E665B]">
-                          {formatDateShort(po.created_at)} · Status: {po.status || 'recorded'}
+                          {formatDateShort(po.created_at)}
+                          {isFailed
+                            ? ' · No wallet credit granted'
+                            : refundMinor > 0
+                            ? ` · Refunded ${formatOrderCurrency(po.currency, refundMinor / 100)}`
+                            : ''}
                         </p>
                       </div>
                       <div className="flex items-center gap-2">
-                        <span className="font-bold tabular-nums text-[#3D3830] mr-1">
-                          {formatFixedUsd(Number(po.credits_granted || 0))}
+                        <span
+                          className={`font-bold tabular-nums mr-1 ${
+                            isFailed ? 'text-[#6E665B]' : 'text-[#3D3830]'
+                          }`}
+                        >
+                          {isFailed
+                            ? 'Not charged'
+                            : formatOrderCurrency(po.currency, po.amount_paid)}
                         </span>
                         <AppButton
                           size="xs"
@@ -1011,7 +1141,8 @@ const AccountCentrePage: React.FC<AccountCentrePageProps> = ({ defaultTab = 'ove
                         </AppButton>
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </SurfaceCard>
             )}

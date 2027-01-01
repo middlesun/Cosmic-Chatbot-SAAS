@@ -137,7 +137,16 @@ export function formatLedgerTxLabel(txType: string, description?: string | null)
   if (t === 'admin_bonus') return 'Bonus';
   if (t === 'promo_bonus') return 'Promotional bonus';
   if (t === 'refund') return 'Refund';
-  if (t === 'admin_adjustment' || t === 'account_adjustment') return 'Account adjustment';
+  if (t === 'admin_adjustment' || t === 'account_adjustment') {
+    const desc = String(description || '').trim();
+    if (/\b(partial|full|payment)\s+(payment\s+)?refund\b/i.test(desc)) {
+      return 'Payment Refund';
+    }
+    if (/\bchargeback\b|\bdispute\s+(lost|expired|reversal)\b/i.test(desc)) {
+      return 'Dispute Reversal';
+    }
+    return 'Account adjustment';
+  }
   if (t === 'profile_activation') return 'Chart activation';
   if (t === 'report_order' || t === 'consultation') return 'Consultation';
   if (t === 'chat_usage') return 'AI consultation';
@@ -146,6 +155,30 @@ export function formatLedgerTxLabel(txType: string, description?: string | null)
   if (t === 'portable_export' || t === 'portable_md_pack') return 'Portable AI Chart Pack';
   if (t === 'portable_md_temporal') return 'Portable timing refresh';
   return t ? t.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : 'Transaction';
+}
+
+/**
+ * Returns true when a payment order was created in sandbox/test gateway mode.
+ */
+export function isPaymentOrderSandbox(metadata?: Record<string, unknown> | null): boolean {
+  if (!metadata || typeof metadata !== 'object') return false;
+  const env = typeof metadata.environment === 'string' ? metadata.environment.trim().toLowerCase() : '';
+  return env === 'test' || env === 'sandbox';
+}
+
+/**
+ * Human-readable status label for payment_orders rows across Account Centre and Admin.
+ */
+export function formatPaymentOrderStatusLabel(status?: string | null): string {
+  const s = String(status || '').trim().toLowerCase();
+  if (s === 'succeeded') return 'Completed';
+  if (s === 'failed') return 'Failed · Not charged';
+  if (s === 'partially_refunded') return 'Partially refunded';
+  if (s === 'refunded') return 'Refunded';
+  if (s === 'disputed') return 'Disputed';
+  if (s === 'cancelled' || s === 'canceled') return 'Cancelled';
+  if (s === 'pending') return 'Pending';
+  return s ? s.replace(/_/g, ' ') : 'Recorded';
 }
 
 /**

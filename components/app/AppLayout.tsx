@@ -160,6 +160,10 @@ const AppLayout: React.FC = () => {
   const prevPathnameRef = useRef<string>(location.pathname);
   const homeScrollKey = `cc_home_scroll_v1:${chatScopeKey}`;
   const fromHomeKey = `cc_from_home_v1:${chatScopeKey}`;
+  const appsScrollKey = `cc_apps_scroll_v1:${chatScopeKey}`;
+  const appsLastSlugKey = `cc_apps_last_slug_v1:${chatScopeKey}`;
+  const appsLastCategoryKey = `cc_apps_last_category_v1:${chatScopeKey}`;
+  const appsRestoreFocusKey = `cc_apps_restore_focus_v1:${chatScopeKey}`;
   const [showBackToHome, setShowBackToHome] = useState<boolean>(false);
   const activeProfileCtx = useOptionalActiveProfile();
   const activeProfileId = activeProfileCtx?.activeProfileId || '';
@@ -278,11 +282,15 @@ const AppLayout: React.FC = () => {
     (el as HTMLDivElement & { inert: boolean }).inert = !isChatRoute;
   }, [isChatRoute, hasMountedChat]);
 
-  // Track & restore /app/home scroll position cleanly when returning from visited pages
+  // Track & restore /app/home and /app/apps scroll position cleanly when returning from visited pages
   useEffect(() => {
     const isHomeNow = location.pathname === '/app/home' || location.pathname === '/app' || location.pathname === '/app/dashboard';
+    const isAppsHomeNow = location.pathname === '/app/apps' || location.pathname === '/app/apps/';
+    const isAppDetailNow = location.pathname.startsWith('/app/apps/') && !isAppsHomeNow;
     const prevPath = prevPathnameRef.current;
     const wasHome = prevPath === '/app/home' || prevPath === '/app' || prevPath === '/app/dashboard';
+    const wasAppsHome = prevPath === '/app/apps' || prevPath === '/app/apps/';
+    const wasAppDetail = prevPath.startsWith('/app/apps/') && !wasAppsHome;
     prevPathnameRef.current = location.pathname;
 
     if (wasHome && !isHomeNow) {
@@ -304,6 +312,18 @@ const AppLayout: React.FC = () => {
         setShowBackToHome(window.sessionStorage.getItem(fromHomeKey) === '1');
       } catch {
         setShowBackToHome(false);
+      }
+    }
+
+    // Clear stale apps restore state when user leaves the Apps Store <-> App Detail flow
+    if (!isAppsHomeNow && !isAppDetailNow) {
+      try {
+        window.sessionStorage.removeItem(appsRestoreFocusKey);
+        window.sessionStorage.removeItem(appsLastSlugKey);
+        window.sessionStorage.removeItem(appsLastCategoryKey);
+        window.sessionStorage.removeItem(appsScrollKey);
+      } catch {
+        // Ignore storage errors
       }
     }
 
@@ -333,6 +353,48 @@ const AppLayout: React.FC = () => {
       }
     }
 
+    if (isAppsHomeNow && !isFullBleedWorkspace) {
+      let shouldRestoreApps = wasAppDetail;
+      let savedOffset = 0;
+      try {
+        if (window.sessionStorage.getItem(appsRestoreFocusKey) === '1') {
+          shouldRestoreApps = true;
+        }
+        savedOffset = Number(window.sessionStorage.getItem(appsScrollKey) || '0') || 0;
+      } catch {
+        savedOffset = 0;
+      }
+      if (shouldRestoreApps && savedOffset > 0) {
+        let cancelled = false;
+        const cancelOnUserInput = () => {
+          cancelled = true;
+          window.clearTimeout(t1);
+          window.clearTimeout(t2);
+        };
+        const restore = () => {
+          if (cancelled) return;
+          if (window.innerWidth >= 768 && mainScrollRef.current) {
+            mainScrollRef.current.scrollTop = savedOffset;
+          } else {
+            window.scrollTo({ top: savedOffset, left: 0, behavior: 'auto' });
+          }
+        };
+        window.addEventListener('wheel', cancelOnUserInput, { passive: true, once: true });
+        window.addEventListener('touchstart', cancelOnUserInput, { passive: true, once: true });
+        const r1 = window.requestAnimationFrame(restore);
+        const t1 = window.setTimeout(restore, 140);
+        const t2 = window.setTimeout(restore, 380);
+        return () => {
+          cancelled = true;
+          window.removeEventListener('wheel', cancelOnUserInput);
+          window.removeEventListener('touchstart', cancelOnUserInput);
+          window.cancelAnimationFrame(r1);
+          window.clearTimeout(t1);
+          window.clearTimeout(t2);
+        };
+      }
+    }
+
     if (!isFullBleedWorkspace && mainScrollRef.current) {
       mainScrollRef.current.scrollTop = 0;
     }
@@ -340,12 +402,14 @@ const AppLayout: React.FC = () => {
       window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
     }
     return undefined;
-  }, [location.pathname, isFullBleedWorkspace, homeScrollKey, fromHomeKey]);
+  }, [location.pathname, isFullBleedWorkspace, homeScrollKey, fromHomeKey, appsScrollKey, appsLastSlugKey, appsLastCategoryKey, appsRestoreFocusKey]);
 
-  // Continuously capture /app/home scroll position so clicking any link restores exact vertical spot
+  // Continuously capture /app/home and /app/apps scroll position so returning restores exact vertical spot
   useEffect(() => {
     const isHomeNow = location.pathname === '/app/home' || location.pathname === '/app' || location.pathname === '/app/dashboard';
-    if (!isHomeNow) return;
+    const isAppsHomeNow = location.pathname === '/app/apps' || location.pathname === '/app/apps/';
+    if (!isHomeNow && !isAppsHomeNow) return;
+    const targetKey = isAppsHomeNow ? appsScrollKey : homeScrollKey;
     let timer: number | null = null;
     const persistScroll = () => {
       if (timer !== null) window.clearTimeout(timer);
@@ -355,7 +419,7 @@ const AppLayout: React.FC = () => {
             ? mainScrollRef.current.scrollTop
             : window.scrollY || document.documentElement.scrollTop || 0;
         try {
-          window.sessionStorage.setItem(homeScrollKey, String(Math.round(Math.max(0, y))));
+          window.sessionStorage.setItem(targetKey, String(Math.round(Math.max(0, y))));
         } catch {
           // Ignore storage errors
         }
@@ -369,7 +433,7 @@ const AppLayout: React.FC = () => {
       window.removeEventListener('scroll', persistScroll);
       scroller?.removeEventListener('scroll', persistScroll);
     };
-  }, [location.pathname, homeScrollKey]);
+  }, [location.pathname, homeScrollKey, appsScrollKey]);
 
   const handleToggleDesktopSidebar = () => {
     setIsDesktopSidebarOpen((prev) => {
@@ -1500,21 +1564,61 @@ const AppLayout: React.FC = () => {
                   chartSwitchPulse > 0 ? 'animate-cc-chart-switch' : ''
                 }`}
               >
-                {showBackToHome &&
-                  location.pathname !== '/app/home' &&
-                  location.pathname !== '/app' &&
-                  location.pathname !== '/app/dashboard' && (
-                    <div className="mb-3 sm:mb-4">
-                      <button
-                        type="button"
-                        onClick={() => navigate('/app/home')}
-                        className="inline-flex h-7 items-center gap-1.5 rounded-lg px-1 text-[12px] font-semibold text-[#6A5736] hover:text-[#2D2923] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BFA980]"
-                      >
-                        <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Back to Home</span>
-                      </button>
-                    </div>
-                  )}
+                {(() => {
+                  const isHomeRoute =
+                    location.pathname === '/app/home' ||
+                    location.pathname === '/app' ||
+                    location.pathname === '/app/dashboard';
+                  const isAppDetailRoute =
+                    location.pathname.startsWith('/app/apps/') &&
+                    location.pathname !== '/app/apps/';
+
+                  if (isAppDetailRoute) {
+                    return (
+                      <div className="mb-3 sm:mb-4">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            let target = '/app/apps';
+                            try {
+                              const savedCat = window.sessionStorage.getItem(appsLastCategoryKey);
+                              if (savedCat && savedCat !== 'all') {
+                                target = `/app/apps?category=${encodeURIComponent(savedCat)}`;
+                              }
+                              if (window.sessionStorage.getItem(appsLastSlugKey)) {
+                                window.sessionStorage.setItem(appsRestoreFocusKey, '1');
+                              }
+                            } catch {
+                              // Ignore storage errors
+                            }
+                            navigate(target);
+                          }}
+                          className="inline-flex h-7 items-center gap-1.5 rounded-lg px-1 text-[12px] font-semibold text-[#6A5736] hover:text-[#2D2923] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BFA980]"
+                        >
+                          <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Back to Apps</span>
+                        </button>
+                      </div>
+                    );
+                  }
+
+                  if (showBackToHome && !isHomeRoute) {
+                    return (
+                      <div className="mb-3 sm:mb-4">
+                        <button
+                          type="button"
+                          onClick={() => navigate('/app/home')}
+                          className="inline-flex h-7 items-center gap-1.5 rounded-lg px-1 text-[12px] font-semibold text-[#6A5736] hover:text-[#2D2923] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BFA980]"
+                        >
+                          <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Back to Home</span>
+                        </button>
+                      </div>
+                    );
+                  }
+
+                  return null;
+                })()}
                 <Outlet />
               </main>
             </div>

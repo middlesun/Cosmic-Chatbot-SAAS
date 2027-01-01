@@ -89,6 +89,7 @@ interface OverviewResponse {
     appCacheHitRate?: number;
     tierBreakdown: Record<string, number>;
     revenueByCurrency: Record<string, number>;
+    sandboxTestOrdersCount?: number;
   };
   aiRuntime?: {
     consultationModel: string;
@@ -731,6 +732,12 @@ const AdminPanel: React.FC = () => {
                               </div>
                             )
                           )
+                        )}
+                        {(overview.metrics.sandboxTestOrdersCount ?? 0) > 0 && (
+                          <p className="text-[10.5px] text-[#8B8275] pt-1">
+                            Excludes {overview.metrics.sandboxTestOrdersCount} sandbox test order
+                            {overview.metrics.sandboxTestOrdersCount === 1 ? '' : 's'}.
+                          </p>
                         )}
                       </div>
 

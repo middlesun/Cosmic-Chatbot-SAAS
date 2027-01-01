@@ -45,8 +45,8 @@ import {
   CLIENT_MINI_APPS,
   CLIENT_PLANET_QUIZ_PREVIEW,
   buildPreviewAppResult,
-  renderMiniAppIcon,
 } from './miniAppsClientData';
+import { CelestialCrystalIcon, resolveAppPhotoUrl } from './AppsHub';
 import type {
   BreakdownDomain,
   MiniAppDefinition,
@@ -1004,6 +1004,7 @@ const MiniAppRunner: React.FC = () => {
     label: p.short_name?.trim() || p.name,
   }));
   const needsProfileWall = appDef.requiresProfile && profilesLoaded && profiles.length === 0;
+  const appPhotoUrl = resolveAppPhotoUrl(appDef.slug, appDef.iconUrl);
 
   return (
     <div
@@ -1072,13 +1073,19 @@ const MiniAppRunner: React.FC = () => {
               : undefined,
         }}
       >
-        <div className="min-w-0 space-y-1">
-          <h1 className="font-sans text-2xl sm:text-3xl font-bold text-[#2D2923] tracking-[-0.025em] leading-[1.12]">
-            {appDef.title}
-          </h1>
-          <p className="text-[13px] text-[#5C5449] leading-relaxed max-w-xl">
-            {appDef.tagline}
-          </p>
+        <div className="flex items-center gap-3.5 sm:gap-4 min-w-0">
+          <CelestialCrystalIcon
+            src={appPhotoUrl}
+            sizeClassName="h-[52px] w-[52px] sm:h-[60px] sm:w-[60px]"
+          />
+          <div className="min-w-0 space-y-1">
+            <h1 className="font-sans text-2xl sm:text-3xl font-bold text-[#2D2923] tracking-[-0.025em] leading-[1.12]">
+              {appDef.title}
+            </h1>
+            <p className="text-[13px] text-[#5C5449] leading-relaxed max-w-xl">
+              {appDef.tagline}
+            </p>
+          </div>
         </div>
 
         <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0 w-full lg:w-auto">
@@ -1151,26 +1158,6 @@ const MiniAppRunner: React.FC = () => {
       {/* Profile Required Gate */}
       {needsProfileWall ? (
         <section className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-6 sm:p-8 md:p-12 text-center space-y-4">
-          <div
-            className="relative mx-auto h-12 w-12 rounded-2xl overflow-hidden bg-[#F1ECE3] flex items-center justify-center text-[#8B7355]"
-            style={{
-              backgroundImage: appDef.iconUrl
-                ? undefined
-                : 'linear-gradient(145deg, rgba(255,252,245,0.68) 0%, rgba(255,252,245,0) 52%, rgba(61,56,48,0.10) 100%)',
-              boxShadow:
-                '0 3px 8px rgba(61,56,48,0.14), 0 1px 2px rgba(61,56,48,0.10), inset 0 1px 0 rgba(255,252,245,0.75), inset 0 -2px 3px rgba(61,56,48,0.10), inset 0 0 0 1px rgba(184,150,90,0.28)',
-            }}
-          >
-            {appDef.iconUrl ? (
-              <img
-                src={appDef.iconUrl}
-                alt={`${appDef.title} icon`}
-                className="h-full w-full object-cover"
-              />
-            ) : (
-              renderMiniAppIcon(appDef.iconKey, 'h-5 w-5')
-            )}
-          </div>
           <h2 className="font-sans text-2xl md:text-3xl font-bold tracking-[-0.02em] text-[#3D3830]">
             Add Birth Details to Personalize {appDef.title}
           </h2>
@@ -1192,35 +1179,13 @@ const MiniAppRunner: React.FC = () => {
           {/* TEMPLATE A: PRE-ANALYSIS LANDING CARD */}
           {appDef.template === 'auto_brief' && !result && !isLoading && (
             <section className="rounded-3xl bg-[#FDFBF7] border border-[#3D3830]/10 p-6 md:p-9 space-y-6">
-              <div className="flex items-start gap-4">
-                <div
-                  className="relative h-12 w-12 rounded-2xl overflow-hidden bg-[#F1ECE3] flex items-center justify-center text-[#8B7355] shrink-0"
-                  style={{
-                    backgroundImage: appDef.iconUrl
-                      ? undefined
-                      : 'linear-gradient(145deg, rgba(255,252,245,0.68) 0%, rgba(255,252,245,0) 52%, rgba(61,56,48,0.10) 100%)',
-                    boxShadow:
-                      '0 3px 8px rgba(61,56,48,0.14), 0 1px 2px rgba(61,56,48,0.10), inset 0 1px 0 rgba(255,252,245,0.75), inset 0 -2px 3px rgba(61,56,48,0.10), inset 0 0 0 1px rgba(184,150,90,0.28)',
-                  }}
-                >
-                  {appDef.iconUrl ? (
-                    <img
-                      src={appDef.iconUrl}
-                      alt={`${appDef.title} icon`}
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    renderMiniAppIcon(appDef.iconKey, 'h-5 w-5')
-                  )}
-                </div>
-                <div className="space-y-1.5">
-                  <h2 className="font-sans text-2xl md:text-3xl font-bold tracking-[-0.02em] text-[#3D3830]">
-                    Ready to generate your {appDef.title}
-                  </h2>
-                  <p className="text-sm text-[#5C5449] leading-relaxed max-w-2xl">
-                    {appDef.description}
-                  </p>
-                </div>
+              <div className="space-y-1.5">
+                <h2 className="font-sans text-2xl md:text-3xl font-bold tracking-[-0.02em] text-[#3D3830]">
+                  Ready to generate your {appDef.title}
+                </h2>
+                <p className="text-sm text-[#5C5449] leading-relaxed max-w-2xl">
+                  {appDef.description}
+                </p>
               </div>
 
               <div className="flex flex-wrap items-center justify-center gap-3 pt-2">

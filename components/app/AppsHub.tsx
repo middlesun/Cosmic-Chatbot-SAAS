@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowRight, Compass, Heart, Search, UserPlus, X } from 'lucide-react';
 import { useAuth } from './AuthContext';
@@ -20,6 +20,7 @@ import {
   getSupabaseImageUrl,
   resolveMigratedAssetUrl,
 } from '../../lib/supabaseAssets';
+import { normalizeStorageScope } from '../../lib/scopedStorage';
 
 function buildWarmSquirclePhoto(photoId: string): string {
   return `https://images.pexels.com/photos/${photoId}/pexels-photo-${photoId}.jpeg?auto=compress&cs=tinysrgb&w=400&h=400&fit=crop`;
@@ -113,6 +114,8 @@ interface WarmPhotoAppCardProps {
   onOpen: () => void;
   delayMs?: number;
   statusNode?: React.ReactNode;
+  slug?: string;
+  isResumed?: boolean;
 }
 
 /**
@@ -152,13 +155,20 @@ export const WarmPhotoAppCard: React.FC<WarmPhotoAppCardProps> = ({
   onOpen,
   delayMs = 0,
   statusNode,
+  slug,
+  isResumed = false,
 }) => (
   <article
-    className="group relative flex items-center gap-3.5 sm:gap-4 rounded-[23px] border border-[#3D3830]/[0.11] bg-[#FDFBF7] p-3 sm:p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.88),0_2px_6px_-2px_rgba(61,56,48,0.06),0_10px_24px_-16px_rgba(61,56,48,0.18)] transition-[transform,box-shadow,border-color,background-color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 hover:border-[#B8965A]/40 hover:bg-[#FEFDFB] hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_6px_14px_-6px_rgba(61,56,48,0.10),0_16px_30px_-18px_rgba(61,56,48,0.22)] active:translate-y-0 active:scale-[0.992] active:duration-100 motion-reduce:transition-none animate-cc-card-float min-w-0 h-full"
+    className={`group relative flex items-center gap-3.5 sm:gap-4 rounded-[23px] border p-3 sm:p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.88),0_2px_6px_-2px_rgba(61,56,48,0.06),0_10px_24px_-16px_rgba(61,56,48,0.18)] transition-[transform,box-shadow,border-color,background-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 hover:border-[#B8965A]/40 hover:bg-[#FEFDFB] hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_6px_14px_-6px_rgba(61,56,48,0.10),0_16px_30px_-18px_rgba(61,56,48,0.22)] active:translate-y-0 active:scale-[0.992] active:duration-100 motion-reduce:transition-none animate-cc-card-float min-w-0 h-full ${
+      isResumed
+        ? 'border-[#B8965A]/60 bg-[#FEFDFB] ring-2 ring-[#B8965A]/55'
+        : 'border-[#3D3830]/[0.11] bg-[#FDFBF7]'
+    }`}
     style={{ animationDelay: `${Math.min(delayMs, 360)}ms` }}
   >
     <button
       type="button"
+      data-app-card-slug={slug}
       onClick={onOpen}
       aria-label={`Open ${title}`}
       className="absolute inset-0 z-10 cursor-pointer rounded-[23px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]"
@@ -199,11 +209,31 @@ export const WarmPhotoAppCard: React.FC<WarmPhotoAppCardProps> = ({
   </article>
 );
 
+function findScrollContainer(el: HTMLElement | null): HTMLElement | null {
+  let node = el?.parentElement || null;
+  while (node) {
+    const overflowY = window.getComputedStyle(node).overflowY;
+    if ((overflowY === 'auto' || overflowY === 'scroll') && node.scrollHeight >= node.clientHeight) {
+      return node;
+    }
+    node = node.parentElement;
+  }
+  return null;
+}
+
 const AppsHub: React.FC = () => {
-  const { isPreviewMode, astrologyMode, setAstrologyMode } = useAuth();
+  const { appUser, session, isPreviewMode, astrologyMode, setAstrologyMode } = useAuth();
+  const chatScopeKey = normalizeStorageScope(appUser?.id || session?.user?.id, isPreviewMode);
+  const appsScrollKey = `cc_apps_scroll_v1:${chatScopeKey}`;
+  const appsLastSlugKey = `cc_apps_last_slug_v1:${chatScopeKey}`;
+  const appsLastCategoryKey = `cc_apps_last_category_v1:${chatScopeKey}`;
+  const appsRestoreFocusKey = `cc_apps_restore_focus_v1:${chatScopeKey}`;
   const activeProfileCtx = useOptionalActiveProfile();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const [resumedSlug, setResumedSlug] = useState<string | null>(null);
+  const didSyncRestoreCategoryRef = useRef(false);
+  const didRestorePositionRef = useRef(false);
 
   const {
     entries,
@@ -272,6 +302,21 @@ const AppsHub: React.FC = () => {
   };
 
   const handleOpenEntry = (entry: ExperienceEntry) => {
+    try {
+      const btn = document.querySelector<HTMLElement>(
+        `button[data-app-card-slug="${typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(entry.slug) : entry.slug.replace(/["\\]/g, '\\$&')}"]`
+      );
+      const scroller = window.innerWidth >= 768 ? findScrollContainer(btn) : null;
+      const y = scroller
+        ? scroller.scrollTop
+        : window.scrollY || document.documentElement.scrollTop || 0;
+      window.sessionStorage.setItem(appsScrollKey, String(Math.round(Math.max(0, y))));
+      window.sessionStorage.setItem(appsLastSlugKey, entry.slug);
+      window.sessionStorage.setItem(appsLastCategoryKey, activeCategory);
+      window.sessionStorage.setItem(appsRestoreFocusKey, '1');
+    } catch {
+      // Ignore storage errors
+    }
     recordVisit(entry);
     navigate(buildDestination(entry));
   };
@@ -375,6 +420,125 @@ const AppsHub: React.FC = () => {
     const def = entry.isMiniApp ? miniAppBySlug.get(entry.slug) : undefined;
     return resolveAppPhotoUrl(entry.slug, def?.iconUrl || null);
   };
+
+  // Restore exact category, scroll position, and focus on the previously opened app card
+  useEffect(() => {
+    if (didRestorePositionRef.current) return;
+    let shouldRestore = false;
+    let savedSlug = '';
+    let savedCat = '';
+    let savedScroll = 0;
+    try {
+      shouldRestore = window.sessionStorage.getItem(appsRestoreFocusKey) === '1';
+      savedSlug = window.sessionStorage.getItem(appsLastSlugKey) || '';
+      savedCat = window.sessionStorage.getItem(appsLastCategoryKey) || '';
+      savedScroll = Number(window.sessionStorage.getItem(appsScrollKey) || '0') || 0;
+    } catch {
+      return;
+    }
+    if (!shouldRestore) return;
+
+    // If a non-default category was saved and React context reset (e.g. hard reload), restore it first
+    if (
+      !didSyncRestoreCategoryRef.current &&
+      savedCat &&
+      savedCat !== 'all' &&
+      !urlCategoryParam &&
+      savedCat !== activeCategory
+    ) {
+      didSyncRestoreCategoryRef.current = true;
+      setAppsCategoryFilter(savedCat);
+      const next = new URLSearchParams(searchParams);
+      next.set('category', savedCat);
+      setSearchParams(next, { replace: true });
+      return;
+    }
+
+    if (filteredEntries.length === 0) return;
+
+    didRestorePositionRef.current = true;
+    try {
+      window.sessionStorage.removeItem(appsRestoreFocusKey);
+    } catch {
+      // Ignore storage errors
+    }
+
+    if (savedSlug) {
+      setResumedSlug(savedSlug);
+    }
+
+    const findCardButton = (): HTMLButtonElement | null => {
+      if (!savedSlug) return null;
+      const escaped =
+        typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+          ? CSS.escape(savedSlug)
+          : savedSlug.replace(/["\\]/g, '\\$&');
+      return document.querySelector<HTMLButtonElement>(`button[data-app-card-slug="${escaped}"]`);
+    };
+
+    let cancelled = false;
+    const cancelOnUserInput = () => {
+      cancelled = true;
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+
+    const applyRestore = (focusCard: boolean) => {
+      if (cancelled) return;
+      const btn = findCardButton();
+      const scroller = window.innerWidth >= 768 ? findScrollContainer(btn) : null;
+      if (savedScroll > 0) {
+        if (window.innerWidth >= 768 && scroller) {
+          scroller.scrollTop = savedScroll;
+        } else {
+          window.scrollTo({ top: savedScroll, left: 0, behavior: 'auto' });
+        }
+      }
+      if (btn) {
+        const rect = btn.getBoundingClientRect();
+        const topBound = scroller ? scroller.getBoundingClientRect().top : 0;
+        const bottomBound = scroller ? scroller.getBoundingClientRect().bottom : window.innerHeight;
+        const isOutOfView = rect.bottom < topBound + 16 || rect.top > bottomBound - 16;
+        if (isOutOfView) {
+          btn.scrollIntoView({ block: 'center', behavior: 'auto' });
+        }
+        if (focusCard) {
+          btn.focus({ preventScroll: true });
+        }
+      }
+    };
+
+    window.addEventListener('wheel', cancelOnUserInput, { passive: true, once: true });
+    window.addEventListener('touchstart', cancelOnUserInput, { passive: true, once: true });
+
+    const r1 = window.requestAnimationFrame(() => applyRestore(true));
+    const t1 = window.setTimeout(() => applyRestore(false), 150);
+    const t2 = window.setTimeout(() => applyRestore(true), 380);
+    const tFade = savedSlug
+      ? window.setTimeout(() => setResumedSlug((prev) => (prev === savedSlug ? null : prev)), 2200)
+      : null;
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener('wheel', cancelOnUserInput);
+      window.removeEventListener('touchstart', cancelOnUserInput);
+      window.cancelAnimationFrame(r1);
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      if (tFade !== null) window.clearTimeout(tFade);
+    };
+  }, [
+    appsRestoreFocusKey,
+    appsLastSlugKey,
+    appsLastCategoryKey,
+    appsScrollKey,
+    activeCategory,
+    urlCategoryParam,
+    searchParams,
+    setSearchParams,
+    setAppsCategoryFilter,
+    filteredEntries.length,
+  ]);
 
   return (
     <div className="space-y-6 sm:space-y-9 pb-10 min-w-0">
@@ -533,6 +697,8 @@ const AppsHub: React.FC = () => {
             {filteredEntries.map((entry, idx) => (
               <WarmPhotoAppCard
                 key={`${activeCategory}:${entry.id}`}
+                slug={entry.slug}
+                isResumed={resumedSlug === entry.slug}
                 title={entry.title}
                 subtitle={entry.subtitle}
                 photoUrl={getAppPhoto(entry)}

@@ -13,6 +13,7 @@ import {
   buildManualTopupDescription,
   classifyLedgerRevenueBucket,
   formatLedgerTxLabel,
+  isPaymentOrderSandbox,
   isAdminCreditClassification,
   isManualPaymentMethod,
 } from '../../lib/ledgerClassification';
@@ -524,8 +525,8 @@ router.get('/overview', async (_req: AuthenticatedRequest, res) => {
     supabaseAdmin.from('users').select('credits_balance, tier'),
     supabaseAdmin
       .from('payment_orders')
-      .select('amount_paid, currency')
-      .eq('status', 'succeeded'),
+      .select('amount_paid, currency, status, refunded_amount_minor, metadata')
+      .in('status', ['succeeded', 'partially_refunded']),
   ]);
 
   const totalCreditsCirculating = (creditSums || []).reduce(
@@ -542,10 +543,28 @@ router.get('/overview', async (_req: AuthenticatedRequest, res) => {
     {} as Record<string, number>
   );
 
+  let sandboxTestOrdersCount = 0;
   const revenueByCurrency = (succeededPayments || []).reduce(
     (acc, p) => {
-      const curr = p.currency || 'INR';
-      acc[curr] = (acc[curr] || 0) + Number(p.amount_paid || 0);
+      const row = p as {
+        amount_paid?: number | null;
+        currency?: string | null;
+        status?: string | null;
+        refunded_amount_minor?: number | null;
+        metadata?: Record<string, unknown> | null;
+      };
+      if (isPaymentOrderSandbox(row.metadata)) {
+        sandboxTestOrdersCount += 1;
+        return acc;
+      }
+      const curr = row.currency || 'USD';
+      const gross = Number(row.amount_paid || 0);
+      const refunded =
+        row.status === 'partially_refunded'
+          ? Math.max(0, Number(row.refunded_amount_minor || 0) / 100)
+          : 0;
+      const net = Math.max(0, gross - refunded);
+      acc[curr] = Number(((acc[curr] || 0) + net).toFixed(2));
       return acc;
     },
     {} as Record<string, number>
@@ -592,6 +611,7 @@ router.get('/overview', async (_req: AuthenticatedRequest, res) => {
       appCacheHitRate,
       tierBreakdown,
       revenueByCurrency,
+      sandboxTestOrdersCount,
     },
     aiRuntime: {
       consultationModel: runtime.consultationModel,
@@ -963,13 +983,13 @@ router.get('/users/:id/economics', async (req: AuthenticatedRequest, res) => {
       .limit(100),
     supabaseAdmin
       .from('payment_orders')
-      .select('id, dodo_payment_id, order_type, package_slug, amount_paid, currency, credits_granted, status, created_at')
+      .select('id, dodo_payment_id, order_type, package_slug, amount_paid, currency, credits_granted, tax_amount_minor, refunded_amount_minor, failure_reason, status, metadata, created_at')
       .eq('user_id', targetUserId)
       .order('created_at', { ascending: false })
       .limit(100),
     supabaseAdmin
       .from('credit_transactions')
-      .select('amount, tx_type, description')
+      .select('amount, tx_type, reference_id, description')
       .eq('user_id', targetUserId)
       .order('created_at', { ascending: false })
       .limit(5000),
@@ -998,15 +1018,41 @@ router.get('/users/:id/economics', async (req: AuthenticatedRequest, res) => {
   let creditsAdminAdjustmentNet = 0;
   const spendByModuleMap = new Map<CreditModuleLabel, { spent: number; refunded: number; net_spent: number; tx_count: number }>();
 
+  const rawAdminPaymentRows = (Array.isArray(paymentsRes.data) ? paymentsRes.data : []) as Array<
+    Record<string, unknown>
+  >;
+  const adminSandboxRefs = new Set<string>();
+  const annotatedAdminPaymentRows = rawAdminPaymentRows.map((po) => {
+    const isSandbox = isPaymentOrderSandbox(
+      po.metadata as Record<string, unknown> | null | undefined
+    );
+    if (isSandbox && typeof po.dodo_payment_id === 'string' && po.dodo_payment_id) {
+      adminSandboxRefs.add(po.dodo_payment_id);
+    }
+    return {
+      ...po,
+      is_sandbox: isSandbox,
+    };
+  });
+  const adminSandboxRefList = Array.from(adminSandboxRefs);
+  const isAdminTxSandbox = (refId?: string | null, desc?: string | null): boolean => {
+    const r = String(refId || '');
+    const d = String(desc || '');
+    if (r && adminSandboxRefs.has(r)) return true;
+    if (r.startsWith('sandbox_cleanup:')) return true;
+    return adminSandboxRefList.length > 0 && adminSandboxRefList.some((sr) => d.includes(sr));
+  };
+
   const creditAllRows = Array.isArray(creditSummaryRes.data) ? creditSummaryRes.data : [];
-  for (const rawTx of creditAllRows as Array<{ amount?: number; tx_type?: string; description?: string | null }>) {
+  for (const rawTx of creditAllRows as Array<{ amount?: number; tx_type?: string; reference_id?: string | null; description?: string | null }>) {
     const amt = Number(rawTx.amount || 0);
     const txType = String(rawTx.tx_type || '');
     const bucket = classifyLedgerRevenueBucket(txType);
     const mod = inferCreditModule(txType, rawTx.description || null);
+    const isSandbox = isAdminTxSandbox(rawTx.reference_id, rawTx.description);
 
     if (bucket === 'external_revenue') {
-      if (amt > 0) {
+      if (amt > 0 && !isSandbox) {
         if (txType === 'manual_topup') {
           creditsManualTopup += amt;
         } else {
@@ -1018,7 +1064,7 @@ router.get('/users/:id/economics', async (req: AuthenticatedRequest, res) => {
     } else if (bucket === 'refund') {
       if (amt > 0) creditsRefunded += amt;
     } else if (bucket === 'adjustment') {
-      creditsAdminAdjustmentNet += amt;
+      if (!isSandbox) creditsAdminAdjustmentNet += amt;
     } else if (amt < 0) {
       creditsSpent += Math.abs(amt);
     }
@@ -1056,6 +1102,7 @@ router.get('/users/:id/economics', async (req: AuthenticatedRequest, res) => {
       reference_id: tx.reference_id || null,
       amount: Number(tx.amount || 0),
       balance_after: Number(tx.balance_after || 0),
+      is_sandbox: isAdminTxSandbox(tx.reference_id, tx.description),
     };
   });
 
@@ -1350,7 +1397,6 @@ router.get('/users/:id/economics', async (req: AuthenticatedRequest, res) => {
     };
   });
 
-  const paymentRows = Array.isArray(paymentsRes.data) ? paymentsRes.data : [];
   const reportRows = Array.isArray(reportsRes.data) ? reportsRes.data : [];
 
   res.json({
@@ -1428,7 +1474,7 @@ router.get('/users/:id/economics', async (req: AuthenticatedRequest, res) => {
       ),
     },
     purchases: {
-      payment_orders: paymentRows,
+      payment_orders: annotatedAdminPaymentRows,
       report_orders: reportRows,
     },
     pagination: {

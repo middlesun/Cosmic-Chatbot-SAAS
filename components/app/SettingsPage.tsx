@@ -49,6 +49,7 @@ interface UserLibrarySummary {
     creditsBalance: number;
     includedMonthlyCredits: number;
     profileLimit: number;
+    subscriptionsEnabled?: boolean;
   };
   reports: Array<{
     orderId: string;
@@ -583,10 +584,12 @@ const SettingsPage: React.FC<SettingsPageProps> = ({ embedded = false }) => {
                   <div className="space-y-1">
                     <p className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.12em] text-[#8B8275]">
                       <Crown className="h-3.5 w-3.5 text-[#B8965A]" />
-                      <span>Active Plan</span>
+                      <span>{library?.plan.subscriptionsEnabled ? 'Active Plan' : 'Account Access'}</span>
                     </p>
                     <p className="font-cc-display text-xl font-semibold text-[#3D3830]">
-                      {library?.plan.name || appUser?.tier || 'Personal'}
+                      {library?.plan.subscriptionsEnabled
+                        ? library?.plan.name || appUser?.tier || 'Personal'
+                        : 'Pay-As-You-Go Wallet'}
                     </p>
                     <p className="text-[11px] text-[#8B8275] tabular-nums">
                       {appUser?.is_admin
@@ -597,11 +600,16 @@ const SettingsPage: React.FC<SettingsPageProps> = ({ embedded = false }) => {
 
                   <div className="space-y-1">
                     <p className="text-[11px] uppercase tracking-[0.12em] text-[#8B8275]">
-                      Included Monthly Value
+                      {library?.plan.subscriptionsEnabled ? 'Included Monthly Value' : 'Billing Model'}
                     </p>
                     <p className="font-cc-display text-xl font-semibold text-[#3D3830] tabular-nums">
-                      {formatFixedUsd(Number(library?.plan.includedMonthlyCredits ?? 0))}
+                      {library?.plan.subscriptionsEnabled
+                        ? formatFixedUsd(Number(library?.plan.includedMonthlyCredits ?? 0))
+                        : 'One-time top-ups'}
                     </p>
+                    {!library?.plan.subscriptionsEnabled && (
+                      <p className="text-[11px] text-[#8B8275]">No recurring fees</p>
+                    )}
                   </div>
 
                   <div className="space-y-1">

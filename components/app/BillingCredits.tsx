@@ -52,6 +52,7 @@ interface CreditTransaction {
   balance_after: number;
   tx_type: string;
   description: string | null;
+  is_sandbox?: boolean;
   created_at: string;
 }
 
@@ -673,7 +674,9 @@ const BillingCredits: React.FC<BillingCreditsProps> = ({
                   Refer &amp; Earn +{formatFixedUsd(referralRewardCredits)}
                 </h2>
                 <p className="text-xs text-[#5C5449] mt-0.5 leading-relaxed">
-                  Share your referral link. When a friend completes their first paid wallet funding or plan upgrade, you both receive {formatFixedUsd(referralRewardCredits)} in wallet balance.
+                  Share your referral link. When a friend completes their first{' '}
+                  {showSubscriptionsUi ? 'paid wallet funding or plan upgrade' : 'paid wallet funding'}, you both receive{' '}
+                  {formatFixedUsd(referralRewardCredits)} in wallet balance.
                 </p>
               </div>
             </div>
@@ -1016,7 +1019,14 @@ const BillingCredits: React.FC<BillingCreditsProps> = ({
                             })}
                           </td>
                           <td className="px-5 py-3 text-[#3D3830] whitespace-nowrap font-medium">
-                            {formatLedgerTxLabel(tx.tx_type, tx.description)}
+                            <span className="inline-flex items-center gap-1.5">
+                              <span>{formatLedgerTxLabel(tx.tx_type, tx.description)}</span>
+                              {tx.is_sandbox && (
+                                <span className="inline-flex items-center rounded-full border border-[#B8965A]/40 bg-[#F7F1E5] px-1.5 py-0.5 text-[9.5px] font-semibold text-[#5C5449]">
+                                  Test
+                                </span>
+                              )}
+                            </span>
                           </td>
                           <td className="px-5 py-3 text-[#5C5449]">
                             {tx.description || '—'}

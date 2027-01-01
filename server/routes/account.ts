@@ -16,6 +16,8 @@ import { formatBalanceUsd, formatFixedUsd, unitsToUsd } from '../../lib/currency
 import {
   classifyLedgerRevenueBucket,
   formatLedgerTxLabel,
+  formatPaymentOrderStatusLabel,
+  isPaymentOrderSandbox,
 } from '../../lib/ledgerClassification';
 import { escapeHtml } from '../../lib/notifications';
 import { requireAuth, type AuthenticatedRequest } from '../middleware/auth';
@@ -500,7 +502,7 @@ export function createAccountRouter(deps: AccountRouterDeps = {}): Router {
       supabaseAdmin
         .from('payment_orders')
         .select(
-          'id, dodo_payment_id, order_type, package_slug, amount_paid, currency, credits_granted, status, created_at'
+          'id, dodo_payment_id, order_type, package_slug, amount_paid, currency, credits_granted, base_amount_minor, tax_amount_minor, refunded_amount_minor, failure_reason, status, metadata, created_at'
         )
         .eq('user_id', userId)
         .order('created_at', { ascending: false })
@@ -608,7 +610,72 @@ export function createAccountRouter(deps: AccountRouterDeps = {}): Router {
       created_at: string;
     }>;
 
+    const rawPaymentOrders = (paymentOrdersRes.data || []) as Array<{
+      id: string;
+      dodo_payment_id?: string | null;
+      order_type?: string | null;
+      package_slug?: string | null;
+      amount_paid?: number | null;
+      currency?: string | null;
+      credits_granted?: number | null;
+      base_amount_minor?: number | null;
+      tax_amount_minor?: number | null;
+      refunded_amount_minor?: number | null;
+      failure_reason?: string | null;
+      status?: string | null;
+      metadata?: Record<string, unknown> | null;
+      created_at: string;
+    }>;
+
+    const sandboxPaymentRefs = new Set<string>();
+    const paymentOrders = rawPaymentOrders.map((po) => {
+      const isSandbox = isPaymentOrderSandbox(po.metadata);
+      if (isSandbox && po.dodo_payment_id) {
+        sandboxPaymentRefs.add(po.dodo_payment_id);
+      }
+      const normalizedStatus = String(po.status || '').trim().toLowerCase();
+      const actuallyGranted =
+        normalizedStatus === 'succeeded' ||
+        normalizedStatus === 'partially_refunded' ||
+        normalizedStatus === 'refunded' ||
+        normalizedStatus === 'disputed'
+          ? Math.max(0, Math.round(Number(po.credits_granted || 0)))
+          : 0;
+      return {
+        id: po.id,
+        dodo_payment_id: po.dodo_payment_id || null,
+        order_type: po.order_type || 'credit_pack',
+        package_slug: po.package_slug || null,
+        amount_paid: Number(po.amount_paid || 0),
+        currency: po.currency || 'USD',
+        credits_granted: actuallyGranted,
+        intended_credits: Math.max(0, Math.round(Number(po.credits_granted || 0))),
+        base_amount_minor:
+          typeof po.base_amount_minor === 'number' ? po.base_amount_minor : null,
+        tax_amount_minor:
+          typeof po.tax_amount_minor === 'number' ? po.tax_amount_minor : 0,
+        refunded_amount_minor:
+          typeof po.refunded_amount_minor === 'number' ? po.refunded_amount_minor : 0,
+        failure_reason: po.failure_reason || null,
+        status: po.status || 'pending',
+        status_label: formatPaymentOrderStatusLabel(po.status),
+        is_sandbox: isSandbox,
+        created_at: po.created_at,
+      };
+    });
+
+    const sandboxRefList = Array.from(sandboxPaymentRefs);
+    const isTxSandbox = (tx: { reference_id?: string | null; description?: string | null }): boolean => {
+      const refId = String(tx.reference_id || '');
+      const desc = String(tx.description || '');
+      if (refId && sandboxPaymentRefs.has(refId)) return true;
+      if (refId.startsWith('sandbox_cleanup:')) return true;
+      if (sandboxRefList.length > 0 && sandboxRefList.some((r) => desc.includes(r))) return true;
+      return false;
+    };
+
     let externalPaymentsTotal = 0;
+    let sandboxPaymentsCreditsTotal = 0;
     let complimentaryTotal = 0;
     let refundsTotal = 0;
     let adjustmentsNetTotal = 0;
@@ -618,11 +685,15 @@ export function createAccountRouter(deps: AccountRouterDeps = {}): Router {
       const amt = Number(tx.amount || 0);
       const bucket = classifyLedgerRevenueBucket(tx.tx_type);
       const customerLabel = formatLedgerTxLabel(tx.tx_type, tx.description);
-      if (bucket === 'external_revenue' && amt > 0) externalPaymentsTotal += amt;
-      else if (bucket === 'complimentary' && amt > 0) complimentaryTotal += amt;
+      const isSandbox = isTxSandbox(tx);
+      if (bucket === 'external_revenue' && amt > 0) {
+        if (isSandbox) sandboxPaymentsCreditsTotal += amt;
+        else externalPaymentsTotal += amt;
+      } else if (bucket === 'complimentary' && amt > 0) complimentaryTotal += amt;
       else if (bucket === 'refund' && amt > 0) refundsTotal += amt;
-      else if (bucket === 'adjustment') adjustmentsNetTotal += amt;
-      else if (bucket === 'spend' && amt < 0) spentTotal += Math.abs(amt);
+      else if (bucket === 'adjustment') {
+        if (!isSandbox) adjustmentsNetTotal += amt;
+      } else if (bucket === 'spend' && amt < 0) spentTotal += Math.abs(amt);
 
       return {
         ...tx,
@@ -630,37 +701,89 @@ export function createAccountRouter(deps: AccountRouterDeps = {}): Router {
         balance_after: Number(tx.balance_after || 0),
         customer_label: customerLabel,
         revenue_bucket: bucket,
+        is_sandbox: isSandbox,
       };
     });
 
-    const paymentOrders = (paymentOrdersRes.data || []) as Array<{
-      id: string;
-      dodo_payment_id?: string | null;
-      order_type?: string | null;
-      package_slug?: string | null;
-      amount_paid?: number | null;
-      currency?: string | null;
-      credits_granted?: number | null;
-      status?: string | null;
-      created_at: string;
-    }>;
-
-    // Unified Purchases list (consultations + chart activations + portable packs)
+    // Unified Purchases & Receipts list (online top-ups + consultations + chart activations + unlocks + portable packs)
+    // Note: `credit_transactions` rows of type `purchase` are intentionally NOT added here to avoid double-counting `payment_orders`.
     const chartNameMap = new Map(charts.map((c) => [c.id, c.name]));
     const purchases: Array<{
       id: string;
       consultation_ref?: string;
-      kind: 'order' | 'tx';
-      category: 'consultation' | 'chart_activation' | 'portable_pack' | 'other';
+      kind: 'order' | 'tx' | 'payment';
+      category: 'wallet_topup' | 'consultation' | 'chart_activation' | 'portable_pack' | 'other';
       title: string;
       subtitle: string;
       status: string;
       status_label?: string;
       amount_credits: number;
+      amount_display?: string;
+      amount_note?: string | null;
+      is_sandbox?: boolean;
       created_at: string;
       href: string | null;
       receipt_url: string;
     }> = [];
+
+    for (const po of paymentOrders) {
+      const st = String(po.status || '').toLowerCase();
+      const packageLabel = po.package_slug
+        ? po.package_slug.replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+        : 'Wallet Top-Up';
+      const paidFormatted = formatPaymentAmount(po.currency, po.amount_paid);
+      const refundMinor = Math.max(0, Math.round(Number(po.refunded_amount_minor || 0)));
+      const taxMinor = Math.max(0, Math.round(Number(po.tax_amount_minor || 0)));
+      const subtitleParts: string[] = [
+        po.order_type === 'subscription' ? packageLabel : 'Online wallet top-up',
+      ];
+      if (taxMinor > 0 && st !== 'failed' && st !== 'cancelled') {
+        const subtotalMinor = Math.max(0, Math.round(po.amount_paid * 100) - taxMinor);
+        subtitleParts.push(
+          `Incl. ${formatPaymentAmount(po.currency, taxMinor / 100)} tax (${formatPaymentAmount(po.currency, subtotalMinor / 100)} subtotal)`
+        );
+      }
+      if (po.dodo_payment_id) {
+        subtitleParts.push(po.dodo_payment_id);
+      }
+
+      let amountDisplay = paidFormatted;
+      let amountNote: string | null = null;
+      if (st === 'failed' || st === 'cancelled') {
+        amountDisplay = 'Not charged';
+        amountNote = po.intended_credits > 0
+          ? `Attempted ${formatFixedUsd(po.intended_credits)} top-up · $0.00 granted`
+          : '$0.00 granted';
+      } else if (st === 'pending') {
+        amountNote = 'Awaiting confirmation';
+      } else if (st === 'partially_refunded' && refundMinor > 0) {
+        amountNote = `Refunded ${formatPaymentAmount(po.currency, refundMinor / 100)}`;
+      } else if (st === 'refunded') {
+        amountNote = `Fully refunded (${formatPaymentAmount(po.currency, refundMinor > 0 ? refundMinor / 100 : po.amount_paid)})`;
+      } else if (st === 'succeeded' && po.credits_granted > 0) {
+        amountNote = `${formatFixedUsd(po.credits_granted)} wallet value`;
+      }
+
+      purchases.push({
+        id: po.id,
+        kind: 'payment',
+        category: 'wallet_topup',
+        title:
+          po.order_type === 'subscription'
+            ? packageLabel
+            : `Wallet Top-Up (${formatFixedUsd(po.intended_credits || Math.round(po.amount_paid * 1000))})`,
+        subtitle: subtitleParts.join(' · '),
+        status: po.status,
+        status_label: po.status_label,
+        amount_credits: po.credits_granted,
+        amount_display: amountDisplay,
+        amount_note: amountNote,
+        is_sandbox: po.is_sandbox,
+        created_at: po.created_at,
+        href: null,
+        receipt_url: `/api/account/receipts/payment/${po.id}`,
+      });
+    }
 
     for (const r of reportRows) {
       const profileName = r.profile_id ? chartNameMap.get(r.profile_id) || 'Saved chart' : 'Account';
@@ -778,11 +901,13 @@ export function createAccountRouter(deps: AccountRouterDeps = {}): Router {
       created_at: string;
     }>;
 
+    res.setHeader('Cache-Control', 'no-store');
     res.json({
       balance: {
         credits: Number(req.appUser.credits_balance || 0),
         usd_formatted: formatBalanceUsd(Number(req.appUser.credits_balance || 0)),
       },
+      subscriptionsEnabled: Boolean(pricing.subscriptions_enabled),
       metrics: {
         savedCharts: charts.length,
         maxSavedCharts,
@@ -798,6 +923,7 @@ export function createAccountRouter(deps: AccountRouterDeps = {}): Router {
         paymentOrders,
         totals: {
           externalPaymentsCredits: externalPaymentsTotal,
+          sandboxPaymentsCredits: sandboxPaymentsCreditsTotal,
           complimentaryCredits: complimentaryTotal,
           refundsCredits: refundsTotal,
           adjustmentsNetCredits: adjustmentsNetTotal,
@@ -884,7 +1010,7 @@ export function createAccountRouter(deps: AccountRouterDeps = {}): Router {
       const { data, error } = await supabaseAdmin
         .from('payment_orders')
         .select(
-          'id, user_id, dodo_payment_id, order_type, package_slug, amount_paid, currency, credits_granted, status, created_at'
+          'id, user_id, dodo_payment_id, order_type, package_slug, amount_paid, currency, credits_granted, base_amount_minor, tax_amount_minor, refunded_amount_minor, status, metadata, created_at'
         )
         .eq('id', recordId)
         .eq('user_id', req.appUser.id)
@@ -903,29 +1029,68 @@ export function createAccountRouter(deps: AccountRouterDeps = {}): Router {
         amount_paid?: number | null;
         currency?: string | null;
         credits_granted?: number | null;
+        base_amount_minor?: number | null;
+        tax_amount_minor?: number | null;
+        refunded_amount_minor?: number | null;
         status?: string | null;
+        metadata?: Record<string, unknown> | null;
         created_at: string;
       };
-      const title = row.package_slug
-        ? row.package_slug.replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
-        : 'Online Top-Up';
-      const balanceUsd = formatFixedUsd(Number(row.credits_granted || 0));
+      const isSandbox = isPaymentOrderSandbox(row.metadata);
+      const st = String(row.status || '').trim().toLowerCase();
+      const amountMajor = Number(row.amount_paid || 0);
+      const intendedCredits = Math.max(0, Math.round(Number(row.credits_granted || 0)));
+      const balanceUsd = formatFixedUsd(intendedCredits);
+      const refundMinor = Math.max(0, Math.round(Number(row.refunded_amount_minor || 0)));
+      const taxMinor = Math.max(0, Math.round(Number(row.tax_amount_minor || 0)));
+      const title =
+        row.order_type === 'subscription' && row.package_slug
+          ? row.package_slug.replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+          : `Wallet Top-Up (${balanceUsd})`;
+
+      let amountDisplay = formatPaymentAmount(row.currency, amountMajor);
+      let amountSubline: string | null = null;
+      if (st === 'failed' || st === 'cancelled') {
+        amountDisplay = 'Not charged ($0.00)';
+        amountSubline = 'No wallet balance granted (payment did not complete)';
+      } else if (st === 'pending') {
+        amountSubline = 'Awaiting payment confirmation';
+      } else if (st === 'partially_refunded') {
+        amountSubline = `${balanceUsd} wallet balance · Refunded ${formatPaymentAmount(row.currency, refundMinor / 100)}`;
+      } else if (st === 'refunded') {
+        amountSubline = `${balanceUsd} wallet balance · Fully refunded`;
+      } else if (intendedCredits > 0) {
+        amountSubline = `${balanceUsd} wallet balance`;
+      }
+
+      const descParts: string[] = [];
+      if (isSandbox) {
+        descParts.push('Sandbox test transaction (not a real charge or tax invoice).');
+      }
+      if (taxMinor > 0 && st !== 'failed' && st !== 'cancelled') {
+        const subtotalMinor = Math.max(0, Math.round(amountMajor * 100) - taxMinor);
+        descParts.push(
+          `Tax-inclusive total: ${formatPaymentAmount(row.currency, amountMajor)} (${formatPaymentAmount(row.currency, subtotalMinor / 100)} subtotal + ${formatPaymentAmount(row.currency, taxMinor / 100)} tax)`
+        );
+      } else if (row.order_type) {
+        descParts.push(`Order type: ${row.order_type.replace(/_/g, ' ')}`);
+      }
 
       receipt = {
         kind: 'payment',
         receiptNumber: `CC-PAY-${shortId}`,
         issuedAt: nowIso,
         transactionDate: row.created_at,
-        itemTitle: title,
-        customerLabel: 'Online top-up',
-        status: row.status ? row.status.replace(/_/g, ' ') : 'Recorded',
+        itemTitle: isSandbox ? `[SANDBOX TEST] ${title}` : title,
+        customerLabel: isSandbox ? 'Online top-up (Sandbox Test)' : 'Online top-up',
+        status: formatPaymentOrderStatusLabel(row.status),
         referenceId: row.dodo_payment_id || row.id,
         accountEmail: req.appUser.email,
         accountName: req.appUser.full_name || 'CosmicCouncil Member',
-        amountDisplay: formatPaymentAmount(row.currency, row.amount_paid),
-        amountSubline: Number(row.credits_granted || 0) > 0 ? `${balanceUsd} wallet balance` : null,
-        description: row.order_type ? `Order type: ${row.order_type.replace(/_/g, ' ')}` : null,
-        paymentMethodNote: 'Online checkout',
+        amountDisplay,
+        amountSubline,
+        description: descParts.join(' · ') || null,
+        paymentMethodNote: isSandbox ? 'Online checkout (Test Mode)' : 'Online checkout',
       };
     } else {
       let orderRes = await supabaseAdmin
