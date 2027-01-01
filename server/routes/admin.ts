@@ -12187,6 +12187,133 @@ router.put('/apps/items/:slug', async (req: AuthenticatedRequest, res) => {
   });
 });
 
+router.post('/apps/items/:slug/duplicate', async (req: AuthenticatedRequest, res) => {
+  if (!req.appUser) {
+    res.status(401).json({ error: 'Unauthorized' });
+    return;
+  }
+  const sourceSlug = String(req.params.slug || '').trim();
+  if (!sourceSlug) {
+    res.status(400).json({ error: 'Source app slug is required.' });
+    return;
+  }
+
+  const [catalog, cfg] = await Promise.all([
+    getDynamicMiniAppsAdminCatalog(),
+    getMiniAppsConfig(),
+  ]);
+  const source = catalog.apps.find((a) => a.slug === sourceSlug);
+  if (!source) {
+    res.status(404).json({ error: `App "${sourceSlug}" not found.` });
+    return;
+  }
+
+  const existingSlugs = new Set(catalog.apps.map((a) => a.slug.toLowerCase()));
+  const baseSlug =
+    source.slug
+      .toLowerCase()
+      .replace(/[^a-z0-9-]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'app';
+  let copySlug = `${baseSlug.slice(0, 58)}-copy`;
+  let copyNumber = 1;
+  while (existingSlugs.has(copySlug.toLowerCase())) {
+    copyNumber += 1;
+    const suffix = `-copy-${copyNumber}`;
+    copySlug = `${baseSlug.slice(0, Math.max(2, 64 - suffix.length))}${suffix}`;
+  }
+
+  const copyLabel = copyNumber > 1 ? ` (Copy ${copyNumber})` : ' (Copy)';
+  const baseTitle = String(source.title || 'App').trim();
+  const baseShortTitle = String(source.shortTitle || baseTitle).trim();
+  const copyTitle = `${baseTitle}${copyLabel}`;
+  const copyShortTitle = `${baseShortTitle}${copyLabel}`;
+
+  // Materialize intelligence config against source.slug so built-in defaults
+  // (e.g. wealth-blueprint's direct_ci + aci_wealth) are cloned independently.
+  const materializedIntel = normalizeAppIntelligenceConfig(
+    cfg.overrides[source.slug]?.intelligence,
+    source.slug
+  );
+  const clonedRules = JSON.parse(JSON.stringify(Array.isArray(source.rules) ? source.rules : []));
+  const clonedAppearance = source.appearance
+    ? normalizeExperienceAppearance(JSON.parse(JSON.stringify(source.appearance)))
+    : null;
+
+  const result = await createDynamicMiniApp(
+    {
+      slug: copySlug,
+      title: copyTitle,
+      shortTitle: copyShortTitle,
+      tagline: source.tagline || '',
+      description: source.description || '',
+      category: source.category,
+      template: source.template,
+      iconKey: source.iconKey || 'sparkles',
+      iconUrl: source.iconUrl ?? null,
+      appearance: clonedAppearance,
+      popular: false,
+      featuredOnHome: false,
+      requiresProfile: source.requiresProfile !== false,
+      cacheScope: source.cacheScope,
+      chatSeedPrompt: source.chatSeedPrompt || '',
+      estimatedRead: source.estimatedRead || '3 min read',
+      vedicPrompt: source.vedicPrompt || '',
+      westernPrompt: source.westernPrompt || '',
+      systemOverride: source.systemOverride || '',
+      rules: clonedRules,
+      inputLabel: source.inputLabel || '',
+      inputPlaceholder: source.inputPlaceholder || '',
+      modelId: source.modelId ?? null,
+      isActive: false,
+      sortOrder: (Number.isFinite(source.sortOrder) ? source.sortOrder : 0) + 1,
+    },
+    req.appUser.id
+  );
+  if ('error' in result) {
+    res.status(400).json({ error: result.error });
+    return;
+  }
+
+  const latestCfg = await getMiniAppsConfig();
+  const nextConfig = {
+    ...latestCfg,
+    overrides: {
+      ...latestCfg.overrides,
+      [result.app.slug]: {
+        ...(latestCfg.overrides[result.app.slug] || {}),
+        enabled: false,
+        featured_on_home: false,
+        model_id: result.app.modelId ?? null,
+        icon_url: result.app.iconUrl ?? null,
+        appearance: clonedAppearance,
+        intelligence: JSON.parse(JSON.stringify(materializedIntel)),
+      },
+    },
+  };
+  const savedSettings = await savePlatformSetting('mini_apps_config', nextConfig, req.appUser.id);
+  invalidateMiniAppsRegistryCache();
+  if (!savedSettings.ok) {
+    res.status(500).json({
+      error: `Draft "${result.app.slug}" was created, but cloning its intelligence settings failed: ${savedSettings.error || 'Unknown error'}`,
+    });
+    return;
+  }
+
+  const hydratedApp = {
+    ...result.app,
+    tradition: materializedIntel.tradition,
+    outputFormat: materializedIntel.output_format,
+    allowUserFormatToggle: materializedIntel.allow_user_format_toggle,
+    creditCost: materializedIntel.credit_cost,
+  };
+
+  res.status(201).json({
+    saved: true,
+    app: hydratedApp,
+    intelligence: materializedIntel,
+  });
+});
+
 // Export single app (?slug=) or full Apps pack as cosmic_app_v1 JSON (zero secrets/traces)
 router.get('/apps/export', async (req: AuthenticatedRequest, res) => {
   const targetSlug = typeof req.query.slug === 'string' ? req.query.slug.trim() : '';
@@ -13284,6 +13411,99 @@ router.post('/companions', async (req: AuthenticatedRequest, res) => {
     return;
   }
   res.status(201).json({ companion: result.companion });
+});
+
+router.post('/companions/:slug/duplicate', async (req: AuthenticatedRequest, res) => {
+  if (!req.appUser) {
+    res.status(401).json({ error: 'Unauthorized' });
+    return;
+  }
+  const sourceSlug = String(req.params.slug || '').trim();
+  if (!sourceSlug) {
+    res.status(400).json({ error: 'Source companion slug is required.' });
+    return;
+  }
+
+  const [sourceStateRes, allCompanions] = await Promise.all([
+    getCompanionV2EditorState(sourceSlug, { fresh: true }),
+    getAdminCompanionsList(),
+  ]);
+  if (!sourceStateRes.ok) {
+    res.status('status' in sourceStateRes ? sourceStateRes.status : 404).json({
+      error: 'error' in sourceStateRes ? sourceStateRes.error : 'Companion not found.',
+    });
+    return;
+  }
+
+  const sourceState = sourceStateRes.state;
+  const sourceSnapshotRaw =
+    sourceState.has_unpublished_draft && sourceState.v2_draft_json
+      ? sourceState.v2_draft_json
+      : sourceState.v2_published_json;
+  const cloned = stripUnsafeJsonKeys(
+    JSON.parse(JSON.stringify(sourceSnapshotRaw || {})) as Record<string, unknown>
+  );
+
+  const existingSlugs = new Set(allCompanions.map((c) => c.slug.toLowerCase()));
+  const baseSlug =
+    String(cloned.slug || sourceState.companion.slug || 'companion')
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, '_')
+      .replace(/^_+|_+$/g, '') || 'companion';
+
+  let copySlug = `${baseSlug.slice(0, 58)}_copy`;
+  let copyNumber = 1;
+  while (existingSlugs.has(copySlug.toLowerCase())) {
+    copyNumber += 1;
+    const suffix = `_copy_${copyNumber}`;
+    copySlug = `${baseSlug.slice(0, Math.max(2, 64 - suffix.length))}${suffix}`;
+  }
+
+  const suffixLabel = copyNumber > 1 ? ` (Copy ${copyNumber})` : ' (Copy)';
+  const baseName = String(cloned.name || sourceState.companion.name || 'Companion').trim();
+  const maxBaseLen = Math.max(1, 80 - suffixLabel.length);
+  const copyName = `${baseName.slice(0, maxBaseLen).trim()}${suffixLabel}`;
+
+  const rawV2 =
+    cloned.personality_v2_json &&
+    typeof cloned.personality_v2_json === 'object' &&
+    !Array.isArray(cloned.personality_v2_json)
+      ? (JSON.parse(JSON.stringify(cloned.personality_v2_json)) as Record<string, unknown>)
+      : {};
+  rawV2.core_identity_locked = false;
+
+  const clonePayload: Record<string, unknown> = {
+    ...cloned,
+    slug: copySlug,
+    legacy_id: null,
+    name: copyName,
+    is_active: false,
+    sort_order: Math.min(99999, Math.max(0, Number(sourceState.companion.sort_order || 0) + 1)),
+    published_version: 1,
+    has_unpublished_draft: false,
+    draft_payload_json: null,
+    clear_draft: true,
+    core_identity_locked: false,
+    personality_v2_json: rawV2,
+  };
+
+  const created = await upsertAdminCompanion(clonePayload, {
+    isNew: true,
+    skipCoreIdentityCheck: true,
+  });
+  if (!created.ok || !created.companion) {
+    res.status(created.status || 400).json({
+      error: created.error || 'Failed to duplicate companion',
+    });
+    return;
+  }
+
+  const newStateRes = await getCompanionV2EditorState(created.companion.slug, { fresh: true });
+  res.status(201).json({
+    ok: true,
+    companion: created.companion,
+    ...(newStateRes.ok ? { state: newStateRes.state } : {}),
+  });
 });
 
 router.patch('/companions/reorder', async (req: AuthenticatedRequest, res) => {

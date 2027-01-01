@@ -9,6 +9,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Copy,
   Database,
   FileJson,
   FolderTree,
@@ -404,6 +405,7 @@ const AdminAppsAnalytics: React.FC<AdminAppsAnalyticsProps> = ({
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [clearingSlug, setClearingSlug] = useState<string | null>(null);
+  const [duplicatingAppSlug, setDuplicatingAppSlug] = useState<string | null>(null);
   const [togglingAppSlug, setTogglingAppSlug] = useState<string | null>(null);
   const [confirmClearAll, setConfirmClearAll] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -819,6 +821,40 @@ const AdminAppsAnalytics: React.FC<AdminAppsAnalyticsProps> = ({
       setError(err instanceof Error ? err.message : 'Unable to delete Mini-App');
     } finally {
       setDeletingApp(false);
+    }
+  };
+
+  const handleDuplicateApp = async (sourceSlug: string, sourceTitle?: string) => {
+    if (!sourceSlug || duplicatingAppSlug) return;
+    setDuplicatingAppSlug(sourceSlug);
+    setError(null);
+    setFeedback(null);
+    try {
+      const token = await getAccessToken();
+      if (!token) throw new Error('Authentication required');
+      const res = await fetch(
+        `/api/admin/apps/items/${encodeURIComponent(sourceSlug)}/duplicate`,
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+        }
+      );
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || 'Failed to duplicate app');
+      const cloned = json.app as AdminMiniAppRecord;
+      setIsCreatingNew(false);
+      setConfirmDeleteApp(false);
+      setEditorTab('general');
+      setSelectedSlug(cloned.slug);
+      setEditorDraft(toEditorDraft(cloned));
+      setFeedback(
+        `Duplicated "${sourceTitle || sourceSlug}" as disabled draft "${cloned.title}" (${cloned.slug}). Review and enable when ready.`
+      );
+      await loadAllData(period);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to duplicate app');
+    } finally {
+      setDuplicatingAppSlug(null);
     }
   };
 
@@ -1732,6 +1768,19 @@ const AdminAppsAnalytics: React.FC<AdminAppsAnalyticsProps> = ({
                       <div className="flex items-center gap-1.5 shrink-0">
                         <button
                           type="button"
+                          disabled={duplicatingAppSlug === app.slug}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleDuplicateApp(app.slug, app.title);
+                          }}
+                          title="Duplicate as disabled copy"
+                          aria-label={`Duplicate ${app.title}`}
+                          className="h-7 w-7 rounded-lg border border-[#3D3830]/12 bg-[#FAF7F2] flex items-center justify-center text-[#5C5449] hover:text-[#3D3830] hover:bg-[#EAE3D7] disabled:opacity-45 cursor-pointer"
+                        >
+                          <Copy className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
                           role="switch"
                           aria-checked={app.isActive}
                           aria-label={`${app.isActive ? 'Disable' : 'Enable'} ${app.title}`}
@@ -1872,6 +1921,21 @@ const AdminAppsAnalytics: React.FC<AdminAppsAnalyticsProps> = ({
                         <Database className="h-3.5 w-3.5" />
                         <span>
                           {clearingSlug === selectedApp.slug ? 'Clearing...' : 'Flush Cache'}
+                        </span>
+                      </button>
+                    )}
+
+                    {!isCreatingNew && selectedApp && (
+                      <button
+                        type="button"
+                        disabled={duplicatingAppSlug === selectedApp.slug}
+                        onClick={() => void handleDuplicateApp(selectedApp.slug, selectedApp.title)}
+                        title="Clone all settings into a new disabled draft app"
+                        className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FAF7F2] px-3.5 py-1.5 text-xs font-medium text-[#3D3830] hover:bg-[#EAE3D7] transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        <Copy className="h-3.5 w-3.5" />
+                        <span>
+                          {duplicatingAppSlug === selectedApp.slug ? 'Copying…' : 'Duplicate'}
                         </span>
                       </button>
                     )}

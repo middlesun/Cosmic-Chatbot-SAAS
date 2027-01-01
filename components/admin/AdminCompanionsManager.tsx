@@ -5,6 +5,7 @@ import {
   ArrowDown,
   ArrowUp,
   Check,
+  Copy,
   Download,
   ExternalLink,
   Eye,
@@ -106,6 +107,7 @@ const AdminCompanionsManager: React.FC<AdminCompanionsManagerProps> = ({
   const [draggedIdx, setDraggedIdx] = useState<number | null>(null);
   const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
   const [resetting, setResetting] = useState(false);
+  const [duplicatingSlug, setDuplicatingSlug] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -684,6 +686,42 @@ const AdminCompanionsManager: React.FC<AdminCompanionsManagerProps> = ({
       setError(err instanceof Error ? err.message : 'Unable to reset companion');
     } finally {
       setResetting(false);
+    }
+  };
+
+  const handleDuplicateCompanion = async (sourceSlug: string, sourceName?: string) => {
+    if (!sourceSlug || duplicatingSlug) return;
+    setDuplicatingSlug(sourceSlug);
+    setError(null);
+    setFeedback(null);
+    try {
+      const token = await getAccessToken();
+      const res = await fetch(
+        `/api/admin/companions/${encodeURIComponent(sourceSlug)}/duplicate`,
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Failed to duplicate companion');
+      const cloned = data.companion as AdminCompanionRecord;
+      setManagerView('roster');
+      setIsCreating(false);
+      setConfirmDelete(false);
+      setEditorTab('profile');
+      if (data.state) {
+        applyEditorState(data.state as CompanionV2EditorState);
+      }
+      setStatusFilter((prev) => (prev === 'active' ? 'all' : prev));
+      setFeedback(
+        `Duplicated "${sourceName || sourceSlug}" as hidden copy "${cloned.name}" (${cloned.slug}). Review and enable when ready.`
+      );
+      await loadCompanions(cloned.slug);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to duplicate companion');
+    } finally {
+      setDuplicatingSlug(null);
     }
   };
 
@@ -1520,6 +1558,19 @@ const AdminCompanionsManager: React.FC<AdminCompanionsManagerProps> = ({
                         )}
                         <button
                           type="button"
+                          disabled={duplicatingSlug === item.slug}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleDuplicateCompanion(item.slug, item.name);
+                          }}
+                          title="Duplicate as hidden copy"
+                          aria-label={`Duplicate ${item.name}`}
+                          className="p-1.5 rounded-lg border border-[#3D3830]/12 bg-[#FAF7F2] text-[#5C5449] hover:text-[#3D3830] hover:bg-[#EAE3D7] disabled:opacity-45 cursor-pointer"
+                        >
+                          <Copy className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
                           onClick={() =>
                             void handleQuickPatchCompanion(
                               item,
@@ -1650,6 +1701,19 @@ const AdminCompanionsManager: React.FC<AdminCompanionsManagerProps> = ({
                       >
                         <RotateCcw className="h-3.5 w-3.5" />
                         <span>{resetting ? 'Resetting...' : 'Reset Default'}</span>
+                      </button>
+                    )}
+
+                    {!isCreating && draft.slug && (
+                      <button
+                        type="button"
+                        disabled={duplicatingSlug === draft.slug || savingDraft || publishing}
+                        onClick={() => void handleDuplicateCompanion(draft.slug, draft.name)}
+                        title="Clone all settings into a new hidden companion"
+                        className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FAF7F2] px-3 py-2 text-xs font-medium text-[#3D3830] hover:bg-[#EAE3D7] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        <Copy className="h-3.5 w-3.5" />
+                        <span>{duplicatingSlug === draft.slug ? 'Copying…' : 'Duplicate'}</span>
                       </button>
                     )}
 
