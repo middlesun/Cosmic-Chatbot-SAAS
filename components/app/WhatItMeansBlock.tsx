@@ -80,6 +80,8 @@ export interface WhatItMeansBlockProps {
   trailingAction?: React.ReactNode;
   /** Compact mode slightly tightens trigger height while maintaining accessible tap targets. */
   compact?: boolean;
+  /** Concise trigger label shown below lg breakpoint inside narrow 3-button rows (e.g. 'Meaning'). */
+  mobileShortLabel?: string;
   /** 'inline' expands directly below (default); 'sheet' opens a mobile bottom sheet / desktop right reading drawer. */
   presentation?: 'inline' | 'sheet';
   /** Optional handler to show an "Ask Council" CTA inside the Reading Sheet footer. */
@@ -98,6 +100,10 @@ export interface WhatItMeansBlockProps {
   actionsPlacement?: 'top' | 'bottom';
   /** Render smaller, borderless buttons (ideal for dark glass Dasha period panels). */
   subtleActions?: boolean;
+  /** Optional class override for the primary trigger button (e.g. uniform prominent footer buttons). */
+  triggerClassName?: string;
+  /** Optional class override for the primary trigger icon. */
+  triggerIconClassName?: string;
   className?: string;
 }
 
@@ -109,8 +115,8 @@ export type ObservatoryActionRole =
   | 'council';
 
 /**
- * Shared tactile 3D styling across Explore Videos, What it means, and Ask Council.
- * Enforces identical height, padding, radius, typography, elevation bevel, and press response.
+ * Shared compact action styling across Explore Videos, What it means, and Ask Council.
+ * Enforces identical height, padding, radius, typography, border weight, and press response.
  */
 export function getObservatoryActionButtonClass(params: {
   role: ObservatoryActionRole;
@@ -119,55 +125,39 @@ export function getObservatoryActionButtonClass(params: {
   subtle?: boolean;
 }): string {
   const theme = params.theme || 'ivory';
-  const sizeClass = params.subtle
-    ? 'min-h-[30px] px-2.5 py-1 text-[11px] gap-1.5'
-    : params.compact
-    ? 'min-h-[40px] px-3.5 py-2 text-xs gap-2'
-    : 'min-h-[44px] px-4 sm:px-5 py-2.5 text-[13px] gap-2';
-  const borderBase = params.subtle ? 'border-0' : 'border';
+  const sizeClass = params.compact || params.subtle
+    ? 'min-h-[34px] sm:min-h-[36px] px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs gap-1.5'
+    : 'min-h-[36px] sm:min-h-[38px] px-3 sm:px-3.5 py-1.5 text-xs gap-1.5';
   const baseClass =
-    `max-w-full inline-flex items-center justify-center rounded-full ${borderBase} font-semibold tracking-[0.01em] leading-none whitespace-nowrap shrink-0 cursor-pointer select-none transition-all duration-150 ease-out hover:-translate-y-[1px] active:translate-y-[1px] motion-reduce:transform-none disabled:opacity-55 disabled:cursor-not-allowed disabled:hover:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-2`;
+    'max-w-full inline-flex items-center justify-center rounded-xl border font-semibold leading-none whitespace-nowrap shrink-0 cursor-pointer select-none transition-colors duration-150 ease-out active:scale-[0.98] motion-reduce:transform-none disabled:opacity-55 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2';
 
   if (theme === 'violet') {
-    const focusViolet = 'focus-visible:outline-[#E0BF7A]';
-    if (params.subtle) {
-      switch (params.role) {
-        case 'videos':
-          return `${baseClass} ${sizeClass} ${focusViolet} bg-[#2F2644]/90 text-[#EAE3D7] hover:bg-[#3B3054] hover:text-[#FAF7F2]`;
-        case 'interpretSaved':
-          return `${baseClass} ${sizeClass} ${focusViolet} bg-[#1E4036]/95 text-[#D8FCE9] hover:bg-[#255044]`;
-        case 'interpretActive':
-        case 'interpret':
-          return `${baseClass} ${sizeClass} ${focusViolet} bg-[#3B2E54]/95 text-[#FAF7F2] hover:bg-[#493A68]`;
-        case 'council':
-          return `${baseClass} ${sizeClass} ${focusViolet} bg-gradient-to-b from-[#E6C580] to-[#C29A52] text-[#1E182B] hover:brightness-[1.04]`;
-      }
-    }
+    const focusViolet = 'focus-visible:outline-[#D2BD96]';
     switch (params.role) {
       case 'videos':
-        return `${baseClass} ${sizeClass} ${focusViolet} border-[#E0BF7A]/28 bg-gradient-to-b from-[#3A2F52]/95 to-[#271F3A]/95 text-[#FAF7F2] shadow-[inset_0_1px_0_rgba(255,244,225,0.18),0_2px_0_rgba(14,10,24,0.85),0_7px_16px_-6px_rgba(6,4,14,0.65)] hover:from-[#453861] hover:to-[#2F2546] hover:border-[#E0BF7A]/45 active:shadow-[inset_0_1px_2px_rgba(10,7,18,0.55),0_1px_0_rgba(14,10,24,0.75)]`;
+        return `${baseClass} ${sizeClass} ${focusViolet} border-white/[0.12] bg-white/[0.06] text-[#F2EBDD] hover:bg-white/[0.12] hover:border-white/[0.20] hover:text-[#FAF7F2]`;
       case 'interpretSaved':
-        return `${baseClass} ${sizeClass} ${focusViolet} border-[#7EE0B0]/40 bg-gradient-to-b from-[#254B40] to-[#17322B] text-[#E4FDF0] shadow-[inset_0_1px_0_rgba(210,255,232,0.28),0_2px_0_rgba(11,28,23,0.9),0_7px_16px_-6px_rgba(6,4,14,0.65)] hover:from-[#2C594C] hover:to-[#1C3D34] active:shadow-[inset_0_1px_2px_rgba(8,20,16,0.55),0_1px_0_rgba(11,28,23,0.8)]`;
+        return `${baseClass} ${sizeClass} ${focusViolet} border-[#6EE7B7]/30 bg-[#1B3A31] text-[#D8FCE9] hover:bg-[#22473C] hover:border-[#6EE7B7]/45`;
       case 'interpretActive':
       case 'interpret':
-        return `${baseClass} ${sizeClass} ${focusViolet} border-[#E0BF7A]/42 bg-gradient-to-b from-[#43335D] to-[#2B2040] text-[#FAF7F2] shadow-[inset_0_1px_0_rgba(255,244,225,0.22),0_2px_0_rgba(16,11,28,0.9),0_7px_16px_-6px_rgba(6,4,14,0.68)] hover:from-[#4E3C6C] hover:to-[#34274E] hover:border-[#E0BF7A]/60 active:shadow-[inset_0_1px_2px_rgba(10,7,18,0.55),0_1px_0_rgba(16,11,28,0.8)]`;
+        return `${baseClass} ${sizeClass} ${focusViolet} border-[#D2BD96]/30 bg-[#1E222A] text-[#FAF7F2] hover:bg-[#262B35] hover:border-[#D2BD96]/48`;
       case 'council':
-        return `${baseClass} ${sizeClass} ${focusViolet} border-[#9E7835]/65 bg-gradient-to-b from-[#ECCB88] to-[#BE964E] text-[#1E182B] shadow-[inset_0_1px_0_rgba(255,250,235,0.72),0_2px_0_rgba(116,85,30,0.65),0_8px_18px_-6px_rgba(6,4,14,0.58)] hover:brightness-[1.04] active:shadow-[inset_0_1px_2px_rgba(116,85,30,0.45),0_1px_0_rgba(116,85,30,0.6)]`;
+        return `${baseClass} ${sizeClass} ${focusViolet} border-[#C7AC7B] bg-[#D2BD96] text-[#171512] hover:bg-[#DFCCA7]`;
     }
   }
 
   const focusWarm = 'focus-visible:outline-[#7A634C]';
   switch (params.role) {
     case 'videos':
-      return `${baseClass} ${sizeClass} ${focusWarm} border-[#92775B]/38 bg-gradient-to-b from-[#FFFDF9] to-[#EFE6D8] text-[#3D3830] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_2px_0_rgba(138,113,86,0.28),0_7px_16px_-7px_rgba(61,56,48,0.26)] hover:from-[#FFFFFF] hover:to-[#E8DCC8] hover:border-[#7A634C]/52 active:shadow-[inset_0_1px_2px_rgba(61,56,48,0.16),0_1px_0_rgba(138,113,86,0.26)]`;
+      return `${baseClass} ${sizeClass} ${focusWarm} border-[#3D3830]/16 bg-[#FAF7F2] text-[#3D3830] hover:bg-[#EFE8DB] hover:border-[#3D3830]/28`;
     case 'interpretSaved':
-      return `${baseClass} ${sizeClass} ${focusWarm} border-[#35674C]/40 bg-gradient-to-b from-[#F5FBF2] to-[#DCEAD4] text-[#224532] shadow-[inset_0_1px_0_rgba(255,255,255,0.88),0_2px_0_rgba(53,103,76,0.32),0_7px_16px_-7px_rgba(34,69,50,0.28)] hover:from-[#F9FDF7] hover:to-[#D2E4C9] hover:border-[#35674C]/55 active:shadow-[inset_0_1px_2px_rgba(34,69,50,0.18),0_1px_0_rgba(53,103,76,0.28)]`;
+      return `${baseClass} ${sizeClass} ${focusWarm} border-[#35674C]/30 bg-[#F0F6EC] text-[#224532] hover:bg-[#E4EEE0] hover:border-[#35674C]/45`;
     case 'interpretActive':
-      return `${baseClass} ${sizeClass} ${focusWarm} border-[#7A634C]/52 bg-gradient-to-b from-[#F3E9D8] to-[#E2D2B6] text-[#3D3830] shadow-[inset_0_1px_0_rgba(255,252,245,0.85),0_2px_0_rgba(122,99,76,0.32),0_6px_14px_-6px_rgba(61,56,48,0.28)] active:shadow-[inset_0_1px_2px_rgba(61,56,48,0.16),0_1px_0_rgba(122,99,76,0.28)]`;
+      return `${baseClass} ${sizeClass} ${focusWarm} border-[#7A634C]/45 bg-[#EFE6D6] text-[#3D3830]`;
     case 'interpret':
-      return `${baseClass} ${sizeClass} ${focusWarm} border-[#8B704F]/42 bg-gradient-to-b from-[#FCF6EA] to-[#E7D8BE] text-[#3D3830] shadow-[inset_0_1px_0_rgba(255,252,245,0.92),0_2px_0_rgba(122,99,76,0.3),0_7px_16px_-7px_rgba(61,56,48,0.28)] hover:from-[#FFFBF2] hover:to-[#E0CFAF] hover:border-[#7A634C]/58 active:shadow-[inset_0_1px_2px_rgba(61,56,48,0.16),0_1px_0_rgba(122,99,76,0.28)]`;
+      return `${baseClass} ${sizeClass} ${focusWarm} border-[#8B704F]/32 bg-[#FAF4E8] text-[#3D3830] hover:bg-[#F1E8D7] hover:border-[#7A634C]/48`;
     case 'council':
-      return `${baseClass} ${sizeClass} ${focusWarm} border-[#544230]/60 bg-gradient-to-b from-[#8D7257] to-[#65503B] text-[#FAF7F2] shadow-[inset_0_1px_0_rgba(255,244,225,0.36),0_2px_0_rgba(66,50,35,0.52),0_8px_18px_-7px_rgba(61,56,48,0.38)] hover:from-[#967B5F] hover:to-[#6E5842] active:shadow-[inset_0_1px_2px_rgba(38,29,21,0.36),0_1px_0_rgba(66,50,35,0.48)]`;
+      return `${baseClass} ${sizeClass} ${focusWarm} border-[#4A453D] bg-[#4A453D] text-[#FAF7F2] hover:bg-[#38342E]`;
   }
 }
 
@@ -177,19 +167,15 @@ export function getObservatoryActionIconClass(params: {
   compact?: boolean;
   subtle?: boolean;
 }): string {
-  const size = params.subtle
-    ? 'h-3 w-3 shrink-0'
-    : params.compact
-    ? 'h-3.5 w-3.5 shrink-0'
-    : 'h-4 w-4 shrink-0';
+  const size = 'h-3.5 w-3.5 shrink-0';
   if (params.theme === 'violet') {
-    if (params.role === 'interpretSaved') return `${size} text-[#7EE0B0]`;
-    if (params.role === 'council') return `${size} text-[#1E182B]`;
-    return `${size} text-[#E0BF7A]`;
+    if (params.role === 'interpretSaved') return `${size} text-[#6EE7B7]`;
+    if (params.role === 'council') return `${size} text-[#171512]`;
+    return `${size} text-[#D2BD96]`;
   }
   if (params.role === 'interpretSaved') return `${size} text-[#2D6A4F]`;
-  if (params.role === 'council') return `${size} text-[#F5E6C8]`;
-  if (params.role === 'videos') return `${size} text-[#8B704F]`;
+  if (params.role === 'council') return `${size} text-[#FAF7F2]`;
+  if (params.role === 'videos') return `${size} text-[#7A634C]`;
   return `${size} text-[#7A634C]`;
 }
 
@@ -561,6 +547,7 @@ export const WhatItMeansBlock: React.FC<WhatItMeansBlockProps> = ({
   leadingAction,
   trailingAction,
   compact = false,
+  mobileShortLabel,
   presentation = 'inline',
   onAskCouncil,
   askCouncilLabel = 'Ask Council',
@@ -570,6 +557,8 @@ export const WhatItMeansBlock: React.FC<WhatItMeansBlockProps> = ({
   stretchActions = false,
   actionsPlacement = 'top',
   subtleActions = false,
+  triggerClassName,
+  triggerIconClassName,
   className = '',
 }) => {
   const { appUser, isPreviewMode: authPreviewMode, getAccessToken } = useAuth();
@@ -1155,35 +1144,53 @@ export const WhatItMeansBlock: React.FC<WhatItMeansBlockProps> = ({
       aria-expanded={isPreviewMode ? previewExpanded : expanded || confirmingPaid}
       title={disabledReason || undefined}
       onClick={handlePrimaryClick}
-      className={getObservatoryActionButtonClass({
-        role: triggerRole,
-        theme: themeVariant,
-        compact,
-        subtle: subtleActions,
-      })}
+      className={
+        triggerClassName ||
+        getObservatoryActionButtonClass({
+          role: triggerRole,
+          theme: themeVariant,
+          compact,
+          subtle: subtleActions,
+        })
+      }
     >
       {isBusy ? (
         <Loader2
-          className={`animate-spin ${getObservatoryActionIconClass({
-            role: triggerRole,
-            theme: themeVariant,
-            compact,
-            subtle: subtleActions,
-          })}`}
+          className={`animate-spin ${
+            triggerIconClassName ||
+            getObservatoryActionIconClass({
+              role: triggerRole,
+              theme: themeVariant,
+              compact,
+              subtle: subtleActions,
+            })
+          }`}
           aria-hidden="true"
         />
       ) : (
         <BookOpen
-          className={getObservatoryActionIconClass({
-            role: triggerRole,
-            theme: themeVariant,
-            compact,
-            subtle: subtleActions,
-          })}
+          className={
+            triggerIconClassName ||
+            getObservatoryActionIconClass({
+              role: triggerRole,
+              theme: themeVariant,
+              compact,
+              subtle: subtleActions,
+            })
+          }
           aria-hidden="true"
         />
       )}
-      <span>{isBusy ? 'Preparing…' : 'What it means'}</span>
+      {isBusy ? (
+        <span>Preparing…</span>
+      ) : mobileShortLabel ? (
+        <>
+          <span className="lg:hidden">{mobileShortLabel}</span>
+          <span className="hidden lg:inline">What it means</span>
+        </>
+      ) : (
+        <span>What it means</span>
+      )}
       {isSaved &&
         (expanded ? (
           <ChevronUp className="h-3.5 w-3.5 shrink-0 opacity-75" aria-hidden="true" />
@@ -1741,7 +1748,7 @@ export const WhatItMeansBlock: React.FC<WhatItMeansBlockProps> = ({
       )}
 
       {actionsPlacement === 'bottom' && (
-        <div className={actionsClassName || 'mt-2.5 flex flex-wrap items-center justify-end gap-1.5 min-w-0'}>
+        <div className={actionsClassName || 'mt-3 flex flex-wrap items-center justify-end gap-2 min-w-0'}>
           {leadingAction}
           {triggerButton}
           {trailingAction}

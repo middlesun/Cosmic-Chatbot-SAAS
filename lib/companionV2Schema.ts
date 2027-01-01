@@ -275,7 +275,7 @@ export const DEFAULT_COMPANION_SPECIALIZATIONS: CompanionSpecializationTag[] = [
   // Spiritual Guides — Explore by specialization
   {
     slug: 'vedic_astrology',
-    label: 'Vedic Astrology',
+    label: 'Vedic',
     group: 'spiritual_guides',
     description: 'Parashari, Dashas, Nakshatras, Navamsa & practical Jyotish counsel.',
     sort_order: 10,
@@ -283,26 +283,10 @@ export const DEFAULT_COMPANION_SPECIALIZATIONS: CompanionSpecializationTag[] = [
   },
   {
     slug: 'western_astrology',
-    label: 'Western Astrology',
+    label: 'Western',
     group: 'spiritual_guides',
-    description: 'Tropical birth charts, planetary transits, compatibility & life turning points.',
+    description: 'Tropical birth charts, transits, evolutionary & modern astrology.',
     sort_order: 20,
-    is_active: true,
-  },
-  {
-    slug: 'evolutionary_astrology',
-    label: 'Evolutionary Astrology',
-    group: 'spiritual_guides',
-    description: 'Soul evolution, nodal patterns, identity shifts & personal growth.',
-    sort_order: 30,
-    is_active: true,
-  },
-  {
-    slug: 'modern_astrology',
-    label: 'Modern Astrology',
-    group: 'spiritual_guides',
-    description: 'Everyday planetary cycles, daily rhythms & conversational cosmic reflection.',
-    sort_order: 40,
     is_active: true,
   },
   {
@@ -310,7 +294,7 @@ export const DEFAULT_COMPANION_SPECIALIZATIONS: CompanionSpecializationTag[] = [
     label: 'Tarot',
     group: 'spiritual_guides',
     description: 'Reflective Tarot spreads, archetypal imagery & decision clarity.',
-    sort_order: 50,
+    sort_order: 30,
     is_active: true,
   },
   {
@@ -318,23 +302,55 @@ export const DEFAULT_COMPANION_SPECIALIZATIONS: CompanionSpecializationTag[] = [
     label: 'Numerology',
     group: 'spiritual_guides',
     description: 'Life Path, Personal Year cycles & symbolic life chapters.',
+    sort_order: 40,
+    is_active: true,
+  },
+  {
+    slug: 'love',
+    label: 'Love',
+    group: 'spiritual_guides',
+    description: 'Romance, affection, longing & matters of the heart.',
+    sort_order: 50,
+    is_active: true,
+  },
+  {
+    slug: 'relationships',
+    label: 'Relationships',
+    group: 'spiritual_guides',
+    description: 'Compatibility, communication, trust & partnership dynamics.',
     sort_order: 60,
     is_active: true,
   },
   {
-    slug: 'karma_past_lives',
-    label: 'Karma & Past Lives',
+    slug: 'marriage',
+    label: 'Marriage',
     group: 'spiritual_guides',
-    description: 'Samskara, Nodal axis (Rahu/Ketu) & contemplative soul patterns.',
+    description: 'Marriage timing, marital harmony, commitment & separation.',
     sort_order: 70,
     is_active: true,
   },
   {
-    slug: 'spirituality',
-    label: 'Spirituality',
+    slug: 'career',
+    label: 'Career',
     group: 'spiritual_guides',
-    description: 'Inner peace, faith, doubt, forgiveness & grounded spiritual reflection.',
+    description: 'Work, vocation, job transitions, business & leadership.',
+    sort_order: 75,
+    is_active: true,
+  },
+  {
+    slug: 'money',
+    label: 'Money',
+    group: 'spiritual_guides',
+    description: 'Finances, wealth patterns, stability & material decisions.',
     sort_order: 80,
+    is_active: true,
+  },
+  {
+    slug: 'others',
+    label: 'Others',
+    group: 'spiritual_guides',
+    description: 'Past life, karma, spirituality & other specialized areas.',
+    sort_order: 85,
     is_active: true,
   },
 
@@ -578,11 +594,15 @@ export const DEFAULT_COMPANION_SPECIALIZATIONS: CompanionSpecializationTag[] = [
 export const LEGACY_SPECIALIZATION_SLUG_MAP: Record<string, string> = {
   vedic_jyotish: 'vedic_astrology',
   western_tropical: 'western_astrology',
+  evolutionary_astrology: 'western_astrology',
+  modern_astrology: 'western_astrology',
   tarot_archetypes: 'tarot',
   numerology_cycles: 'numerology',
-  karmic_past_life: 'karma_past_lives',
-  contemplative_faith: 'spirituality',
-  dharma_purpose: 'spirituality',
+  karma_past_lives: 'others',
+  spirituality: 'others',
+  karmic_past_life: 'others',
+  contemplative_faith: 'others',
+  dharma_purpose: 'others',
   deep_listening: 'listening',
   warm_friendship: 'fun_friendship',
   overthinking_calm: 'calm_mindfulness',
@@ -600,6 +620,18 @@ const NEW_CANONICAL_SPEC_SLUGS = new Set(DEFAULT_COMPANION_SPECIALIZATIONS.map((
 const LEGACY_ONLY_SPEC_SLUGS = new Set(
   Object.keys(LEGACY_SPECIALIZATION_SLUG_MAP).filter((k) => !NEW_CANONICAL_SPEC_SLUGS.has(k))
 );
+const SUPERSEDED_SPIRITUAL_GUIDE_SLUGS = new Set([
+  'evolutionary_astrology',
+  'modern_astrology',
+]);
+const NEW_SPIRITUAL_TOPIC_SLUGS = new Set([
+  'love',
+  'relationships',
+  'marriage',
+  'career',
+  'money',
+  'others',
+]);
 
 export function isLegacySeedSpecializationTaxonomy(
   tags: CompanionSpecializationTag[] | null | undefined
@@ -608,7 +640,10 @@ export function isLegacySeedSpecializationTaxonomy(
   const slugs = tags.map((t) => String(t.slug || '').trim().toLowerCase());
   const hasNew = slugs.some((s) => NEW_CANONICAL_SPEC_SLUGS.has(s) && s !== 'grief_loss');
   const hasLegacy = slugs.some((s) => LEGACY_ONLY_SPEC_SLUGS.has(s));
-  return hasLegacy && !hasNew;
+  if (hasLegacy && !hasNew) return true;
+  const hasSupersededWesternSplit = slugs.some((s) => SUPERSEDED_SPIRITUAL_GUIDE_SLUGS.has(s));
+  const hasNewSpiritualTopics = slugs.some((s) => NEW_SPIRITUAL_TOPIC_SLUGS.has(s));
+  return hasSupersededWesternSplit && !hasNewSpiritualTopics;
 }
 
 export function hasOnlyLegacySpecializationSlugs(rawSlugs: unknown): boolean {
@@ -636,20 +671,20 @@ export function normalizeSpecializationSlugsWithMigration(raw: unknown): string[
 
 export const BUILTIN_COMPANION_SPECIALIZATIONS: Record<string, string[]> = {
   // Spiritual Guides (14)
-  dev: ['vedic_astrology', 'spirituality'],
-  nandini: ['vedic_astrology', 'spirituality'],
+  dev: ['vedic_astrology'],
+  nandini: ['vedic_astrology'],
   marc: ['western_astrology'],
   luna: ['western_astrology'],
-  sofia: ['evolutionary_astrology'],
-  tara: ['modern_astrology'],
+  sofia: ['western_astrology'],
+  tara: ['western_astrology'],
   bella: ['tarot'],
   julian: ['tarot'],
   ines: ['numerology'],
   kai: ['numerology'],
-  anya: ['karma_past_lives', 'spirituality'],
-  vikram: ['karma_past_lives', 'spirituality'],
-  shanti: ['spirituality'],
-  omar: ['spirituality'],
+  anya: ['others'],
+  vikram: ['others'],
+  shanti: ['others'],
+  omar: ['others'],
 
   // Everyday Companions (29)
   mira: ['listening', 'comfort_healing'],
@@ -1299,11 +1334,10 @@ export function inferSpecializationsForCompanion(input: {
   if (input.skill_level === 'vedic_soft' || /\b(vedic|jyotish|dasha|nakshatra|parashari|navamsa)\b/.test(haystack)) {
     tags.add('vedic_astrology');
   }
-  if (/\bevolutionary astrology\b/.test(haystack)) {
-    tags.add('evolutionary_astrology');
-  } else if (/\bmodern astrology\b/.test(haystack)) {
-    tags.add('modern_astrology');
-  } else if (input.skill_level === 'astrology_soft' || /\b(western|tropical|synastry|transit)\b/.test(haystack)) {
+  if (
+    input.skill_level === 'astrology_soft' ||
+    /\b(evolutionary astrology|modern astrology|western|tropical|synastry|transit)\b/.test(haystack)
+  ) {
     tags.add('western_astrology');
   }
   if (input.skill_level === 'tarot' || /\btarot\b/.test(haystack)) {
@@ -1312,11 +1346,14 @@ export function inferSpecializationsForCompanion(input: {
   if (input.skill_level === 'numerology' || /\bnumerolog/.test(haystack)) {
     tags.add('numerology');
   }
-  if (input.skill_level === 'past_life' || input.category_tag === 'past_life' || /\b(past life|past-life|karma|karmic|samskara)\b/.test(haystack)) {
-    tags.add('karma_past_lives');
-  }
-  if (/\b(faith|prayer|devotion|gita|sufism|zen|buddhist|advaita|interfaith|spiritual|spirituality|forgiveness|dharma)\b/.test(haystack)) {
-    tags.add('spirituality');
+  if (
+    input.skill_level === 'past_life' ||
+    input.category_tag === 'past_life' ||
+    /\b(past life|past-life|karma|karmic|samskara|faith|prayer|devotion|gita|sufism|zen|buddhist|advaita|interfaith|spiritual|spirituality|forgiveness|dharma)\b/.test(
+      haystack
+    )
+  ) {
+    tags.add('others');
   }
 
   // Everyday Companions
@@ -1411,7 +1448,7 @@ export function inferSpecializationsForCompanion(input: {
   }
 
   if (tags.size === 0) {
-    if (input.companion_group === 'spiritual_guides') tags.add('spirituality');
+    if (input.companion_group === 'spiritual_guides') tags.add('others');
     else if (input.companion_group === 'life_companions') tags.add('life_direction');
     else tags.add('fun_friendship');
   }

@@ -293,17 +293,17 @@ const DashaTrackerPage: React.FC<DashaTrackerPageProps> = ({
             <div className="mx-auto h-12 w-12 rounded-2xl bg-[#12151B] border border-[#D2BD96]/25 flex items-center justify-center text-[#D2BD96]">
               <Clock className="h-6 w-6" />
             </div>
-            <h2 className="text-2xl sm:text-3xl font-bold text-[#FAF7F2] tracking-tight">
-              Add a Birth Profile to Unlock Life Chapters
+            <h2 className="text-xl sm:text-2xl font-bold text-[#FAF7F2] tracking-[-0.02em]">
+              Add a Birth Profile to Unlock Dasha Tracker
             </h2>
-            <p className="text-sm sm:text-base text-[#D9D2C5] max-w-lg mx-auto leading-relaxed">
-              Explore your full Vimshottari Mahadasha, Antardasha, and Pratyantardasha timeline from birth through age 80+ with interactive life scrubbing.
+            <p className="text-sm text-[#D9D2C5] max-w-lg mx-auto leading-relaxed">
+              Explore your full Vimshottari Mahadasha, Antardasha, and Pratyantardasha timeline from birth through age 85 with interactive scrubbing.
             </p>
             <Link
               to="/app/profiles?new=1"
-              className="min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-gradient-to-b from-[#D2BD96] to-[#BFA67A] px-6 py-2.5 text-sm font-bold text-[#171512] hover:brightness-105 transition-all"
+              className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl bg-[#D2BD96] px-4 py-2 text-xs sm:text-[13px] font-semibold text-[#171512] hover:bg-[#DFCCA7] transition-colors"
             >
-              <UserPlus className="h-4 w-4" />
+              <UserPlus className="h-3.5 w-3.5" />
               <span>Create Birth Profile</span>
             </Link>
           </div>
@@ -316,17 +316,17 @@ const DashaTrackerPage: React.FC<DashaTrackerPageProps> = ({
           <div className="mx-auto h-12 w-12 rounded-2xl bg-[#F7F1E5] border border-[#B8965A]/30 flex items-center justify-center text-[#7A634C]">
             <Clock className="h-6 w-6" />
           </div>
-          <h1 className="font-cc-display text-3xl font-bold text-[#3D3830]">
+          <h1 className="font-sans text-xl sm:text-2xl font-bold text-[#3D3830] tracking-[-0.02em]">
             Add a Birth Profile to Unlock Dasha Tracker
           </h1>
-          <p className="text-base text-[#5C5449] max-w-lg mx-auto leading-relaxed">
-            Explore your full Vimshottari Mahadasha, Antardasha, and Pratyantardasha timeline from birth through age 80+ with interactive life scrubbing.
+          <p className="text-sm text-[#5C5449] max-w-lg mx-auto leading-relaxed">
+            Explore your full Vimshottari Mahadasha, Antardasha, and Pratyantardasha timeline from birth through age 85 with interactive scrubbing.
           </p>
           <Link
             to="/app/profiles?new=1"
-            className="min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-[#4A453D] px-6 py-2.5 text-sm font-bold text-[#FAF7F2] hover:bg-[#38342E] shadow-[var(--cc-shadow-sm)] transition-colors"
+            className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl bg-[#4A453D] px-4 py-2 text-xs sm:text-[13px] font-semibold text-[#FAF7F2] hover:bg-[#38342E] transition-colors"
           >
-            <UserPlus className="h-4 w-4" />
+            <UserPlus className="h-3.5 w-3.5" />
             <span>Create Birth Profile</span>
           </Link>
         </SurfaceCard>
@@ -343,7 +343,7 @@ const DashaTrackerPage: React.FC<DashaTrackerPageProps> = ({
               <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#7A634C]">
                 Time Tracker · Planetary Timing Arc (Birth to Age 80+)
               </p>
-              <h1 className="font-cc-display text-3xl sm:text-4xl md:text-5xl font-bold text-[#3D3830] tracking-[-0.025em]">
+              <h1 className="font-sans text-2xl sm:text-3xl font-bold text-[#3D3830] tracking-[-0.025em]">
                 Dasha Tracker
               </h1>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#5C5449] pt-0.5">
@@ -450,15 +450,15 @@ const DashaTrackerPage: React.FC<DashaTrackerPageProps> = ({
           </div>
         ) : (
           <SurfaceCard level="elevated" radius="2xl" padding="lg" className="text-center space-y-3">
-            <h2 className="font-cc-display text-2xl font-bold text-[#3D3830]">
+            <h2 className="font-sans text-xl font-bold text-[#3D3830]">
               Chart Not Compiled Yet
             </h2>
-            <p className="text-base text-[#5C5449] max-w-lg mx-auto leading-relaxed">
+            <p className="text-sm text-[#5C5449] max-w-lg mx-auto leading-relaxed">
               Open Birth Charts to compile {profileLabel}’s astronomical positions, or update their birth details.
             </p>
             <Link
               to="/app/profiles"
-              className="min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-[#4A453D] px-5 py-2.5 text-sm font-bold text-[#FAF7F2] hover:bg-[#38342E] shadow-[var(--cc-shadow-sm)] transition-colors"
+              className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl bg-[#4A453D] px-4 py-2 text-xs sm:text-[13px] font-semibold text-[#FAF7F2] hover:bg-[#38342E] transition-colors"
             >
               <span>Open Birth Charts</span>
             </Link>
@@ -481,7 +481,7 @@ const DashaTrackerPage: React.FC<DashaTrackerPageProps> = ({
           />
 
           {isViolet ? (
-            <div className="rounded-2xl sm:rounded-3xl bg-[#171B21] border border-white/[0.08] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-[0_24px_60px_-32px_rgba(14,17,22,0.85)]">
+            <div className="rounded-2xl sm:rounded-3xl bg-[#171B21] border border-white/[0.08] p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-[0_24px_60px_-32px_rgba(14,17,22,0.85)]">
               <div className="space-y-1">
                 <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#D2BD96]">
                   Deep Timing Convergence
@@ -494,10 +494,10 @@ const DashaTrackerPage: React.FC<DashaTrackerPageProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenTab('deep', { source: 'chapters' })}
-                  className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#D2BD96] to-[#BFA67A] px-5 py-2.5 text-sm font-bold text-[#171512] hover:brightness-105 transition-all whitespace-nowrap shrink-0 cursor-pointer"
+                  className="min-h-[36px] sm:min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#C7AC7B] bg-[#D2BD96] px-4 py-1.5 text-xs sm:text-[13px] font-semibold text-[#171512] hover:bg-[#DFCCA7] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <Compass className="h-4 w-4 text-[#171512]" />
-                  <span>Explore Deep Timing →</span>
+                  <Compass className="h-3.5 w-3.5 text-[#171512]" />
+                  <span>Open Timing Intelligence</span>
                 </button>
               ) : (
                 <Link
@@ -506,9 +506,9 @@ const DashaTrackerPage: React.FC<DashaTrackerPageProps> = ({
                       ? `?profileId=${encodeURIComponent(loadedProfile.id)}`
                       : ''
                   }`}
-                  className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#D2BD96] to-[#BFA67A] px-5 py-2.5 text-sm font-bold text-[#171512] hover:brightness-105 transition-all whitespace-nowrap shrink-0"
+                  className="min-h-[36px] sm:min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#C7AC7B] bg-[#D2BD96] px-4 py-1.5 text-xs sm:text-[13px] font-semibold text-[#171512] hover:bg-[#DFCCA7] transition-colors whitespace-nowrap shrink-0"
                 >
-                  <Compass className="h-4 w-4 text-[#171512]" />
+                  <Compass className="h-3.5 w-3.5 text-[#171512]" />
                   <span>Open Timing Intelligence</span>
                 </Link>
               )}

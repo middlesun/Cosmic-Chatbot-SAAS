@@ -51,7 +51,7 @@ export interface CustomBrandTypographyConfig {
   displayTracking: string;
 }
 
-export const DEFAULT_DISPLAY_PRESET_ID = 'recoleta';
+export const DEFAULT_DISPLAY_PRESET_ID = 'plus_jakarta_sans';
 export const DISPLAY_FONT_STORAGE_KEY = 'cc_display_font_preset_v2';
 export const BRAND_CUSTOM_TYPOGRAPHY_STORAGE_KEY = 'cc_brand_typography_custom_v1';
 export const BRAND_TYPOGRAPHY_CHANGE_EVENT = 'cc-brand-typography-changed';
@@ -59,9 +59,9 @@ export const BRAND_TYPOGRAPHY_CHANGE_EVENT = 'cc-brand-typography-changed';
 export const BRAND_DISPLAY_FONT_OPTIONS: BrandFontFamilyOption[] = [
   {
     id: 'recoleta',
-    label: 'Recoleta (Editorial Serif)',
-    cssFamily: "'Recoleta', 'Fraunces', 'Newsreader', Georgia, serif",
-    roleHint: 'Warm observatory editorial serif · Brand Default',
+    label: 'Plus Jakarta Sans (Legacy Recoleta alias)',
+    cssFamily: "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif",
+    roleHint: 'Unified UI & display sans · Brand Default',
   },
   {
     id: 'plus_jakarta_sans',
@@ -218,35 +218,35 @@ export const BRAND_NUMERIC_FONT_OPTIONS: BrandFontFamilyOption[] = [
 export const TYPOGRAPHY_PRESETS: TypographyPreset[] = [
   {
     id: 'recoleta',
-    code: 'BRAND · DEFAULT',
-    name: 'Recoleta + Plus Jakarta',
-    category: 'Observatory Editorial Primary',
-    character: 'Warm literary serif display paired with crisp geometric UI sans',
-    rationale:
-      'Matches the Modern Observatory Journal default across editorial titles, Life Portrait cover plates, and hero headings while locking UI controls, tables, and metadata to Plus Jakarta Sans.',
-    displayFontFamily: "'Recoleta', 'Fraunces', 'Newsreader', Georgia, serif",
-    bodyFontFamily: "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif",
-    monoFontFamily: "'JetBrains Mono', monospace",
-    numericFontFamily: "'Plus Jakarta Sans', 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif",
-    recommendedWeight: 600,
-    recommendedTracking: '-0.018em',
-    referenceVibe: 'Modern Observatory Journal · Recoleta × Plus Jakarta Sans',
-  },
-  {
-    id: 'plus_jakarta_sans',
-    code: 'OPT · 09',
-    name: 'Plus Jakarta Sans',
+    code: 'LEGACY · ALIAS',
+    name: 'Plus Jakarta Sans (Legacy alias)',
     category: 'Unified Sans Primary',
-    character: 'Geometric warmth · Crisp tracking · All-sans option',
+    character: 'Superseded Recoleta alias mapped to Plus Jakarta Sans',
     rationale:
-      'Clean all-sans alternative using Plus Jakarta Sans across both display headings and interface chrome.',
+      'Preserves compatibility for saved settings while enforcing Plus Jakarta Sans consistently across headings, cards, controls, and body copy.',
     displayFontFamily: "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif",
     bodyFontFamily: "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif",
     monoFontFamily: "'JetBrains Mono', monospace",
     numericFontFamily: "'Plus Jakarta Sans', 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif",
-    recommendedWeight: 600,
+    recommendedWeight: 700,
     recommendedTracking: '-0.022em',
-    referenceVibe: 'Oura Warmth × Unified Observatory Workspace',
+    referenceVibe: 'Unified Plus Jakarta Sans Typography',
+  },
+  {
+    id: 'plus_jakarta_sans',
+    code: 'BRAND · DEFAULT',
+    name: 'Plus Jakarta Sans',
+    category: 'Unified Sans Primary',
+    character: 'Geometric warmth · Crisp tracking · Unified brand default',
+    rationale:
+      'Authoritative brand typography using Plus Jakarta Sans consistently across headings, section titles, cards, body copy, and controls.',
+    displayFontFamily: "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif",
+    bodyFontFamily: "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif",
+    monoFontFamily: "'JetBrains Mono', monospace",
+    numericFontFamily: "'Plus Jakarta Sans', 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif",
+    recommendedWeight: 700,
+    recommendedTracking: '-0.022em',
+    referenceVibe: 'CosmicCouncil Unified Plus Jakarta Sans',
   },
   {
     id: 'space_grotesk',

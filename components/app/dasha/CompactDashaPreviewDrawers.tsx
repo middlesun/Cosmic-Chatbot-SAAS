@@ -65,6 +65,10 @@ export interface DashaPeriodInterpretationPanelProps {
   className?: string;
   leadingAction?: React.ReactNode;
   buildAskCouncilAction?: (identity: DashaPeriodSubjectIdentity) => React.ReactNode;
+  /** Optional content rendered between the level selector bar and the bottom What it means / action bar. */
+  middleSlot?: React.ReactNode;
+  /** Render the 3-button action group at the bottom as large, centered warm-brass buttons on desktop and full-width one-per-row on mobile. */
+  footerProminent?: boolean;
 }
 
 /**
@@ -87,6 +91,8 @@ export const DashaPeriodInterpretationPanel: React.FC<
   className = '',
   leadingAction,
   buildAskCouncilAction,
+  middleSlot,
+  footerProminent = false,
 }) => {
   const auth = useOptionalAuth();
   const isPreviewMode = previewModeProp ?? Boolean(auth?.isPreviewMode);
@@ -170,38 +176,72 @@ export const DashaPeriodInterpretationPanel: React.FC<
   const levelTabs: Array<{
     level: DashaPeriodLevel;
     shortLabel: string;
+    mobileLabel: string;
     identity: DashaPeriodSubjectIdentity;
   }> = [];
-  if (stack.md) levelTabs.push({ level: 'md', shortLabel: 'Mahadasha', identity: stack.md });
-  if (stack.ad) levelTabs.push({ level: 'ad', shortLabel: 'Antardasha', identity: stack.ad });
-  if (stack.pd) levelTabs.push({ level: 'pd', shortLabel: 'Pratyantardasha', identity: stack.pd });
+  if (stack.md) {
+    levelTabs.push({ level: 'md', shortLabel: 'Mahadasha', mobileLabel: 'Maha', identity: stack.md });
+  }
+  if (stack.ad) {
+    levelTabs.push({ level: 'ad', shortLabel: 'Antardasha', mobileLabel: 'Antar', identity: stack.ad });
+  }
+  if (stack.pd) {
+    levelTabs.push({ level: 'pd', shortLabel: 'Pratyantardasha', mobileLabel: 'Pratyantar', identity: stack.pd });
+  }
+
+  const prominentBtnClass =
+    'w-full lg:w-auto lg:min-w-[196px] min-h-[46px] sm:min-h-[48px] inline-flex items-center justify-center gap-2 rounded-xl border border-[#C7AC7B] bg-[#D2BD96] px-6 sm:px-7 py-3 text-sm sm:text-[15px] font-semibold leading-none text-[#171512] hover:bg-[#DFCCA7] active:scale-[0.98] motion-reduce:transform-none transition-colors duration-150 ease-out whitespace-nowrap cursor-pointer select-none disabled:opacity-55 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D2BD96]';
+  const prominentIconClass = 'h-4 w-4 shrink-0 text-[#171512]';
+  const prominentActionsRowClass =
+    'mt-5 pt-5 border-t border-white/[0.10] flex flex-col items-stretch gap-2.5 w-full lg:flex-row lg:flex-wrap lg:items-center lg:justify-center lg:gap-3.5';
 
   // When feature flag hides "What it means" (e.g. non-admin during internal testing),
   // keep Explore Videos & Ask Council cleanly visible with zero empty chrome.
   if (!batch.isVisible) {
-    if (!leadingAction && !askCouncilAction) return null;
+    if (!middleSlot && !leadingAction && !askCouncilAction) return null;
     return (
-      <div className={`flex flex-wrap items-center justify-end gap-1.5 min-w-0 ${className}`}>
-        {leadingAction}
-        {askCouncilAction}
+      <div className={middleSlot ? `min-w-0 space-y-5 ${className}` : className}>
+        {middleSlot}
+        {(leadingAction || askCouncilAction) && (
+          <div
+            className={
+              footerProminent
+                ? prominentActionsRowClass
+                : 'flex flex-wrap items-center justify-end gap-1.5 min-w-0'
+            }
+          >
+            {leadingAction}
+            {askCouncilAction}
+          </div>
+        )}
       </div>
     );
   }
 
   return (
     <div
-      className={`min-w-0 space-y-2.5 ${
-        isViolet
-          ? 'rounded-2xl bg-[#101318]/72 border border-white/[0.08] p-3.5 sm:p-4'
-          : 'rounded-2xl bg-[#F5EFE4]/65 border border-[#3D3830]/12 p-3.5 sm:p-4'
-      } ${className}`}
+      className={
+        footerProminent
+          ? `min-w-0 space-y-5 ${className}`
+          : `min-w-0 space-y-2.5 ${
+              isViolet
+                ? 'rounded-2xl bg-[#101318]/72 border border-white/[0.08] p-3.5 sm:p-4'
+                : 'rounded-2xl bg-[#F5EFE4]/65 border border-[#3D3830]/12 p-3.5 sm:p-4'
+            } ${className}`
+      }
     >
-      {/* Chapter Level Selector (Mahadasha / Antardasha / Pratyantardasha) */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* Dasha Level Selector (single-row segmented control) */}
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2">
         <div
           role="tablist"
-          aria-label="Select Dasha chapter level for What it means"
-          className="flex flex-wrap items-center gap-1.5 min-w-0"
+          aria-label="Select Dasha level for What it means"
+          className={`grid w-full lg:w-auto lg:inline-grid items-center gap-1 rounded-xl p-1 ${
+            levelTabs.length === 3
+              ? 'grid-cols-[minmax(0,0.82fr)_minmax(0,0.88fr)_minmax(0,1.3fr)] lg:grid-cols-3'
+              : levelTabs.length === 2
+              ? 'grid-cols-2'
+              : 'grid-cols-1'
+          } ${isViolet ? 'bg-[#0E1115] border border-white/[0.08]' : 'bg-[#EAE2D4] border border-[#3D3830]/10'}`}
         >
           {levelTabs.map((tab) => {
             const isSelected = activeIdentity.level === tab.level;
@@ -218,22 +258,29 @@ export const DashaPeriodInterpretationPanel: React.FC<
                 type="button"
                 role="tab"
                 aria-selected={isSelected}
+                aria-label={tab.shortLabel}
+                title={tab.shortLabel}
                 onClick={() => setPreferredLevel(tab.level)}
-                className={`min-h-[36px] inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                className={`min-h-[34px] lg:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg px-1.5 lg:px-3 py-1 text-[11px] lg:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap min-w-0 ${
                   isViolet
                     ? isSelected
-                      ? 'border-[#D2BD96]/55 bg-[#261D3A] text-[#FAF7F2]'
-                      : 'border-white/[0.10] bg-white/[0.04] text-[#D9D2C5] hover:bg-white/[0.09] hover:text-[#FAF7F2]'
+                      ? 'bg-[#D2BD96] text-[#171512]'
+                      : 'text-[#D9D2C5] hover:bg-white/[0.06] hover:text-[#FAF7F2]'
                     : isSelected
-                    ? 'border-[#3D3830] bg-[#25221E] text-[#F4EFE6]'
-                    : 'border-[#3D3830]/14 bg-[#FAF7F2] text-[#3D3830] hover:bg-[#EFE7DA]'
+                    ? 'bg-[#25221E] text-[#F4EFE6]'
+                    : 'text-[#4A453D] hover:bg-[#FAF7F2]/65'
                 }`}
               >
-                <span>{tab.shortLabel}</span>
+                <span className="lg:hidden">{tab.mobileLabel}</span>
+                <span className="hidden lg:inline">{tab.shortLabel}</span>
                 {isSaved && (
                   <span
                     className={`h-1.5 w-1.5 rounded-full shrink-0 ${
-                      isViolet ? 'bg-[#7EE0B0]' : 'bg-[#35674C]'
+                      isViolet
+                        ? isSelected
+                          ? 'bg-[#171512]'
+                          : 'bg-[#6EE7B7]'
+                        : 'bg-[#35674C]'
                     }`}
                     title="Saved interpretation available"
                     aria-label="saved"
@@ -252,6 +299,8 @@ export const DashaPeriodInterpretationPanel: React.FC<
           {activeIdentity.lordsDisplay} · {periodRangeLabel}
         </span>
       </div>
+
+      {middleSlot}
 
       {/* Inline "What it means" + permanently accessible Videos / Ask Council */}
       <WhatItMeansBlock
@@ -277,10 +326,17 @@ export const DashaPeriodInterpretationPanel: React.FC<
         onStatusChange={batch.onStatusChange}
         leadingAction={leadingAction}
         trailingAction={askCouncilAction}
-        compact={compact}
+        compact={!footerProminent && compact}
+        mobileShortLabel={footerProminent ? undefined : 'Meaning'}
         actionsPlacement="bottom"
-        subtleActions={isViolet}
-        actionsClassName="mt-2.5 flex flex-wrap items-center justify-end gap-1.5 min-w-0"
+        subtleActions={false}
+        triggerClassName={footerProminent ? prominentBtnClass : undefined}
+        triggerIconClassName={footerProminent ? prominentIconClass : undefined}
+        actionsClassName={
+          footerProminent
+            ? prominentActionsRowClass
+            : 'mt-3 grid grid-cols-3 gap-1.5 lg:flex lg:flex-nowrap lg:items-center lg:justify-end lg:gap-2 min-w-0 [&>*]:w-full lg:[&>*]:w-auto [&>*]:min-w-0 [&>*]:px-1.5 lg:[&>*]:px-3 [&>*]:gap-1 lg:[&>*]:gap-1.5 [&>*]:text-[11px] lg:[&>*]:text-xs'
+        }
       />
     </div>
   );
@@ -378,7 +434,7 @@ export const CompactDashaTimelinePreview: React.FC<CompactDashaTimelinePreviewPr
           >
             Birth Charts
           </Link>{' '}
-          to view upcoming planetary chapters.
+          to view upcoming Dasha periods.
         </p>
       </div>
     );
@@ -975,7 +1031,7 @@ export const CompactActivePeriodDetailsDrawer: React.FC<
                     ? `Active Now (${focusedProgress.percentElapsed.toFixed(1)}%)`
                     : focusedProgress.status === 'future'
                     ? formatDaysRemaining(focusedProgress)
-                    : 'Past Chapter'}
+                    : 'Past Period'}
                 </span>
               </>
             )}
@@ -1014,168 +1070,152 @@ export const CompactActivePeriodDetailsDrawer: React.FC<
         </div>
       </div>
 
-      {/* Inline "What it means" for Active Mahadasha / Antardasha / Pratyantardasha */}
-      <DashaPeriodInterpretationPanel
-        profileId={profileId}
-        profileName={profileName || chart?.meta?.name || null}
-        selectedMd={selectedMd}
-        selectedAd={selectedAd}
-        selectedPd={selectedPd}
-        selectedDateIso={todayIso}
-        themeVariant="violet"
-        compact
-        leadingAction={
-          <Link
-            to={exploreVideosUrl}
-            className={getObservatoryActionButtonClass({
-              role: 'videos',
-              theme: 'violet',
-              compact: true,
-              subtle: true,
-            })}
-          >
-            <PlayCircle
-              className={getObservatoryActionIconClass({
-                role: 'videos',
-                theme: 'violet',
-                compact: true,
-                subtle: true,
-              })}
-              aria-hidden="true"
-            />
-            <span>Explore Videos</span>
-          </Link>
-        }
-        buildAskCouncilAction={(identity) => {
-          const periodPrompt = `Interpret my active ${identity.subjectLabel} (${formatDashaDateRange(
-            identity.startIsoDate,
-            identity.endExclIsoDate
-          )}${
-            selectedAgeYears !== null ? `, around age ${selectedAgeYears} yrs` : ''
-          }) for ${profileName || chart?.meta?.name || 'this chart'}. Focus on natal lordships, placement strength, and grounded practical timing themes.`;
-          return (
-            <Link
-              to={buildAskCouncilUrl({
-                profileId,
-                prompt: periodPrompt,
-                entityRef: `period:dasha:${identity.lordsDisplay.replace(/–/g, '-')}`,
-                chartVersion: chartVersion || chart?.meta?.ayanamsha || null,
-              })}
-              className={getObservatoryActionButtonClass({
-                role: 'council',
-                theme: 'violet',
-                compact: true,
-                subtle: true,
-              })}
-            >
-              <MessageSquare
-                className={getObservatoryActionIconClass({
-                  role: 'council',
-                  theme: 'violet',
-                  compact: true,
-                  subtle: true,
-                })}
-                aria-hidden="true"
-              />
-              <span>Ask Council</span>
-            </Link>
-          );
-        }}
-      />
+      {/* Level selector → 3 Active Lord Insight Cards & disclaimer → large centered bottom action row */}
+      {(() => {
+        const prominentBtnClass =
+          'w-full lg:w-auto lg:min-w-[196px] min-h-[46px] sm:min-h-[48px] inline-flex items-center justify-center gap-2 rounded-xl border border-[#C7AC7B] bg-[#D2BD96] px-6 sm:px-7 py-3 text-sm sm:text-[15px] font-semibold leading-none text-[#171512] hover:bg-[#DFCCA7] active:scale-[0.98] motion-reduce:transform-none transition-colors duration-150 ease-out whitespace-nowrap cursor-pointer select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D2BD96]';
+        const prominentIconClass = 'h-4 w-4 shrink-0 text-[#171512]';
 
-      {/* 3 Active Lord Insight Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-        {selectedPlanetInsights.map(({ role, insight }) => {
-          const token = getGrahaAtmosphereToken(insight.planet);
-          const flags: string[] = [];
-          if (insight.dignity) flags.push(insight.dignity);
-          if (insight.isVargottama) flags.push('Vargottama');
-          if (insight.isRetrograde) flags.push('Retrograde');
-          if (insight.isCombust) flags.push('Combust');
+        const cardsAndDisclaimer = (
+          <div className="space-y-4">
+            {/* 3 Active Lord Insight Cards */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+              {selectedPlanetInsights.map(({ role, insight }) => {
+                const token = getGrahaAtmosphereToken(insight.planet);
+                const flags: string[] = [];
+                if (insight.dignity) flags.push(insight.dignity);
+                if (insight.isVargottama) flags.push('Vargottama');
+                if (insight.isRetrograde) flags.push('Retrograde');
+                if (insight.isCombust) flags.push('Combust');
 
-          return (
-            <div
-              key={`${role}-${insight.planet}`}
-              className="rounded-xl border border-white/[0.12] bg-white/[0.05] p-4 space-y-2.5 min-w-0 flex flex-col justify-between"
-            >
-              <div className="space-y-2.5 min-w-0">
-                <div className="flex items-start justify-between gap-2 min-w-0">
-                  <div className="min-w-0">
-                    <span className="block text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#FAF7F2]/65">
-                      {role}
-                    </span>
-                    <div className="mt-1 flex items-center gap-2 min-w-0">
-                      <span
-                        className="h-2.5 w-2.5 rounded-full shrink-0"
-                        style={{ backgroundColor: token.orbCore }}
-                        aria-hidden="true"
-                      />
-                      <span className="text-base sm:text-lg font-semibold text-[#FAF7F2] truncate">
-                        {insight.planet}
-                      </span>
+                return (
+                  <div
+                    key={`${role}-${insight.planet}`}
+                    className="rounded-xl border border-white/[0.12] bg-white/[0.05] p-4 space-y-2.5 min-w-0 flex flex-col justify-between"
+                  >
+                    <div className="space-y-2.5 min-w-0">
+                      <div className="flex items-start justify-between gap-2 min-w-0">
+                        <div className="min-w-0">
+                          <span className="block text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#FAF7F2]/65">
+                            {role}
+                          </span>
+                          <div className="mt-1 flex items-center gap-2 min-w-0">
+                            <span
+                              className="h-2.5 w-2.5 rounded-full shrink-0"
+                              style={{ backgroundColor: token.orbCore }}
+                              aria-hidden="true"
+                            />
+                            <span className="text-base sm:text-lg font-semibold text-[#FAF7F2] truncate">
+                              {insight.planet}
+                            </span>
+                          </div>
+                        </div>
+                        {insight.house !== null && (
+                          <span className="rounded-lg bg-white/[0.10] border border-white/[0.12] px-2.5 py-1 font-mono tabular-nums text-xs font-semibold text-[#E6D6B8] shrink-0 whitespace-nowrap">
+                            House {insight.house}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="space-y-1 text-xs sm:text-[13px] text-[#FAF7F2]/78 leading-snug">
+                        {insight.sign && (
+                          <p className="font-medium text-[#FAF7F2]">
+                            {insight.sign}
+                            {insight.dms ? ` · ${insight.dms}` : ''}
+                          </p>
+                        )}
+                        {insight.nakshatra && (
+                          <p>
+                            {insight.nakshatra}
+                            {insight.pada ? ` · Pada ${insight.pada}` : ''}
+                          </p>
+                        )}
+                        <p>
+                          {insight.ownedHouses.length > 0 ? (
+                            <>
+                              Rules{' '}
+                              <span className="font-medium text-[#FAF7F2]">
+                                {insight.ownedHouses.map((h) => formatOrdinal(h)).join(' & ')}{' '}
+                                {insight.ownedHouses.length > 1 ? 'houses' : 'house'}
+                              </span>
+                            </>
+                          ) : (
+                            <span>Nodal amplifier (transmits dispositor)</span>
+                          )}
+                        </p>
+                        {flags.length > 0 && (
+                          <p className="text-xs font-medium text-[#E6D6B8]">
+                            {flags.join(' · ')}
+                          </p>
+                        )}
+                        {insight.kpSignifiesHouses.length > 0 && (
+                          <p className="font-mono tabular-nums text-xs text-[#FAF7F2]/70">
+                            KP Houses: {insight.kpSignifiesHouses.join(', ')}
+                          </p>
+                        )}
+                      </div>
                     </div>
+
+                    <p className="pt-2 border-t border-white/[0.10] text-xs sm:text-[13px] text-[#FAF7F2]/75 leading-relaxed">
+                      {insight.archetypeNote}.
+                    </p>
                   </div>
-                  {insight.house !== null && (
-                    <span className="rounded-lg bg-white/[0.10] border border-white/[0.12] px-2.5 py-1 font-mono tabular-nums text-xs font-semibold text-[#E6D6B8] shrink-0 whitespace-nowrap">
-                      House {insight.house}
-                    </span>
-                  )}
-                </div>
-
-                <div className="space-y-1 text-xs sm:text-[13px] text-[#FAF7F2]/78 leading-snug">
-                  {insight.sign && (
-                    <p className="font-medium text-[#FAF7F2]">
-                      {insight.sign}
-                      {insight.dms ? ` · ${insight.dms}` : ''}
-                    </p>
-                  )}
-                  {insight.nakshatra && (
-                    <p>
-                      {insight.nakshatra}
-                      {insight.pada ? ` · Pada ${insight.pada}` : ''}
-                    </p>
-                  )}
-                  <p>
-                    {insight.ownedHouses.length > 0 ? (
-                      <>
-                        Rules{' '}
-                        <span className="font-medium text-[#FAF7F2]">
-                          {insight.ownedHouses.map((h) => formatOrdinal(h)).join(' & ')}{' '}
-                          {insight.ownedHouses.length > 1 ? 'houses' : 'house'}
-                        </span>
-                      </>
-                    ) : (
-                      <span>Nodal amplifier (transmits dispositor)</span>
-                    )}
-                  </p>
-                  {flags.length > 0 && (
-                    <p className="text-xs font-medium text-[#E6D6B8]">
-                      {flags.join(' · ')}
-                    </p>
-                  )}
-                  {insight.kpSignifiesHouses.length > 0 && (
-                    <p className="font-mono tabular-nums text-xs text-[#FAF7F2]/70">
-                      KP Houses: {insight.kpSignifiesHouses.join(', ')}
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              <p className="pt-2 border-t border-white/[0.10] text-xs sm:text-[13px] text-[#FAF7F2]/75 leading-relaxed">
-                {insight.archetypeNote}.
-              </p>
+                );
+              })}
             </div>
-          );
-        })}
-      </div>
 
-      {/* Deterministic Calculation Disclaimer */}
-      <div className="flex items-start sm:items-center gap-2 text-xs text-[#FAF7F2]/65 pt-0.5 leading-relaxed">
-        <Compass className="h-3.5 w-3.5 text-[#E6D6B8] shrink-0 mt-0.5 sm:mt-0" />
-        <span>
-          Deterministic Lahiri Vimshottari calculation (Sidereal / 365.2425d/yr). Planetary periods signal developmental timing themes rather than fixed outcomes.
-        </span>
-      </div>
+            {/* Deterministic Calculation Disclaimer */}
+            <div className="flex items-start gap-2 text-xs text-[#FAF7F2]/65 pt-0.5 leading-relaxed">
+              <Compass className="h-3.5 w-3.5 text-[#E6D6B8] shrink-0 mt-0.5" />
+              <span>
+                Deterministic Lahiri Vimshottari calculation (Sidereal / 365.2425d/yr). Planetary periods signal developmental timing themes rather than fixed outcomes.
+              </span>
+            </div>
+          </div>
+        );
+
+        return (
+          <DashaPeriodInterpretationPanel
+            profileId={profileId}
+            profileName={profileName || chart?.meta?.name || null}
+            selectedMd={selectedMd}
+            selectedAd={selectedAd}
+            selectedPd={selectedPd}
+            selectedDateIso={todayIso}
+            themeVariant="violet"
+            footerProminent
+            middleSlot={cardsAndDisclaimer}
+            leadingAction={
+              <Link to={exploreVideosUrl} className={prominentBtnClass}>
+                <PlayCircle className={prominentIconClass} aria-hidden="true" />
+                <span>Explore Videos</span>
+              </Link>
+            }
+            buildAskCouncilAction={(identity) => {
+              const periodPrompt = `Interpret my active ${identity.subjectLabel} (${formatDashaDateRange(
+                identity.startIsoDate,
+                identity.endExclIsoDate
+              )}${
+                selectedAgeYears !== null ? `, around age ${selectedAgeYears} yrs` : ''
+              }) for ${profileName || chart?.meta?.name || 'this chart'}. Focus on natal lordships, placement strength, and grounded practical timing themes.`;
+              return (
+                <Link
+                  to={buildAskCouncilUrl({
+                    profileId,
+                    prompt: periodPrompt,
+                    entityRef: `period:dasha:${identity.lordsDisplay.replace(/–/g, '-')}`,
+                    chartVersion: chartVersion || chart?.meta?.ayanamsha || null,
+                  })}
+                  className={prominentBtnClass}
+                >
+                  <MessageSquare className={prominentIconClass} aria-hidden="true" />
+                  <span>Ask Council</span>
+                </Link>
+              );
+            }}
+          />
+        );
+      })()}
     </div>
   );
 };

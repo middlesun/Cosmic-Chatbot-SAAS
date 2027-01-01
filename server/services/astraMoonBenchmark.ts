@@ -131,7 +131,7 @@ export function getAstraMoonBenchmarkPreset(): CompanionPresetRecord {
     max_output_tokens: 1400,
     discoverable_tags: ['astrology', 'western', 'mood-cycles', 'benchmark'],
     situation_tags: ['astrology', 'western', 'mood-cycles'],
-    specialization_slugs: ['western_astrology', 'modern_astrology'],
+    specialization_slugs: ['western_astrology'],
     override_group_rules: false,
     cultural_fluency: 'English · Expressive Modern Conversationalist',
     avatar_url: null,

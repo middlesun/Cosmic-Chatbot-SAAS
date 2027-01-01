@@ -1,6 +1,6 @@
 # CosmicCouncil Design Code (`DESIGN_CODE.md`)
 
-> **Status:** `AUTHORITATIVE_DESIGN_SPEC` | **Owner:** Product & UI Governance | **Updated:** `2026-12-30`  
+> **Status:** `AUTHORITATIVE_DESIGN_SPEC` | **Owner:** Product & UI Governance | **Updated:** `2027-01-01`  
 > **Companion Artifacts:** `/AGENTS.md` §5 (binding mandate) · `/app/admin/design-system` (Design Control Centre & Approval Studio) · `/docs/design-governance.json` (versioned approval snapshot — only `approved` items are enforceable standards; `needs_confirmation`, `proposed`, and `unreviewed` items require founder review) · `/DESIGN_CHANGE_REGISTER.md` (historical decision log) · `/index.html` & `/components/app/ui/primitives.tsx` (CSS tokens & canonical primitives).
 
 ---
@@ -48,17 +48,30 @@
 - **Permitted Exceptions:** Translucent **media scrims/overlays** (`bg-black/25`–`bg-black/75`, linear gradients over photography/video/modals) and SVG/canvas masks where pure black controls alpha/blend math. Document solid exceptions with `cc-ui-ignore`.
 - **Verification:** `STATIC` (`no-pure-black-surface`) + `VISUAL`.
 
-### `CC-VIS-002` · Typography Scale & Hierarchy
-- **Principle:** Application workspace UI (**Home, Companions, Apps, and individual App pages**) uses **Plus Jakarta Sans (`font-sans`)** consistently for headings, section titles, cards, body copy, and controls — matching the Homepage. Numeric readouts use `tabular-nums` (`--cc-font-num`). Reserve serif display (`font-cc-display`) strictly for explicitly approved long-form editorial/marketing contexts, never ad-hoc on app directories or tool shells. Preserve clear heading → subtitle → body hierarchy (never place subtitle above `h1`).
-- **Responsive:** Headings scale gently (`text-lg sm:text-xl`, never giant unreadable mobile stacks); body copy stays `>= 12px` metadata / `13–15px` reading text; line height relaxed for prose (`leading-relaxed`), tight for headings (`leading-snug` / `tracking-[-0.02em]`).
-- **Implementation:** `/index.html` + `lib/typographyPresets.ts`.
-- **Exceptions:** Chart Intelligence zoom-free text scale (`.ci-workspace.ci-font-size-*`) and explicitly approved marketing/editorial pages.
-- **Verification:** `VISUAL` + `BROWSER` (clipped text check).
+### `CC-VIS-002` · Approved Font Family & Responsive Typography Scale
+- **Principle:** **Plus Jakarta Sans (`font-sans`)** is the single approved UI and display font across the application (**Home, Companions, Apps, individual App pages, Your Time, Dasha Tracker, and Dasha Full View**). **Recoleta has been permanently replaced** by Plus Jakarta Sans (including legacy CSS variables, inline boot script mappings, and `lib/typographyPresets.ts` backward-compat mapping). Do **not** introduce additional font families without explicit founder approval. Numeric readouts use `tabular-nums` (`--cc-font-num`). Preserve clear heading → subtitle → body hierarchy (never place subtitle above `h1`).
+- **Responsive Typography Scale (Mobile `<640px` · Tablet `768px` · Desktop `1024px+`):**
 
-### `CC-VIS-003` · Spacing Rhythm & Material Elevation
-- **Principle:** Use Tailwind's 4px spacing scale consistently (`gap-1.5`, `gap-2`, `gap-3`, `gap-4`, `gap-6`; `p-3`/`p-4`/`p-5`). Separate depth using subtle hairlines (`border-[#3D3830]/10–14`), soft ivory/obsidian tone steps, and restrained shadows rather than heavy borders.
-- **Responsive:** Tighter mobile rhythm (`space-y-4`, `px-3.5 py-3`, `gap-2`) expanding calmly on desktop (`sm:space-y-6`, `sm:px-5 sm:py-4`, `sm:gap-3.5`).
-- **Implementation:** `SurfaceCard` padding presets in `primitives.tsx`.
+  | Role | Mobile (`360–639px`) | Tablet (`768px`) | Desktop (`1024px+`) | Weight / Tracking |
+  | :--- | :--- | :--- | :--- | :--- |
+  | Page Title (`h1`) | `text-xl` (`20px`) | `text-2xl` (`24px`) | `text-[26px]`–`30px` | `700` / `-0.022em` |
+  | Hero / Dasha Period Title | `text-[17px]`–`20px` | `text-xl` (`20px`)–`24px` | `text-[22px]`–`26px` | `700` / `-0.025em` |
+  | Section Heading | `text-base` (`16px`) | `text-lg` (`18px`) | `text-lg`–`xl` (`18–20px`) | `600`–`700` / `-0.015em` |
+  | Countdown / Primary Metric | `text-[24px]` (`tabular-nums`) | `text-[26px]`–`28px` | `text-[28px]` (`tabular-nums`) | `700` / `-0.025em` |
+  | Card Title | `text-[15px]`–`16px` | `text-base` (`16px`) | `text-[17px]` (`17px`) | `600` / `-0.015em` |
+  | Body / Reading Copy | `text-[13px]`–`14px` | `text-sm` (`14px`) | `text-[14px]`–`15px` | `400` / `leading-relaxed` |
+  | Button / Control Label | `text-[11px]`–`12px` | `text-xs` (`12px`) | `text-xs` (`12px`) | `600` / `whitespace-nowrap` |
+  | Eyebrow / Metadata | `text-[10.5px]`–`11px` | `text-[11px]`–`12px` | `text-[11px]`–`12px` | `600` / uppercase only for compact metadata |
+
+- **Responsive Behaviour:** Keep headings compact enough to avoid awkward 3-line mobile stacks (`leading-snug` / `leading-tight`); body copy stays `>= 12px` for readable dates/descriptions and `>= 10.5px` only for tight mobile segmented tabs.
+- **Implementation:** `/index.html` (`--cc-font-display`, `.font-cc-recoleta`), `lib/typographyPresets.ts` (`DEFAULT_DISPLAY_PRESET_ID = 'plus_jakarta_sans'`).
+- **Exceptions:** Chart Intelligence zoom-free text scale (`.ci-workspace.ci-font-size-*`) and explicitly approved future exceptions.
+- **Verification:** `BROWSER` (computed `fontFamily` includes `Plus Jakarta Sans`, never `Recoleta`) + `VISUAL`.
+
+### `CC-VIS-003` · Spacing Rhythm, Mobile Density & Material Elevation
+- **Principle:** Use Tailwind's 4px spacing scale consistently (`gap-1.5`, `gap-2`, `gap-3`, `gap-4`, `gap-6`; `p-3`/`p-4`/`p-5`). Separate depth using subtle hairlines (`border-[#3D3830]/10–14` on ivory, `border-white/[0.12–0.16]` on obsidian), soft tone steps, and flat/restrained shadows rather than heavy borders or 3D bevel drop shadows.
+- **Responsive:** Keep mobile layouts compact and purposeful (`space-y-3.5`–`4`, `px-3.5 py-3`–`p-4`, `gap-1.5`–`2`) so related content fits naturally without bloated vertical stacking; expand calmly on tablet/desktop (`sm:space-y-5`–`6`, `sm:p-5`–`6`, `sm:gap-3`).
+- **Implementation:** `SurfaceCard` padding presets in `primitives.tsx`; compact `YourTime` and `Dasha` spacing.
 - **Exceptions:** Compact tactical controls inside `intelligence/ui/CiTacticalPrimitives.tsx`.
 - **Verification:** `VISUAL`.
 
@@ -130,18 +143,19 @@
 
 ## Division IV — Component Standards
 
-### `CC-COMP-001` · Canonical Button Hierarchy & Action Parity
-- **Principle:** Standard application actions reuse canonical roles—never invent ad-hoc button styles per page:
-  - **Primary:** Satin Gold (`.cc-brass-pill`) — one clear primary action per block.
+### `CC-COMP-001` · Canonical Button Hierarchy, Sizing & Grouped Action Parity
+- **Principle:** Standard application actions reuse canonical roles—never invent ad-hoc button styles per page or mix oversized `rounded-full` 3D bevel pills beside tiny borderless buttons in the same row:
+  - **Primary:** Satin Gold (`.cc-brass-pill` or restrained `bg-[#D2BD96]` / `border-[#C7AC7B]` on dark chambers) — one clear primary action per block.
   - **Secondary:** Quiet Obsidian (`.cc-obsidian-btn`).
-  - **Dark-surface action:** Smoked Glass (`.cc-smoked-glass-btn`).
+  - **Dark-surface action:** Smoked Glass (`.cc-smoked-glass-btn` or restrained `bg-white/[0.07]` / `border-white/[0.14]`).
   - **Utility / toggle:** Soft Ivory (`.cc-utility-pill`).
   - **Section navigation link:** Quiet text link with subtle chevron/arrow.
-  - **Parity Law:** Equivalent verbs across the app (**`Open Chat`**, **`Open Topic`**, **`Open App`**) must share identical visual role, height, radius, and typography.
-- **Responsive:** On mobile (`< 640px`), paired card/spotlight action buttons (e.g. `Chat with Dev` + `About Dev`, `Start chat` + `Profile`) sit **side-by-side in an even `grid-cols-2` row** — never wrapping an orphan second button onto row 2. A **standalone single card action button** (e.g. `Open consultation →` on `Core Astrologers` cards) stretches **`w-full justify-center sm:w-auto`** on mobile to avoid leaving dead right space. On desktop (`md:+` / `sm:+`), action bars hug content cleanly and align right inside headers or split across card footers.
-- **Implementation:** `/index.html` `.cc-*` classes, `HOME_BUTTON_STYLES` (`HomeVisualPrimitives.tsx`), `AppButton` (`primitives.tsx`), `ExperienceCard.tsx`.
+  - **Standard Sizing & Restraint:** Compact workspace buttons use **`rounded-xl`**, uniform height (**`min-h-[34px] sm:min-h-[36px]`** compact/grouped, **`min-h-[36px] sm:min-h-[38px]`** standard action), crisp `1px` border weight, **no chunky 3D bevel drop shadows**, `text-xs font-semibold whitespace-nowrap`, and uniform **`h-3.5 w-3.5` (`14px`)** icons with `gap-1.5` spacing.
+  - **Parity Law:** Functionally grouped buttons (e.g., `Explore Videos` / `What it means` / `Ask Council`; `Dasha Full View` / `Ask Council`; `Viewing Today` / `Timing Intelligence`) and equivalent verbs across related components **must share identical height, radius, padding, typography, border weight, and icon size**.
+- **Responsive:** On mobile (`< 640px`), functionally grouped controls sit in **one single horizontal row** (`grid grid-cols-2 gap-2` for pairs, `grid grid-cols-3 gap-1.5` for trios — using concise labels like `Videos` / `Ask` below `640px` and full labels `sm:+` when needed so zero text clips). **Never produce ragged right-aligned multi-row button stacks.** A standalone single card action button stretches `w-full justify-center sm:w-auto` on mobile. On tablet/desktop (`sm:+`), action bars hug content cleanly in one horizontal `flex-nowrap` row.
+- **Implementation:** `/index.html` `.cc-*` classes, `WhatItMeansBlock.tsx` (`getObservatoryActionButtonClass`), `CompactDashaPreviewDrawers.tsx`, `VimshottariDashaExplorer.tsx`, `HOME_BUTTON_STYLES`, `AppButton` (`primitives.tsx`).
 - **Permitted Exceptions:** Legitimate specialised interactive elements (card click targets, dismiss `×` icons, carousel arrows, canvas/chart hotspots, inline text links, custom pickers) are *not* required to use `AppButton`—only standard semantic action buttons are.
-- **Verification:** `VISUAL` + progressive adoption tracked via `STATIC` info metrics.
+- **Verification:** `BROWSER` (same-row `top` Y alignment + equal `height` assertions across grouped controls) + `VISUAL`.
 
 ### `CC-COMP-002` · Section & Card Header Composition
 - **Principle:** **Section headings and associated action links sit outside and above their main content chamber** (never trapped inside an obsidian or tinted container wrapping cards). **Page titles (`h1`) always sit above their concise subtitle** (never inverted). **Directory/hub pages (e.g. `Apps`) use a compact single-row masthead:** short clear noun title (`Apps`) on the left with the profile switcher (`You (Aditya)`) aligned **top-right on the exact same row on both mobile and desktop** (`flex items-center justify-between gap-3`, `align="right"` on `CustomSelect`) and no redundant multi-line header description pushing core filters below the fold. Never render a duplicate `←` Back button inside a page header when the application shell already renders `< Back to Home`. Title/eyebrow/subtitle sit left; compact action groups (`<= 3` concise buttons) sit **right-aligned on the same row** on `md:+` screens and wrap cleanly below on narrow phones. Any full-width secondary strips (saved reading teasers, inline disclosures, validation notices) drop full-width **below** the header row.
@@ -177,12 +191,12 @@
 - **Exceptions:** None for `<select>` / `<input type="date">`.
 - **Verification:** `STATIC` (`no-raw-select`, `no-raw-date-input`) + `VISUAL`.
 
-### `CC-COMP-006` · Chips, Segmented Controls & Rails
-- **Principle:** Use `FilterChip` and `SegmentedControl` (`primitives.tsx`) rather than rebuilding pill toggles locally. Horizontal chip/card rails use smooth scrolling (`overflow-x-auto no-scrollbar`), clear active-item scroll-into-view, and scroll chevrons on overflow for desktop pointer users.
-- **Responsive:** Equal-width / full-width segmented tracks on mobile where 2–3 choices form the primary control; hug content on desktop when inside toolbars.
-- **Implementation:** `FilterChip`, `SegmentedControl`, `ScrollableTabRow` (`DiscoverVideosPage.tsx`).
+### `CC-COMP-006` · Chips, Segmented Controls, Rails & Proportional Ribbons
+- **Principle:** Use `FilterChip`, `SegmentedControl` (`primitives.tsx`), or cohesive `rounded-xl p-1` segmented tracks rather than rebuilding mismatched pill toggles locally. Keep **2–3 option segmented controls** (e.g., `Mahadasha / Antardasha / Pratyantardasha`, `Dasha / Dasha Full View / Transits`) in **one single horizontal row** at every viewport width — allocate proportional column widths on narrow phones (`grid-cols-[minmax(0,0.82fr)_minmax(0,0.88fr)_minmax(0,1.3fr)] lg:grid-cols-3`) and concise mobile labels (`Maha / Antar / Pratyantar`, `Videos / Meaning / Ask`, `Full View`) below `lg` (`1024px`) so sidebar-narrowed tablet (`768px`) and phone (`360–390px`) layouts never wrap or clip. Horizontal chip/card rails use smooth scrolling (`overflow-x-auto no-scrollbar`). On proportional timeline ribbons, hide inline text labels below safe thresholds (`>= 10%` Mahadasha; Antardasha `>= 13%` shown at `lg:+`) and keep 10-year age markers on `lg:+` (showing `Birth / 20 / 40 / 60 / 80` below `lg`) so segments never display clipped fragments (`Jupi...`, `Mer...`, `M...`) or colliding axis labels; full labels remain accessible in tooltips, ARIA labels, and detail cards.
+- **Responsive:** Single-row `rounded-xl p-1` container with `min-h-[34px] sm:min-h-[36px] rounded-lg` active segment on mobile; never wrap a 3-item segmented control into 2 rows on `360px`–`390px`. Avoid sticky overlapping tab bars that float over shell controls on mobile scroll.
+- **Implementation:** `FilterChip`, `SegmentedControl`, `YourTimePage.tsx`, `CompactDashaPreviewDrawers.tsx`, `VimshottariDashaExplorer.tsx`, `ScrollableTabRow`.
 - **Exceptions:** None.
-- **Verification:** `STATIC` + `BROWSER` + `VISUAL`.
+- **Verification:** `STATIC` + `BROWSER` (same-row Y check across segmented buttons) + `VISUAL`.
 
 ---
 
@@ -227,9 +241,9 @@
 
 ## Division VI — Composition Standards
 
-### `CC-COMPOS-001` · Hierarchy, Alignment & Zero Redundant Actions
-- **Principle:** Each card or section surfaces **one clear primary action** without duplicating navigation links (e.g. don't repeat `All Guides` / `Open Chat` both in a section header *and* inside a composer box). Align edges along consistent vertical axes across adjacent cards.
-- **Responsive:** Re-verify horizontal/vertical alignment independently at mobile and desktop breakpoints.
+### `CC-COMPOS-001` · Hierarchy, Alignment, Plain Copy & Zero Redundant Actions
+- **Principle:** Each card or section surfaces **one clear primary action** without duplicating navigation links (e.g. don't repeat `All Guides` / `Open Chat` both in a section header *and* inside a composer box). Align edges along consistent vertical axes across adjacent cards. **Eliminate unnecessary introductory eyebrows, redundant label prefixes (e.g. `Window:`), decorative metadata clutter, and invented product terminology.** Use established, plain domain language (e.g., *Dasha*, *Mahadasha*, *Antardasha*, *Pratyantardasha* — never invented synonyms like *Chapter Edition*, *Chapter Thesis*, *Personal Compass*, *Instrument*, *Guide*, or *Temporal Landscape*).
+- **Responsive:** Re-verify horizontal/vertical alignment independently at mobile (`360px`–`390px`), tablet (`768px`), and desktop (`1440px`) breakpoints.
 - **Implementation:** Page composition review + shared `SectionHeader` / `ActionGroup` patterns.
 - **Exceptions:** Long scrolling pages may repeat a bottom CTA after substantial content.
 - **Verification:** `VISUAL`.
@@ -299,4 +313,6 @@
 | `UI-025` | Instant Clarity package cards used white/ivory footer strip below image; founder requested full-bleed image cards | `CC-COMP-003` | Updated `HomeProductPackageCard` to full-bleed `aspect-[4/3]` photo with smoked-obsidian `linear-gradient` bottom scrim (`rgba(21,25,30,...)`), `#FAF7F2` title, `#F2DFB8` price, no footer | `SUPERSEDED` by `UI-026` |
 | `UI-026` | Dark gradient overlay obscured photography and wrapped titles unevenly to 1–2 lines across Instant Clarity package cards | `CC-COMP-003`, `CC-COMPOS-002` | Switched `HomeProductPackageCard` to unobstructed `aspect-[16/10]` photo plate + `#FDFBF7` ivory folio with single-line `truncate` title, tabular bronze price & `ArrowRight`; `grid-cols-2 md:grid-cols-3 lg:grid-cols-4`; curated per-package Pexels pools & randomized `All` tab order per refresh | `FIXED` (Home) |
 | `UI-027` | Repetitive compass glyphs and heavy card chrome in Home **Apps** row | `CC-COMP-003`, `CC-INT-005` | Borderless `HomeAppStoreCard` rounded-square DP (soft pastel Pexels gradients + plain white icon, no inner border) beside bold title only; `renderMiniAppIcon` icons; optional `cardBackgroundUrl` preview prop on `ExperienceCard` for the 5 Timing cards on `/app/apps` | `FIXED` (Home) / `PREVIEW` (Apps) |
-
+| `UI-028` | Recoleta serif leaked into Dasha Full View (`Jupiter > Mercury > Rahu`, `Selected Period`) and mobile headings wrapped into oversized 3-line stacks | `CC-VIS-002` | Removed Recoleta CDN font & remapped `--cc-font-display`, boot script, `.font-cc-recoleta`, and `lib/typographyPresets.ts` to Plus Jakarta Sans; tightened mobile heading scale across `YourTimePage`, `VimshottariDashaExplorer`, and `DashaTrackerPage` | `FIXED` (Global / Your Time / Dasha) |
+| `UI-029` | Dasha Full View action groups (`Explore Videos` / `What it means` / `Ask Council`, `Viewing Today` / `Timing Intelligence`) stacked unevenly with mismatched heights/borders, and `Mahadasha / Antardasha / Pratyantardasha` wrapped to 2 rows | `CC-COMP-001`, `CC-COMP-006` | Unified `WhatItMeansBlock` button helper (`rounded-xl`, `min-h-[34–38px]`, `h-3.5 w-3.5` icons, restrained flat borders, no bevel shadows), enforced single horizontal rows for grouped actions (`grid-cols-2` / `grid-cols-3` with concise mobile labels) and proportional `grid-cols-[0.9fr_0.98fr_1.26fr]` segmented selector | `FIXED` (Your Time / Dasha) |
+| `UI-030` | Proportional Dasha timeline ribbons clipped short labels (`Jupi...`, `Mer...`, `M...`) on narrow phones; invented `"Chapter"` / eyebrow copy cluttered Your Time & Dasha headers | `CC-COMP-006`, `CC-COMPOS-001` | Raised ribbon label width thresholds (`>= 10%` MD, `>= 13%` AD), removed unnecessary `Your Personal Temporal Landscape` eyebrow and `Window:` prefix, removed sticky tab bar overlap, and replaced remaining user-visible `"Chapter"` copy with plain Dasha terms | `FIXED` (Your Time / Dasha) |

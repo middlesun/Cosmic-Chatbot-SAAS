@@ -4,7 +4,10 @@
  * or other brand surfaces. Zero pure #000000.
  */
 
-export type YourTimeTabId = 'today' | 'overview' | 'chapters' | 'transits' | 'deep';
+export type YourTimeActiveTabId = 'overview' | 'chapters' | 'transits';
+
+/** Full union kept for type compatibility with untouched external consumers (e.g. DashaTrackerPage). */
+export type YourTimeTabId = YourTimeActiveTabId | 'today' | 'deep';
 
 export interface YourTimeHandoffOptions {
   targetDateIso?: string;
@@ -14,27 +17,21 @@ export interface YourTimeHandoffOptions {
 export type YourTimeOpenTabFn = (tab: YourTimeTabId, options?: YourTimeHandoffOptions) => void;
 
 export const YOUR_TIME_TAB_DEFS: ReadonlyArray<{
-  id: YourTimeTabId;
+  id: YourTimeActiveTabId;
   label: string;
   shortLabel: string;
   description: string;
 }> = [
   {
-    id: 'today',
-    label: 'Today',
-    shortLabel: 'Today',
-    description: 'Your day, weekly rhythm, active life domains & personal almanac',
-  },
-  {
     id: 'overview',
-    label: 'Overview',
-    shortLabel: 'Overview',
-    description: 'The bigger picture across chapters, transitions & slow planets',
+    label: 'Dasha',
+    shortLabel: 'Dasha',
+    description: 'Active Mahadasha, Antardasha & Pratyantardasha periods',
   },
   {
     id: 'chapters',
-    label: 'Life Chapters',
-    shortLabel: 'Chapters',
+    label: 'Dasha Full View',
+    shortLabel: 'Full View',
     description: 'Full Vimshottari Mahadasha, Antardasha & Pratyantardasha timeline',
   },
   {
@@ -42,12 +39,6 @@ export const YOUR_TIME_TAB_DEFS: ReadonlyArray<{
     label: 'Transits',
     shortLabel: 'Transits',
     description: 'Live Gochar sky map, aspects, reference frames & tables',
-  },
-  {
-    id: 'deep',
-    label: 'Deep Timing',
-    shortLabel: 'Deep Timing',
-    description: 'Multi-clock convergence, period activation & temporal evaluation',
   },
 ];
 
