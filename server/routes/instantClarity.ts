@@ -38,7 +38,9 @@ import {
   isWesternReportCatalogConfig,
   normalizeSlug,
   sanitizeFunnelEventPayload,
+  type ConsultationAuthorSummary,
 } from '../../lib/instantClaritySchema';
+import { getAllCompanionsServerCached } from '../services/companionPresets';
 import {
   buildCustomerLifecycleView,
   resolveConsultationRef,
@@ -61,8 +63,10 @@ const CATALOG_CACHE_TTL_MS = 60_000;
 const PUBLIC_TOPIC_COLUMNS =
   'id, slug, name, short_description, color_token, accent_hex, tint_bg_hex, sort_order, is_active, is_default, default_product_slug, max_visible_questions';
 
-const PUBLIC_PRODUCT_COLUMNS =
+const PUBLIC_PRODUCT_COLUMNS_BASE =
   'id, slug, name, category, topic_id, short_description, price_credits, sort_order, is_active, customer_question, alt_questions_json, is_featured, is_custom_order_template, requires_synastry, about_markdown, deliverables_json, methodology_markdown, artwork_url, intake_schema_json, important_note_markdown, complementary_slugs_json, delivery_copy, estimated_duration_label, ci_config_json';
+
+const PUBLIC_PRODUCT_COLUMNS = `${PUBLIC_PRODUCT_COLUMNS_BASE}, author_companion_id`;
 
 const MY_ORDERS_LIGHT_COLUMNS_P4 =
   'id, consultation_ref, batch_id, report_catalog_id, profile_id, partner_profile_id, status, pdf_status, progress_step, stage_key, recovery_hold, dispatched_at, dispatch_state, lease_expires_at, last_heartbeat_at, last_progress_at, attempt_count, max_attempts, credits_charged, charge_tx_id, charge_reference_id, refunded_at, cancelled_at, cancellation_reason, refund_request_status, queued_at, created_at, completed_at, linked_conversation_id, custom_question_text';
@@ -289,6 +293,15 @@ async function fetchPublicCatalogFromDb(): Promise<PublicInstantClarityCatalogPa
     if (t.id) topicLookupById.set(t.id, t);
   }
 
+  if (productsRes.error && isMissingRelationOrColumnError(productsRes.error)) {
+    // Graceful fallback before optional author_companion_id migration is applied
+    productsRes = await supabaseAdmin
+      .from('report_catalog')
+      .select(PUBLIC_PRODUCT_COLUMNS_BASE)
+      .eq('is_active', true)
+      .order('sort_order', { ascending: true });
+  }
+
   if (productsRes.error) {
     if (isMissingRelationOrColumnError(productsRes.error)) {
       logger.warn('[instantClarity] report_catalog Instant Clarity columns unavailable (migration 047 pending?)', {
@@ -360,7 +373,34 @@ async function fetchPublicCatalogFromDb(): Promise<PublicInstantClarityCatalogPa
     }
   }
 
-  const products = rawProducts.map((row) => toPublicInstantClarityProductDTO(row, topicLookupById));
+  // Resolve active Guide/Consultant authors only (inactive Guides stay hidden publicly)
+  const authorLookupById = new Map<string, ConsultationAuthorSummary>();
+  if (rawProducts.some((row) => typeof row.author_companion_id === 'string' && row.author_companion_id.trim())) {
+    try {
+      const companions = await getAllCompanionsServerCached();
+      for (const c of companions) {
+        if (!c || !c.id || c.is_active === false) continue;
+        authorLookupById.set(c.id, {
+          id: c.id,
+          slug: c.slug,
+          name: c.name,
+          avatar_url: c.avatar_url || null,
+          primary_expertise: c.primary_expertise || 'Consultant',
+          card_subtitle: c.card_subtitle || null,
+          monogram_palette: c.monogram_palette || null,
+          is_active: true,
+        });
+      }
+    } catch (authorErr) {
+      logger.warn('[instantClarity] Non-fatal author resolution error while loading public catalog', {
+        error: authorErr instanceof Error ? authorErr.message : String(authorErr),
+      });
+    }
+  }
+
+  const products = rawProducts.map((row) =>
+    toPublicInstantClarityProductDTO(row, topicLookupById, authorLookupById)
+  );
   const populatedTopicSlugs = new Set(
     products
       .filter((p) => !p.isCustomOrderTemplate && p.topicSlug)

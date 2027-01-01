@@ -16,6 +16,14 @@ import {
   X,
 } from 'lucide-react';
 import CustomSelect from '../app/CustomSelect';
+import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../app/AuthContext';
+import CompanionProfileSheet from '../app/CompanionProfileSheet';
+import type { PublicCompanionCard } from '../app/chatTypes';
+import AuthorAttributionChip, {
+  resolveCompanionCardForProfile,
+} from './AuthorAttributionChip';
+import type { ConsultationAuthorSummary } from '../../lib/instantClaritySchema';
 import { DimensionalIconBadge } from './topicVisuals';
 import type {
   InstantClarityProductDTO,
@@ -128,6 +136,12 @@ export interface PackageDetailSheetProps {
   trayCount?: number;
   trayFull?: boolean;
   onSignIn: () => void;
+  /** Optional hook to delegate author profile opening to parent (preserving form/draft state) */
+  onOpenAuthorProfile?: (author: ConsultationAuthorSummary) => void;
+  /** Optional preloaded catalog for self-contained profile sheet */
+  assignedPackages?: InstantClarityProductDTO[];
+  /** Optional handler when user selects a package from the author profile sheet */
+  onSelectPackage?: (pkg: InstantClarityProductDTO) => void;
 }
 
 const PackageDetailSheet: React.FC<PackageDetailSheetProps> = ({
@@ -164,12 +178,32 @@ const PackageDetailSheet: React.FC<PackageDetailSheetProps> = ({
   trayCount = 0,
   trayFull = false,
   onSignIn,
+  onOpenAuthorProfile,
+  assignedPackages,
+  onSelectPackage,
 }) => {
+  const navigate = useNavigate();
+  const { getAccessToken } = useAuth();
   const [expanded, setExpanded] = useState(false);
   const [showContextInput, setShowContextInput] = useState(Boolean(contextText.trim()));
   const [editingChartA, setEditingChartA] = useState(false);
   const [editingChartB, setEditingChartB] = useState(false);
   const [sheetTall, setSheetTall] = useState(false);
+  const [localAuthorCard, setLocalAuthorCard] = useState<PublicCompanionCard | null>(null);
+
+  const handleSelectAuthor = (author: ConsultationAuthorSummary) => {
+    if (onOpenAuthorProfile) {
+      onOpenAuthorProfile(author);
+      return;
+    }
+    void (async () => {
+      const card = await resolveCompanionCardForProfile(
+        author,
+        effectivePreviewMode ? undefined : getAccessToken
+      );
+      setLocalAuthorCard(card);
+    })();
+  };
 
   const resetToken = instanceKey || product?.slug || '';
 
@@ -278,6 +312,15 @@ const PackageDetailSheet: React.FC<PackageDetailSheetProps> = ({
           <h3 className="font-cc-display text-xl sm:text-[22px] font-semibold leading-tight tracking-[-0.02em] text-[#3D3830] [text-wrap:balance]">
             {product.name}
           </h3>
+          {product.author && (
+            <div className="pt-0.5">
+              <AuthorAttributionChip
+                author={product.author}
+                onSelect={handleSelectAuthor}
+                variant="header"
+              />
+            </div>
+          )}
         </div>
         <button
           type="button"
@@ -789,43 +832,68 @@ const PackageDetailSheet: React.FC<PackageDetailSheetProps> = ({
     </div>
   );
 
+  const authorSheet =
+    !onOpenAuthorProfile && localAuthorCard ? (
+      <CompanionProfileSheet
+        companion={localAuthorCard}
+        isOpen={Boolean(localAuthorCard)}
+        onClose={() => setLocalAuthorCard(null)}
+        onStartChat={(companion, options) => {
+          setLocalAuthorCard(null);
+          if (companion.last_conversation_id && !options?.forceNew) {
+            navigate(`/app/chat/${companion.last_conversation_id}`);
+          } else {
+            navigate(`/app/chat?companion=${encodeURIComponent(companion.slug)}`);
+          }
+        }}
+        assignedPackages={assignedPackages}
+        onSelectPackage={onSelectPackage}
+      />
+    ) : null;
+
   if (mode === 'inspector') {
     return (
-      <aside className="hidden lg:flex flex-col rounded-[22px] border border-[#3D3830]/14 bg-[#FDFBF7] overflow-hidden min-h-[420px] max-h-[calc(100dvh-140px)] sticky top-6 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_12px_30px_-14px_rgba(61,56,48,0.18),0_2px_6px_rgba(61,56,48,0.06)]">
-        {bodyContent}
-      </aside>
+      <>
+        <aside className="hidden lg:flex flex-col rounded-[22px] border border-[#3D3830]/14 bg-[#FDFBF7] overflow-hidden min-h-[420px] max-h-[calc(100dvh-140px)] sticky top-6 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_12px_30px_-14px_rgba(61,56,48,0.18),0_2px_6px_rgba(61,56,48,0.06)]">
+          {bodyContent}
+        </aside>
+        {authorSheet}
+      </>
     );
   }
 
   // Mobile Bottom Sheet rendered via portal to avoid any ancestor overflow/stacking traps
   const sheetMarkup = (
-    <div
-      className="fixed inset-0 z-[70] lg:hidden flex flex-col justify-end"
-      role="dialog"
-      aria-modal="true"
-      aria-label={product.name}
-    >
+    <>
       <div
-        className="absolute inset-0 bg-[#25221E]/45 backdrop-blur-[2px] transition-opacity duration-200"
-        onClick={onClose}
-      />
-      <div
-        className={`relative w-full bg-[#FDFBF7] rounded-t-[26px] border-t border-[#FAF7F2]/80 flex flex-col transition-[max-height] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] shadow-[0_-14px_40px_-12px_rgba(37,34,30,0.36)] ${
-          sheetTall ? 'max-h-[94dvh]' : 'max-h-[86dvh]'
-        }`}
+        className="fixed inset-0 z-[70] lg:hidden flex flex-col justify-end"
+        role="dialog"
+        aria-modal="true"
+        aria-label={product.name}
       >
-        {/* Drag / Expand Handle */}
-        <button
-          type="button"
-          onClick={() => setSheetTall((prev) => !prev)}
-          aria-label={sheetTall ? 'Collapse details' : 'Expand details'}
-          className="w-full py-2.5 flex items-center justify-center shrink-0 cursor-pointer"
+        <div
+          className="absolute inset-0 bg-[#25221E]/45 backdrop-blur-[2px] transition-opacity duration-200"
+          onClick={onClose}
+        />
+        <div
+          className={`relative w-full bg-[#FDFBF7] rounded-t-[26px] border-t border-[#FAF7F2]/80 flex flex-col transition-[max-height] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] shadow-[0_-14px_40px_-12px_rgba(37,34,30,0.36)] ${
+            sheetTall ? 'max-h-[94dvh]' : 'max-h-[86dvh]'
+          }`}
         >
-          <span className="h-1 w-10 rounded-full bg-[#3D3830]/20" />
-        </button>
-        {bodyContent}
+          {/* Drag / Expand Handle */}
+          <button
+            type="button"
+            onClick={() => setSheetTall((prev) => !prev)}
+            aria-label={sheetTall ? 'Collapse details' : 'Expand details'}
+            className="w-full py-2.5 flex items-center justify-center shrink-0 cursor-pointer"
+          >
+            <span className="h-1 w-10 rounded-full bg-[#3D3830]/20" />
+          </button>
+          {bodyContent}
+        </div>
       </div>
-    </div>
+      {authorSheet}
+    </>
   );
 
   if (typeof document !== 'undefined') {

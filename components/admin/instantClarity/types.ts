@@ -1,4 +1,6 @@
 import type {
+  ConsultationAuthorChartAccessLike,
+  ConsultationAuthorPaletteLike,
   ConsultationCiConfig,
   ConsultationDeliverable,
   CreditPackPricingLike,
@@ -75,8 +77,21 @@ export interface AdminInstantClarityProduct extends AdminReportRecord {
   source_playbook_ids_json?: string[] | null;
   delivery_copy?: string | null;
   estimated_duration_label?: string | null;
+  author_companion_id?: string | null;
   prompt_chain_json: ReportStepDraft[];
   promptReadiness?: PromptReadinessSummary | null;
+}
+
+export interface AdminAuthorCandidate {
+  id: string;
+  slug: string;
+  name: string;
+  primary_expertise: string;
+  card_subtitle?: string | null;
+  avatar_url: string | null;
+  monogram_palette?: ConsultationAuthorPaletteLike | null;
+  is_active: boolean;
+  chart_access: ConsultationAuthorChartAccessLike;
 }
 
 export interface PlaybookStarterMeta {

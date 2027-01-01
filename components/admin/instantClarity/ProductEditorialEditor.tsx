@@ -34,6 +34,7 @@ import {
   defaultVerificationConfig,
   deriveCurrencyEquivalent,
   enforceMandatoryVerification,
+  isCompanionCompatibleWithTradition,
   resolveTopicPalette,
   type ConsultationDeliverable,
   type ConsultationExecutionStrategy,
@@ -48,6 +49,7 @@ import {
   type InternalProfileTier,
 } from '../../../lib/instantClaritySchema';
 import type {
+  AdminAuthorCandidate,
   AdminInstantClarityProduct,
   AdminInstantClarityTopic,
   CreditPackLike,
@@ -62,6 +64,7 @@ interface ProductEditorialEditorProps {
   isCreating: boolean;
   allProducts: AdminInstantClarityProduct[];
   topics: AdminInstantClarityTopic[];
+  authorCandidates?: AdminAuthorCandidate[];
   prompts: SystemPromptRecord[];
   recipes: PromptRecipeRecord[];
   modelOptions: ModelChoiceOption[];
@@ -314,6 +317,7 @@ const ProductEditorialEditor: React.FC<ProductEditorialEditorProps> = ({
   isCreating,
   allProducts,
   topics,
+  authorCandidates = [],
   prompts,
   recipes,
   modelOptions,
@@ -336,6 +340,7 @@ const ProductEditorialEditor: React.FC<ProductEditorialEditorProps> = ({
   const [slug, setSlug] = useState('');
   const [category, setCategory] = useState('Instant Clarity');
   const [topicId, setTopicId] = useState('');
+  const [authorCompanionId, setAuthorCompanionId] = useState('');
   const [isActive, setIsActive] = useState(true);
   const [isFeatured, setIsFeatured] = useState(false);
   const [isCustomTemplate, setIsCustomTemplate] = useState(false);
@@ -421,6 +426,7 @@ const ProductEditorialEditor: React.FC<ProductEditorialEditorProps> = ({
         slug,
         category,
         topicId,
+        authorCompanionId,
         isActive,
         isFeatured,
         isCustomTemplate,
@@ -471,6 +477,7 @@ const ProductEditorialEditor: React.FC<ProductEditorialEditorProps> = ({
       slug,
       category,
       topicId,
+      authorCompanionId,
       isActive,
       isFeatured,
       isCustomTemplate,
@@ -573,6 +580,7 @@ const ProductEditorialEditor: React.FC<ProductEditorialEditorProps> = ({
       setSlug('');
       setCategory('Instant Clarity');
       setTopicId(defaultTopicId);
+      setAuthorCompanionId('');
       setIsActive(true);
       setIsFeatured(false);
       setIsCustomTemplate(false);
@@ -643,6 +651,7 @@ const ProductEditorialEditor: React.FC<ProductEditorialEditorProps> = ({
     setSlug(product.slug || '');
     setCategory(product.category || 'Instant Clarity');
     setTopicId(product.topic_id || '');
+    setAuthorCompanionId(product.author_companion_id || '');
     setIsActive(product.is_active !== false);
     setIsFeatured(product.is_featured === true);
     setIsCustomTemplate(product.is_custom_order_template === true);
@@ -749,6 +758,41 @@ const ProductEditorialEditor: React.FC<ProductEditorialEditorProps> = ({
     ],
     [topics]
   );
+
+  const selectedAuthor = useMemo(
+    () => authorCandidates.find((c) => c.id === authorCompanionId) || null,
+    [authorCandidates, authorCompanionId]
+  );
+  const authorIsIncompatible = Boolean(
+    selectedAuthor && !isCompanionCompatibleWithTradition(selectedAuthor.chart_access, traditionMode)
+  );
+  const authorOptions = useMemo(() => {
+    const compatible = authorCandidates.filter((c) =>
+      isCompanionCompatibleWithTradition(c.chart_access, traditionMode)
+    );
+    const list = [
+      {
+        value: '',
+        label: 'None (House / Cosmic Council)',
+        hint: 'Unassigned editorial attribution',
+      },
+      ...compatible.map((c) => ({
+        value: c.id,
+        label: c.is_active === false ? `${c.name} (Inactive)` : c.name,
+        hint: [c.short_name || c.slug, c.is_active === false ? 'Hidden publicly until active' : c.headline]
+          .filter(Boolean)
+          .join(' · '),
+      })),
+    ];
+    if (selectedAuthor && !compatible.some((c) => c.id === selectedAuthor.id)) {
+      list.splice(1, 0, {
+        value: selectedAuthor.id,
+        label: `${selectedAuthor.name} (Incompatible)`,
+        hint: `Not compatible with ${traditionMode} tradition — please change or clear`,
+      });
+    }
+    return list;
+  }, [authorCandidates, traditionMode, selectedAuthor]);
 
   const promptBySlug = useMemo(() => new Map(prompts.map((p) => [p.slug, p])), [prompts]);
 
@@ -977,6 +1021,7 @@ const ProductEditorialEditor: React.FC<ProductEditorialEditorProps> = ({
         name,
         category,
         topic_id: topicId || null,
+        author_companion_id: authorCompanionId || null,
         short_description: shortDesc || customerQuestion,
         long_description: longDesc || null,
         price_credits: priceCredits,
@@ -1756,6 +1801,26 @@ const ProductEditorialEditor: React.FC<ProductEditorialEditorProps> = ({
                   description="Controls storefront topic placement and mineral accent tone."
                 />
                 <CustomSelect value={topicId} onChange={setTopicId} options={topicOptions} />
+              </div>
+              <div>
+                <FieldHeader
+                  label="Author / Consultant"
+                  description="Editorial attribution only — does not alter analytical configuration."
+                />
+                <CustomSelect
+                  value={authorCompanionId}
+                  onChange={setAuthorCompanionId}
+                  options={authorOptions}
+                />
+                {authorIsIncompatible && selectedAuthor ? (
+                  <p className="mt-1 text-[11px] text-[#9E513A]">
+                    {selectedAuthor.name} is not compatible with the selected {traditionMode} tradition. Choose a compatible Guide or clear to None before saving.
+                  </p>
+                ) : selectedAuthor?.is_active === false ? (
+                  <p className="mt-1 text-[11px] text-[#8B7355]">
+                    {selectedAuthor.name} is currently inactive — attribution stays hidden publicly until activated.
+                  </p>
+                ) : null}
               </div>
               <div>
                 <FieldHeader

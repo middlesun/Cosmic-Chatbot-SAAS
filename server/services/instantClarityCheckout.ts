@@ -75,6 +75,7 @@ export interface CheckoutCatalogRow {
   intake_schema_json?: IntakeFieldSpec[] | null;
   internal_profile_tier?: string | null;
   ci_config_json?: unknown;
+  author_companion_id?: string | null;
 }
 
 export interface CheckoutProfileRow {
@@ -1137,6 +1138,7 @@ function buildOrderInsertPayload(params: {
       ? buildOrderProfileSnapshot(item.partnerProfile, item.astrologyMode, capturedAt)
       : null,
     report_catalog_id: item.catalogItem.id,
+    author_companion_id: item.catalogItem.author_companion_id || null,
     astrology_mode: item.astrologyMode,
     user_questions: item.userQuestions,
     intake_answers_json: item.intakeAnswers,
@@ -1621,13 +1623,23 @@ export function createSupabaseCheckoutAdapter(
     },
 
     async getCatalogItem(catalogId) {
-      const res = await supabaseAdmin
+      const selectWithAuthor =
+        'id, slug, name, category, price_credits, is_active, topic_id, requires_synastry, is_custom_order_template, intake_schema_json, internal_profile_tier, ci_config_json, author_companion_id';
+      const selectBase =
+        'id, slug, name, category, price_credits, is_active, topic_id, requires_synastry, is_custom_order_template, intake_schema_json, internal_profile_tier, ci_config_json';
+      let res = await supabaseAdmin
         .from('report_catalog')
-        .select(
-          'id, slug, name, category, price_credits, is_active, topic_id, requires_synastry, is_custom_order_template, intake_schema_json, internal_profile_tier, ci_config_json'
-        )
+        .select(selectWithAuthor)
         .eq('id', catalogId)
         .maybeSingle();
+
+      if (res.error && isMissingColumnErr(res.error)) {
+        res = await supabaseAdmin
+          .from('report_catalog')
+          .select(selectBase)
+          .eq('id', catalogId)
+          .maybeSingle();
+      }
 
       if (!res.error && res.data) {
         const row = res.data as unknown as CheckoutCatalogRow;
@@ -1658,12 +1670,25 @@ export function createSupabaseCheckoutAdapter(
       const res = await supabaseAdmin
         .from('report_catalog')
         .select(
-          'id, slug, name, category, price_credits, is_active, topic_id, requires_synastry, is_custom_order_template, intake_schema_json, internal_profile_tier, ci_config_json'
+          'id, slug, name, category, price_credits, is_active, topic_id, requires_synastry, is_custom_order_template, intake_schema_json, internal_profile_tier, ci_config_json, author_companion_id'
         )
         .eq('is_custom_order_template', true)
         .eq('is_active', true)
         .limit(1)
         .maybeSingle();
+      if (res.error && isMissingColumnErr(res.error)) {
+        const fallback = await supabaseAdmin
+          .from('report_catalog')
+          .select(
+            'id, slug, name, category, price_credits, is_active, topic_id, requires_synastry, is_custom_order_template, intake_schema_json, internal_profile_tier, ci_config_json'
+          )
+          .eq('is_custom_order_template', true)
+          .eq('is_active', true)
+          .limit(1)
+          .maybeSingle();
+        if (fallback.error || !fallback.data) return null;
+        return fallback.data as unknown as CheckoutCatalogRow;
+      }
       if (res.error || !res.data) return null;
       return res.data as unknown as CheckoutCatalogRow;
     },
@@ -1829,6 +1854,7 @@ export function createSupabaseCheckoutAdapter(
         const withoutSnapshots: Record<string, unknown> = { ...payload };
         delete withoutSnapshots.profile_snapshot_json;
         delete withoutSnapshots.partner_profile_snapshot_json;
+        delete withoutSnapshots.author_companion_id;
         res = await supabaseAdmin
           .from('report_orders')
           .insert(withoutSnapshots)

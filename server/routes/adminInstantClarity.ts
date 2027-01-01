@@ -45,12 +45,14 @@ import {
   buildReportOrderDiagnosticSummary,
   DEFAULT_INSTANT_CLARITY_GLOBAL_SETTINGS,
   enforceMandatoryVerification,
+  isCompanionCompatibleWithTradition,
   isWesternReportCatalogConfig,
   normalizeSlug,
   sanitizeConsultationCiConfig,
   sanitizeReportOrderTracePrivacySafe,
   scrubLegacyScoringLabels,
   scrubReportOrderTraceSecrets,
+  UUID_PATTERN,
   validateDeliverables,
   validateIntakeSchema,
   validateTopicInput,
@@ -64,12 +66,15 @@ import {
   type ReportOrderTrace,
   type ReportOrderTracePiiContext,
 } from '../../lib/instantClaritySchema';
+import { getAllCompanionsServerCached, getCompanionById, getCompanionBySlug } from '../services/companionPresets';
 
 const router = Router();
 router.use(requireAuth, requireAdmin);
 
-const ADMIN_PRODUCT_COLUMNS =
+const ADMIN_PRODUCT_COLUMNS_BASE =
   'id, slug, name, category, topic_id, short_description, long_description, price_credits, sort_order, is_active, model_id, prompt_chain_json, customer_question, alt_questions_json, is_featured, is_custom_order_template, requires_synastry, about_markdown, deliverables_json, methodology_markdown, artwork_url, intake_schema_json, important_note_markdown, complementary_slugs_json, internal_profile_tier, ci_config_json, verification_config_json, source_playbook_ids_json, delivery_copy, estimated_duration_label, created_at, updated_at';
+
+const ADMIN_PRODUCT_COLUMNS = `${ADMIN_PRODUCT_COLUMNS_BASE}, author_companion_id`;
 
 const ADMIN_PRODUCT_COLUMNS_LEGACY =
   'id, slug, name, category, short_description, long_description, price_credits, sort_order, is_active, model_id, prompt_chain_json';
@@ -120,6 +125,14 @@ export function extractInstantClarityProductFields(
   if (body.topic_id !== undefined) {
     fields.topic_id =
       typeof body.topic_id === 'string' && body.topic_id.trim() ? body.topic_id.trim() : null;
+  }
+  if (body.author_companion_id !== undefined) {
+    const rawAuthorId =
+      typeof body.author_companion_id === 'string' ? body.author_companion_id.trim() : '';
+    if (rawAuthorId && !UUID_PATTERN.test(rawAuthorId)) {
+      return { ok: false, error: 'author_companion_id must be a valid UUID.' };
+    }
+    fields.author_companion_id = rawAuthorId || null;
   }
   if (body.customer_question !== undefined) {
     const raw = typeof body.customer_question === 'string' ? body.customer_question.trim() : '';
@@ -546,11 +559,22 @@ router.get('/products', async (_req: AuthenticatedRequest, res) => {
 
   let rows = prodRes.data as unknown[] | null;
   if (prodRes.error && isMissingColOrTableError(prodRes.error)) {
-    const legacyRes = await supabaseAdmin
+    const baseRes = await supabaseAdmin
       .from('report_catalog')
-      .select(ADMIN_PRODUCT_COLUMNS_LEGACY)
+      .select(ADMIN_PRODUCT_COLUMNS_BASE)
       .order('sort_order', { ascending: true });
-    rows = legacyRes.data as unknown[] | null;
+    if (!baseRes.error) {
+      rows = baseRes.data as unknown[] | null;
+    } else if (isMissingColOrTableError(baseRes.error)) {
+      const legacyRes = await supabaseAdmin
+        .from('report_catalog')
+        .select(ADMIN_PRODUCT_COLUMNS_LEGACY)
+        .order('sort_order', { ascending: true });
+      rows = legacyRes.data as unknown[] | null;
+    } else {
+      res.status(500).json({ error: baseRes.error.message || 'Failed to load products' });
+      return;
+    }
   } else if (prodRes.error) {
     res.status(500).json({ error: prodRes.error.message || 'Failed to load products' });
     return;
@@ -620,9 +644,36 @@ router.get('/products', async (_req: AuthenticatedRequest, res) => {
     return row;
   });
 
+  let authorCandidates: Array<Record<string, unknown>> = [];
+  try {
+    const allCompanions = await getAllCompanionsServerCached();
+    authorCandidates = allCompanions
+      .filter((c) => Boolean(c && c.id && UUID_PATTERN.test(c.id)))
+      .map((c) => ({
+        id: c.id,
+        slug: c.slug,
+        name: c.name,
+        primary_expertise: c.primary_expertise || 'Consultant',
+        card_subtitle: c.card_subtitle || null,
+        avatar_url: c.avatar_url || null,
+        monogram_palette: c.monogram_palette || null,
+        is_active: c.is_active !== false,
+        chart_access: c.chart_access || {},
+      }))
+      .sort((a, b) => {
+        if (a.is_active !== b.is_active) return a.is_active ? -1 : 1;
+        return String(a.name).localeCompare(String(b.name));
+      });
+  } catch (authorErr) {
+    logger.warn('[adminInstantClarity] Non-fatal author candidates load error', {
+      error: authorErr instanceof Error ? authorErr.message : String(authorErr),
+    });
+  }
+
   res.json({
     products: enrichedProducts,
     creditPacks,
+    authorCandidates,
     promptReadinessDisclaimer: PROMPT_READINESS_DISCLAIMER,
   });
 });
@@ -637,14 +688,21 @@ type ProductImportMode = 'upsert_by_slug' | 'create_new_copy' | 'skip_existing';
 
 export function serializeProductForExport(
   row: Record<string, unknown>,
-  topicSlugById: Map<string, string>
+  topicSlugById: Map<string, string>,
+  authorSlugById?: Map<string, string>
 ): Record<string, unknown> {
   const topicId = typeof row.topic_id === 'string' && row.topic_id ? row.topic_id : null;
+  const authorId =
+    typeof row.author_companion_id === 'string' && row.author_companion_id
+      ? row.author_companion_id
+      : null;
   return {
     slug: row.slug ?? '',
     name: row.name ?? '',
     category: row.category ?? 'Instant Clarity',
     topic_slug: topicId ? topicSlugById.get(topicId) ?? null : null,
+    author_companion_id: authorId,
+    author_companion_slug: authorId && authorSlugById ? authorSlugById.get(authorId) ?? null : null,
     short_description: row.short_description ?? '',
     long_description: row.long_description ?? null,
     price_credits: Number(row.price_credits ?? 0),
@@ -769,8 +827,18 @@ router.get('/products/export', async (req: AuthenticatedRequest, res) => {
     }
   }
 
+  const authorSlugById = new Map<string, string>();
+  try {
+    const allCompanions = await getAllCompanionsServerCached();
+    for (const c of allCompanions) {
+      if (c && c.id && c.slug) authorSlugById.set(c.id, c.slug);
+    }
+  } catch {
+    // Non-fatal — export retains author_companion_id
+  }
+
   const products = ((prodRes.data || []) as unknown as Record<string, unknown>[]).map((row) =>
-    serializeProductForExport(row, topicSlugById)
+    serializeProductForExport(row, topicSlugById, authorSlugById)
   );
 
   res.json({
@@ -815,9 +883,20 @@ router.get('/products/:id/export', async (req: AuthenticatedRequest, res) => {
     }
   }
 
+  const authorSlugById = new Map<string, string>();
+  try {
+    const allCompanions = await getAllCompanionsServerCached();
+    for (const c of allCompanions) {
+      if (c && c.id && c.slug) authorSlugById.set(c.id, c.slug);
+    }
+  } catch {
+    // Non-fatal — export retains author_companion_id
+  }
+
   const product = serializeProductForExport(
     prodRes.data as unknown as Record<string, unknown>,
-    topicSlugById
+    topicSlugById,
+    authorSlugById
   );
 
   res.json({
@@ -1025,9 +1104,35 @@ router.post('/products/import', async (req: AuthenticatedRequest, res) => {
         ? existing.is_active
         : false;
 
+    let resolvedAuthorCompanionId: string | null | undefined = undefined;
+    if (raw.author_companion_id !== undefined || raw.author_companion_slug !== undefined) {
+      const rawAuthorId =
+        typeof raw.author_companion_id === 'string' ? raw.author_companion_id.trim() : '';
+      const rawAuthorSlug =
+        typeof raw.author_companion_slug === 'string' ? raw.author_companion_slug.trim() : '';
+      if (!rawAuthorId && !rawAuthorSlug) {
+        resolvedAuthorCompanionId = null;
+      } else {
+        const matched = rawAuthorId && UUID_PATTERN.test(rawAuthorId)
+          ? await getCompanionById(rawAuthorId, { includeInactive: true })
+          : rawAuthorSlug
+          ? await getCompanionBySlug(rawAuthorSlug, { includeInactive: true })
+          : null;
+        if (matched && matched.id && UUID_PATTERN.test(matched.id)) {
+          resolvedAuthorCompanionId = matched.id;
+        } else {
+          warnings.push('Referenced author consultant not found; imported as unassigned.');
+          resolvedAuthorCompanionId = null;
+        }
+      }
+    }
+
     const normalizedInput: Record<string, unknown> = {
       ...raw,
       ...(resolvedTopicId !== undefined ? { topic_id: resolvedTopicId } : {}),
+      ...(resolvedAuthorCompanionId !== undefined
+        ? { author_companion_id: resolvedAuthorCompanionId }
+        : {}),
     };
 
     const icRes = extractInstantClarityProductFields(normalizedInput, {
@@ -1242,6 +1347,7 @@ router.post('/products/:id/duplicate', async (req: AuthenticatedRequest, res) =>
   const icRes = extractInstantClarityProductFields(
     {
       topic_id: source.topic_id ?? null,
+      author_companion_id: source.author_companion_id ?? null,
       customer_question: source.customer_question ?? undefined,
       alt_questions_json: Array.isArray(source.alt_questions_json)
         ? source.alt_questions_json
@@ -1361,6 +1467,23 @@ router.post('/products', async (req: AuthenticatedRequest, res) => {
     return;
   }
 
+  const effectiveAuthorId =
+    typeof icRes.fields.author_companion_id === 'string' ? icRes.fields.author_companion_id : null;
+  if (effectiveAuthorId) {
+    const author = await getCompanionById(effectiveAuthorId, { includeInactive: true });
+    if (!author) {
+      res.status(400).json({ error: 'Selected author consultant was not found.' });
+      return;
+    }
+    const ciCfg = sanitizeConsultationCiConfig(icRes.fields.ci_config_json || body.ci_config_json);
+    if (!isCompanionCompatibleWithTradition(author.chart_access, ciCfg.traditionMode)) {
+      res.status(400).json({
+        error: `${author.name}'s chart access is not compatible with this package's ${ciCfg.traditionMode || 'vedic'} tradition.`,
+      });
+      return;
+    }
+  }
+
   const payload: Record<string, unknown> = {
     slug,
     name,
@@ -1378,11 +1501,21 @@ router.post('/products', async (req: AuthenticatedRequest, res) => {
     ...icRes.fields,
   };
 
-  const { data, error } = await supabaseAdmin
+  let createRes = await supabaseAdmin
     .from('report_catalog')
     .insert(payload)
     .select(ADMIN_PRODUCT_COLUMNS)
     .single();
+  if (createRes.error && isMissingColOrTableError(createRes.error) && 'author_companion_id' in payload) {
+    const retryPayload = { ...payload };
+    delete retryPayload.author_companion_id;
+    createRes = await supabaseAdmin
+      .from('report_catalog')
+      .insert(retryPayload)
+      .select(ADMIN_PRODUCT_COLUMNS_BASE)
+      .single();
+  }
+  const { data, error } = createRes;
 
   if (error || !data) {
     res.status(400).json({ error: error?.message || 'Failed to create consultation product' });
@@ -1400,11 +1533,20 @@ router.patch('/products/:id', async (req: AuthenticatedRequest, res) => {
     return;
   }
 
-  const { data: existing } = await supabaseAdmin
+  const existingRes = await supabaseAdmin
     .from('report_catalog')
-    .select('id, is_active, price_credits, verification_config_json')
+    .select('id, is_active, price_credits, verification_config_json, ci_config_json, author_companion_id')
     .eq('id', req.params.id)
     .maybeSingle();
+  const existing = existingRes.error && isMissingColOrTableError(existingRes.error)
+    ? (
+        await supabaseAdmin
+          .from('report_catalog')
+          .select('id, is_active, price_credits, verification_config_json, ci_config_json')
+          .eq('id', req.params.id)
+          .maybeSingle()
+      ).data
+    : existingRes.data;
 
   if (!existing) {
     res.status(404).json({ error: 'Consultation product not found.' });
@@ -1428,6 +1570,32 @@ router.patch('/products/:id', async (req: AuthenticatedRequest, res) => {
   if (icRes.ok === false) {
     res.status(400).json({ error: icRes.error });
     return;
+  }
+
+  const nextAuthorId =
+    icRes.fields.author_companion_id !== undefined
+      ? (icRes.fields.author_companion_id as string | null)
+      : typeof (existing as { author_companion_id?: string | null }).author_companion_id === 'string'
+      ? (existing as { author_companion_id?: string | null }).author_companion_id || null
+      : null;
+
+  if (nextAuthorId && (icRes.fields.author_companion_id !== undefined || icRes.fields.ci_config_json !== undefined)) {
+    const author = await getCompanionById(nextAuthorId, { includeInactive: true });
+    if (!author) {
+      res.status(400).json({ error: 'Selected author consultant was not found.' });
+      return;
+    }
+    const effectiveCiCfg = sanitizeConsultationCiConfig(
+      icRes.fields.ci_config_json !== undefined
+        ? icRes.fields.ci_config_json
+        : (existing as { ci_config_json?: unknown }).ci_config_json
+    );
+    if (!isCompanionCompatibleWithTradition(author.chart_access, effectiveCiCfg.traditionMode)) {
+      res.status(400).json({
+        error: `${author.name}'s chart access is not compatible with this package's ${effectiveCiCfg.traditionMode || 'vedic'} tradition.`,
+      });
+      return;
+    }
   }
 
   const updates: Record<string, unknown> = {
@@ -1458,12 +1626,23 @@ router.patch('/products/:id', async (req: AuthenticatedRequest, res) => {
     updates.prompt_chain_json = normalizePromptChain(body.prompt_chain_json);
   }
 
-  const { data, error } = await supabaseAdmin
+  let updateRes = await supabaseAdmin
     .from('report_catalog')
     .update(updates)
     .eq('id', req.params.id)
     .select(ADMIN_PRODUCT_COLUMNS)
     .single();
+  if (updateRes.error && isMissingColOrTableError(updateRes.error) && 'author_companion_id' in updates) {
+    const retryUpdates = { ...updates };
+    delete retryUpdates.author_companion_id;
+    updateRes = await supabaseAdmin
+      .from('report_catalog')
+      .update(retryUpdates)
+      .eq('id', req.params.id)
+      .select(ADMIN_PRODUCT_COLUMNS_BASE)
+      .single();
+  }
+  const { data, error } = updateRes;
 
   if (error || !data) {
     res.status(400).json({ error: error?.message || 'Failed to update consultation product' });

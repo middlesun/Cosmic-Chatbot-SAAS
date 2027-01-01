@@ -15,6 +15,7 @@
 import {
   resolveTopicPalette,
   scrubLegacyScoringLabels,
+  type ConsultationAuthorSummary,
   type ConsultationDeliverable,
   type IntakeFieldSpec,
 } from '../../lib/instantClaritySchema';
@@ -59,6 +60,7 @@ export interface PublicCatalogProduct {
   deliveryCopy: string | null;
   estimatedDurationLabel: string | null;
   sortOrder: number;
+  author?: ConsultationAuthorSummary | null;
 }
 
 export interface CommercialMatchSuggestion {
@@ -729,7 +731,8 @@ export function toPublicInstantClarityTopicDTO(row: Record<string, unknown>): Pu
  */
 export function toPublicInstantClarityProductDTO(
   row: Record<string, unknown>,
-  topicLookupById?: Map<string, PublicCatalogTopic>
+  topicLookupById?: Map<string, PublicCatalogTopic>,
+  authorLookupById?: Map<string, ConsultationAuthorSummary>
 ): PublicCatalogProduct {
   const topicId = typeof row.topic_id === 'string' && row.topic_id.trim() ? row.topic_id.trim() : null;
   const linkedTopic = topicId && topicLookupById ? topicLookupById.get(topicId) : undefined;
@@ -837,5 +840,11 @@ export function toPublicInstantClarityProductDTO(
         ? row.estimated_duration_label.trim()
         : null,
     sortOrder: Number.isFinite(Number(row.sort_order)) ? Math.round(Number(row.sort_order)) : 0,
+    author:
+      typeof row.author_companion_id === 'string' &&
+      row.author_companion_id.trim() &&
+      authorLookupById
+        ? authorLookupById.get(row.author_companion_id.trim()) ?? null
+        : null,
   };
 }

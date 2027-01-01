@@ -249,6 +249,51 @@ export interface ConsultationCiConfig {
   verificationOverrides?: ConsultationVerificationOverrides;
 }
 
+export interface ConsultationAuthorPaletteLike {
+  bg?: string;
+  ring?: string;
+  ink?: string;
+}
+
+export interface ConsultationAuthorSummary {
+  id: string;
+  slug: string;
+  name: string;
+  avatar_url: string | null;
+  primary_expertise: string;
+  card_subtitle?: string | null;
+  monogram_palette?: ConsultationAuthorPaletteLike | null;
+  is_active?: boolean;
+}
+
+export interface ConsultationAuthorChartAccessLike {
+  vedic?: boolean;
+  western?: boolean;
+  tarot?: boolean;
+  numerology?: boolean;
+  past_life?: boolean;
+  council_notes?: boolean;
+}
+
+/**
+ * Checks whether a Guide/Consultant's chart access matches a package's astrological tradition.
+ * Editorial metadata only — never alters CI/prompt configuration.
+ */
+export function isCompanionCompatibleWithTradition(
+  chartAccess: ConsultationAuthorChartAccessLike | null | undefined,
+  traditionMode?: ConsultationTraditionMode | string | null
+): boolean {
+  const vedic = chartAccess?.vedic === true;
+  const western = chartAccess?.western === true;
+  const mode = String(traditionMode || 'vedic').trim().toLowerCase();
+  if (mode === 'western') return western;
+  if (mode === 'dual') return vedic || western;
+  return vedic;
+}
+
+export const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /**
  * Dynamic Global Instant Clarity Settings (stored in `platform_settings` under
  * `'instant_clarity_global_settings'`). Contains Prompt Library slugs only —

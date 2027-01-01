@@ -15,14 +15,22 @@ import {
   recordInstantClarityFunnelEvent,
   type CheckoutOrderItemInput,
 } from '../services/instantClarityCheckout';
-import { isWesternReportCatalogConfig } from '../../lib/instantClaritySchema';
+import {
+  isWesternReportCatalogConfig,
+  UUID_PATTERN,
+  type ConsultationAuthorSummary,
+} from '../../lib/instantClaritySchema';
 import {
   buildCustomerLifecycleView,
   resolveConsultationRef,
 } from '../../lib/instantClarityLifecycle';
 import { resolveLanguageMeta } from '../../lib/languageCatalog';
 import { translateReportMarkdown } from '../services/reportTranslation';
-import { getCompanionBySlug, normalizeCompanionSlug } from '../services/companionPresets';
+import {
+  getCompanionById,
+  getCompanionBySlug,
+  normalizeCompanionSlug,
+} from '../services/companionPresets';
 import { countWords } from '../services/geminiOrchestrator';
 import {
   isNotificationEmailAvailable,
@@ -705,12 +713,24 @@ router.get('/orders/:id', requireAuth, async (req: AuthenticatedRequest, res) =>
   const DETAIL_COLUMNS =
     'id, user_id, profile_id, partner_profile_id, batch_id, report_catalog_id, astrology_mode, user_questions, credits_charged, status, progress_step, stage_key, step_outputs_json, final_markdown, verification_json, pdf_status, pdf_url, audio_url, linked_conversation_id, error_message, refunded_at, queued_at, created_at, completed_at';
 
+  const POLL_COLUMNS_P5 = `${POLL_COLUMNS_P4}, author_companion_id`;
+  const DETAIL_COLUMNS_P5 = `${DETAIL_COLUMNS_P4}, author_companion_id`;
+
   let orderRes = await supabaseAdmin
     .from('report_orders')
-    .select(isPollMode ? POLL_COLUMNS_P4 : DETAIL_COLUMNS_P4)
+    .select(isPollMode ? POLL_COLUMNS_P5 : DETAIL_COLUMNS_P5)
     .eq('id', req.params.id)
     .eq('user_id', req.appUser.id)
     .maybeSingle();
+
+  if (orderRes.error) {
+    orderRes = await supabaseAdmin
+      .from('report_orders')
+      .select(isPollMode ? POLL_COLUMNS_P4 : DETAIL_COLUMNS_P4)
+      .eq('id', req.params.id)
+      .eq('user_id', req.appUser.id)
+      .maybeSingle();
+  }
 
   if (orderRes.error) {
     orderRes = await supabaseAdmin
@@ -1027,8 +1047,34 @@ router.get('/orders/:id', requireAuth, async (req: AuthenticatedRequest, res) =>
   delete safeOrderPayload.lease_token;
   delete safeOrderPayload.dispatch_last_error;
 
+  let orderAuthor: ConsultationAuthorSummary | null = null;
+  const orderAuthorId =
+    typeof order.author_companion_id === 'string' && order.author_companion_id.trim()
+      ? order.author_companion_id.trim()
+      : null;
+  if (orderAuthorId) {
+    try {
+      const matchedAuthor = await getCompanionById(orderAuthorId, { includeInactive: false });
+      if (matchedAuthor) {
+        orderAuthor = {
+          id: matchedAuthor.id,
+          slug: matchedAuthor.slug,
+          name: matchedAuthor.name,
+          avatar_url: matchedAuthor.avatar_url || null,
+          primary_expertise: matchedAuthor.primary_expertise || 'Consultant',
+          card_subtitle: matchedAuthor.card_subtitle || null,
+          monogram_palette: matchedAuthor.monogram_palette || null,
+          is_active: true,
+        };
+      }
+    } catch {
+      orderAuthor = null;
+    }
+  }
+
   res.json({
     order: safeOrderPayload,
+    author: orderAuthor,
     reportMeta: catalogItem
       ? {
           id: catalogItem.id,
@@ -1660,7 +1706,7 @@ router.post('/orders/:id/followup-chat', requireAuth, async (req: AuthenticatedR
   const orderRes = await supabaseAdmin
     .from('report_orders')
     .select(
-      'id, user_id, profile_id, partner_profile_id, report_catalog_id, astrology_mode, status, final_markdown, report_summary_capsule, linked_conversation_id, completed_at, created_at'
+      'id, user_id, profile_id, partner_profile_id, report_catalog_id, author_companion_id, astrology_mode, status, final_markdown, report_summary_capsule, linked_conversation_id, completed_at, created_at'
     )
     .eq('id', orderId)
     .maybeSingle();
@@ -1671,6 +1717,7 @@ router.post('/orders/:id/followup-chat', requireAuth, async (req: AuthenticatedR
     profile_id: string;
     partner_profile_id?: string | null;
     report_catalog_id: string;
+    author_companion_id?: string | null;
     astrology_mode?: string | null;
     status: string;
     final_markdown?: string | null;
@@ -1681,14 +1728,25 @@ router.post('/orders/:id/followup-chat', requireAuth, async (req: AuthenticatedR
   } | null;
 
   if (orderRes.error) {
-    const fallbackRes = await supabaseAdmin
+    const midRes = await supabaseAdmin
       .from('report_orders')
       .select(
-        'id, user_id, profile_id, report_catalog_id, astrology_mode, status, final_markdown, linked_conversation_id, completed_at, created_at'
+        'id, user_id, profile_id, partner_profile_id, report_catalog_id, astrology_mode, status, final_markdown, report_summary_capsule, linked_conversation_id, completed_at, created_at'
       )
       .eq('id', orderId)
       .maybeSingle();
-    order = (fallbackRes.data as typeof order) ?? null;
+    if (!midRes.error && midRes.data) {
+      order = (midRes.data as typeof order) ?? null;
+    } else {
+      const fallbackRes = await supabaseAdmin
+        .from('report_orders')
+        .select(
+          'id, user_id, profile_id, report_catalog_id, astrology_mode, status, final_markdown, linked_conversation_id, completed_at, created_at'
+        )
+        .eq('id', orderId)
+        .maybeSingle();
+      order = (fallbackRes.data as typeof order) ?? null;
+    }
   }
 
   if (!order) {
@@ -1727,12 +1785,15 @@ router.post('/orders/:id/followup-chat', requireAuth, async (req: AuthenticatedR
     topicSlug = (topicRes.data as { slug?: string } | null)?.slug || null;
   }
 
-  const requestedCompanionRaw =
+  const requestedCompanionSlug =
     typeof body.companionSlug === 'string' && body.companionSlug.trim()
       ? body.companionSlug.trim()
-      : typeof body.companionId === 'string' && body.companionId.trim()
+      : '';
+  const requestedCompanionId =
+    typeof body.companionId === 'string' && body.companionId.trim()
       ? body.companionId.trim()
       : '';
+  const requestedCompanionRaw = requestedCompanionSlug || requestedCompanionId;
   const requestedExpertRaw =
     typeof body.expertSlug === 'string' && body.expertSlug.trim() ? body.expertSlug.trim() : '';
 
@@ -1744,26 +1805,52 @@ router.post('/orders/:id/followup-chat', requireAuth, async (req: AuthenticatedR
   let resolvedCompanionPersona: Record<string, unknown> | null = null;
   let resolvedExpertSlug = requestedExpertRaw || defaultExpert;
 
+  const orderAuthorId =
+    typeof order.author_companion_id === 'string' && order.author_companion_id.trim()
+      ? order.author_companion_id.trim()
+      : null;
+
+  let chosenCompanion = null;
   if (requestedCompanionRaw) {
-    const normSlug = normalizeCompanionSlug(requestedCompanionRaw);
-    const preset = await getCompanionBySlug(normSlug, {
-      includeInactive: Boolean(req.appUser.is_admin),
-    });
-    if (preset) {
-      resolvedPillar = 'companion';
-      resolvedCompanionSlug = preset.slug;
-      resolvedExpertSlug = preset.slug;
-      resolvedCompanionPersona = {
-        id: preset.id,
-        slug: preset.slug,
-        name: preset.name,
-        role_label: preset.primary_expertise,
-        avatar_url: preset.avatar_url,
-        monogram_palette: preset.monogram_palette,
-        chat_style: preset.chat_style,
-      };
+    if (requestedCompanionId && UUID_PATTERN.test(requestedCompanionId)) {
+      chosenCompanion = await getCompanionById(requestedCompanionId, {
+        includeInactive: Boolean(req.appUser.is_admin),
+      });
     }
+    if (!chosenCompanion && requestedCompanionSlug && UUID_PATTERN.test(requestedCompanionSlug)) {
+      chosenCompanion = await getCompanionById(requestedCompanionSlug, {
+        includeInactive: Boolean(req.appUser.is_admin),
+      });
+    }
+    if (!chosenCompanion) {
+      const normSlug = normalizeCompanionSlug(requestedCompanionRaw);
+      chosenCompanion = await getCompanionBySlug(normSlug, {
+        includeInactive: Boolean(req.appUser.is_admin),
+      });
+    }
+  } else if (!requestedExpertRaw && orderAuthorId) {
+    // Default report-to-chat destination: snapshotted author Consultant if still active
+    chosenCompanion = await getCompanionById(orderAuthorId, { includeInactive: false });
   }
+
+  if (chosenCompanion) {
+    resolvedPillar = 'companion';
+    resolvedCompanionSlug = chosenCompanion.slug;
+    resolvedExpertSlug = chosenCompanion.slug;
+    resolvedCompanionPersona = {
+      id: chosenCompanion.id,
+      slug: chosenCompanion.slug,
+      name: chosenCompanion.name,
+      role_label: chosenCompanion.primary_expertise,
+      avatar_url: chosenCompanion.avatar_url,
+      monogram_palette: chosenCompanion.monogram_palette,
+      chat_style: chosenCompanion.chat_style,
+    };
+  }
+
+  const isSecondaryConsultantOverride =
+    Boolean(requestedCompanionRaw || requestedExpertRaw) &&
+    !(chosenCompanion && orderAuthorId && chosenCompanion.id === orderAuthorId);
 
   // Reuse existing linked conversation when not explicitly forcing a new thread
   if (!body.forceNew) {
@@ -1777,7 +1864,7 @@ router.post('/orders/:id/followup-chat', requireAuth, async (req: AuthenticatedR
 
     if (!existingRes.error && Array.isArray(existingRes.data) && existingRes.data.length > 0) {
       const followupRows = existingRes.data.filter((c) => c.mode_type === 'report_followup');
-      const match = requestedCompanionRaw
+      const match = resolvedCompanionSlug
         ? existingRes.data.find((c) => c.companion_slug === resolvedCompanionSlug)
         : (order.linked_conversation_id
             ? existingRes.data.find((c) => c.id === order!.linked_conversation_id)
@@ -1786,7 +1873,7 @@ router.post('/orders/:id/followup-chat', requireAuth, async (req: AuthenticatedR
           existingRes.data[0];
 
       if (match) {
-        if (!order.linked_conversation_id && !requestedCompanionRaw) {
+        if (!order.linked_conversation_id && !isSecondaryConsultantOverride) {
           await supabaseAdmin
             .from('report_orders')
             .update({ linked_conversation_id: match.id })
@@ -1868,7 +1955,7 @@ router.post('/orders/:id/followup-chat', requireAuth, async (req: AuthenticatedR
 
   if (isUniqueConflict(createdRes.error)) {
     // Primary linked conversation won a race (worker or duplicate click)
-    if (!body.forceNew && !requestedCompanionRaw) {
+    if (!body.forceNew && !isSecondaryConsultantOverride) {
       const winnerRes = await supabaseAdmin
         .from('conversations')
         .select('id, title, pillar, companion_slug, linked_report_id, profile_id, mode_type, created_at, updated_at')
@@ -1919,7 +2006,7 @@ router.post('/orders/:id/followup-chat', requireAuth, async (req: AuthenticatedR
     language_used: req.appUser.default_language || 'English',
   });
 
-  if (!order.linked_conversation_id && !requestedCompanionRaw) {
+  if (!order.linked_conversation_id && !isSecondaryConsultantOverride) {
     await supabaseAdmin
       .from('report_orders')
       .update({ linked_conversation_id: createdRes.data.id })

@@ -33,6 +33,7 @@ import GlobalSettingsTab from './instantClarity/GlobalSettingsTab';
 import ProductEditorialEditor from './instantClarity/ProductEditorialEditor';
 import ProductImportExportModal from './instantClarity/ProductImportExportModal';
 import type {
+  AdminAuthorCandidate,
   AdminInstantClarityProduct,
   AdminInstantClarityTopic,
   CreditPackLike,
@@ -118,6 +119,7 @@ const AdminReportsManager: React.FC<AdminReportsManagerProps> = ({
   const [topics, setTopics] = useState<AdminInstantClarityTopic[]>([]);
   const [products, setProducts] = useState<AdminInstantClarityProduct[]>([]);
   const [creditPacks, setCreditPacks] = useState<CreditPackLike[]>([]);
+  const [authorCandidates, setAuthorCandidates] = useState<AdminAuthorCandidate[]>([]);
   const [recipes, setRecipes] = useState<PromptRecipeRecord[]>([]);
   const [globalSettings, setGlobalSettings] = useState<InstantClarityGlobalSettings>(
     DEFAULT_INSTANT_CLARITY_GLOBAL_SETTINGS
@@ -171,6 +173,7 @@ const AdminReportsManager: React.FC<AdminReportsManagerProps> = ({
         const data = await productsRes.json();
         if (Array.isArray(data.products)) setProducts(data.products);
         if (Array.isArray(data.creditPacks)) setCreditPacks(data.creditPacks);
+        if (Array.isArray(data.authorCandidates)) setAuthorCandidates(data.authorCandidates);
         if (typeof data.promptReadinessDisclaimer === 'string' && data.promptReadinessDisclaimer.trim()) {
           setPromptReadinessDisclaimer(data.promptReadinessDisclaimer.trim());
         }
@@ -667,6 +670,7 @@ const AdminReportsManager: React.FC<AdminReportsManagerProps> = ({
                 isCreating={isCreating}
                 allProducts={effectiveProducts}
                 topics={topics}
+                authorCandidates={authorCandidates}
                 prompts={prompts}
                 recipes={recipes}
                 modelOptions={modelOptions}

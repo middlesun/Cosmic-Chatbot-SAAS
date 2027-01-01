@@ -4711,6 +4711,20 @@ export async function getCompanionBySlug(
   return found;
 }
 
+export async function getCompanionById(
+  rawId: string | null | undefined,
+  options?: { includeInactive?: boolean }
+): Promise<CompanionPresetRecord | null> {
+  const id = typeof rawId === 'string' ? rawId.trim() : '';
+  if (!id) return null;
+
+  const all = await getAllCompanionsServerCached();
+  const found = all.find((c) => c.id === id) || null;
+  if (!found) return null;
+  if (!options?.includeInactive && !found.is_active) return null;
+  return found;
+}
+
 // ---------------- Admin Companion Sanitization & CRUD ----------------
 
 const ALLOWED_CATEGORY_TAGS: readonly CompanionCategoryTag[] = [

@@ -1,10 +1,13 @@
-import React, { useEffect } from 'react';
-import { MessageCircle, Sparkles, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { ChevronRight, FileText, MessageCircle, Sparkles, X } from 'lucide-react';
 import CompanionAvatar from './CompanionAvatar';
 import {
   COMPANION_LABEL_SINGULAR,
   type PublicCompanionCard,
 } from './chatTypes';
+import type { InstantClarityProductDTO } from '../instantClarity/types';
+import { formatFixedUsd } from '../../lib/currency';
 
 interface CompanionProfileSheetProps {
   companion: PublicCompanionCard | null;
@@ -14,6 +17,27 @@ interface CompanionProfileSheetProps {
     companion: PublicCompanionCard,
     options?: { forceNew?: boolean }
   ) => void;
+  /** Optional preloaded catalog packages so sheet avoids an extra fetch */
+  assignedPackages?: InstantClarityProductDTO[];
+  /** Optional handler to open/select a package while preserving surrounding form/draft state */
+  onSelectPackage?: (pkg: InstantClarityProductDTO) => void;
+  /** Optional thumbnail URL resolver (e.g. curated photo map from Home/Store) */
+  getPackageThumbnailUrl?: (pkg: InstantClarityProductDTO) => string | null;
+}
+
+let cachedCatalogProducts: { items: InstantClarityProductDTO[]; fetchedAt: number } | null = null;
+const CATALOG_CACHE_TTL_MS = 60_000;
+
+function matchPackagesForCompanion(
+  items: InstantClarityProductDTO[],
+  companion: PublicCompanionCard
+): InstantClarityProductDTO[] {
+  return items.filter((pkg) => {
+    if (!pkg || pkg.isCustomOrderTemplate || !pkg.author) return false;
+    if (companion.id && pkg.author.id === companion.id) return true;
+    if (companion.slug && pkg.author.slug === companion.slug) return true;
+    return false;
+  });
 }
 
 const CompanionProfileSheet: React.FC<CompanionProfileSheetProps> = ({
@@ -21,7 +45,13 @@ const CompanionProfileSheet: React.FC<CompanionProfileSheetProps> = ({
   isOpen,
   onClose,
   onStartChat,
+  assignedPackages,
+  onSelectPackage,
+  getPackageThumbnailUrl,
 }) => {
+  const navigate = useNavigate();
+  const [fetchedPackages, setFetchedPackages] = useState<InstantClarityProductDTO[] | null>(null);
+
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -32,6 +62,39 @@ const CompanionProfileSheet: React.FC<CompanionProfileSheetProps> = ({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
+
+  useEffect(() => {
+    if (!isOpen || !companion) return;
+    if (Array.isArray(assignedPackages)) return;
+    const now = Date.now();
+    if (cachedCatalogProducts && now - cachedCatalogProducts.fetchedAt < CATALOG_CACHE_TTL_MS) {
+      setFetchedPackages(cachedCatalogProducts.items);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch('/api/instant-clarity/catalog');
+        if (!res.ok) return;
+        const data = (await res.json()) as { products?: InstantClarityProductDTO[] };
+        if (Array.isArray(data.products)) {
+          cachedCatalogProducts = { items: data.products, fetchedAt: Date.now() };
+          if (!cancelled) setFetchedPackages(data.products);
+        }
+      } catch {
+        // Non-fatal — profile still opens cleanly without package list
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, companion, assignedPackages]);
+
+  const companionPackages = useMemo(() => {
+    if (!companion) return [];
+    const source = Array.isArray(assignedPackages) ? assignedPackages : fetchedPackages || [];
+    return matchPackagesForCompanion(source, companion);
+  }, [companion, assignedPackages, fetchedPackages]);
 
   if (!isOpen || !companion) return null;
 
@@ -45,6 +108,18 @@ const CompanionProfileSheet: React.FC<CompanionProfileSheetProps> = ({
       item.trim().length > 0 &&
       arr.findIndex((other) => other.toLowerCase() === item.toLowerCase()) === idx
   );
+
+  const handlePackageClick = (pkg: InstantClarityProductDTO) => {
+    if (onSelectPackage) {
+      onSelectPackage(pkg);
+      onClose();
+      return;
+    }
+    onClose();
+    const params = new URLSearchParams({ tab: 'packages', product: pkg.slug });
+    if (pkg.topicSlug) params.set('topic', pkg.topicSlug);
+    navigate(`/app/reports?${params.toString()}`);
+  };
 
   return (
     <div
@@ -107,6 +182,56 @@ const CompanionProfileSheet: React.FC<CompanionProfileSheetProps> = ({
             <p className="text-xs sm:text-sm text-[#5C5449] leading-relaxed whitespace-pre-line">
               {companion.full_bio || companion.short_bio}
             </p>
+          </div>
+        )}
+
+        {companionPackages.length > 0 && (
+          <div className="space-y-2.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8B8275]">
+              Consultations by {companion.name}
+            </p>
+            <div className="space-y-2">
+              {companionPackages.map((pkg) => {
+                const thumbUrl =
+                  getPackageThumbnailUrl?.(pkg) ?? pkg.artworkUrl ?? null;
+                return (
+                  <button
+                    key={pkg.id || pkg.slug}
+                    type="button"
+                    onClick={() => handlePackageClick(pkg)}
+                    className="group flex w-full min-w-0 items-center gap-3 rounded-xl border border-[#3D3830]/12 bg-[#FAF7F2] p-2 text-left min-h-[56px] transition-colors hover:border-[#B8965A]/55 hover:bg-[#F3EDE3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B8965A]/60 cursor-pointer"
+                  >
+                    <div className="h-11 w-14 shrink-0 overflow-hidden rounded-lg border border-[#3D3830]/10 bg-[#EFE9DD] flex items-center justify-center">
+                      {thumbUrl ? (
+                        <img
+                          src={thumbUrl}
+                          alt=""
+                          aria-hidden="true"
+                          loading="lazy"
+                          decoding="async"
+                          referrerPolicy="no-referrer"
+                          className="h-full w-full object-cover object-[50%_30%]"
+                        />
+                      ) : (
+                        <FileText className="h-4 w-4 text-[#8B7355]/75" aria-hidden="true" />
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[12.5px] sm:text-[13px] font-semibold text-[#2D2923] leading-snug line-clamp-2">
+                        {pkg.name}
+                      </p>
+                      <p className="mt-0.5 font-mono tabular-nums text-[11px] font-semibold text-[#6A5736]">
+                        {formatFixedUsd(pkg.priceCredits)}
+                      </p>
+                    </div>
+                    <ChevronRight
+                      className="h-4 w-4 shrink-0 text-[#8B7355]/70 transition-transform group-hover:translate-x-0.5 group-hover:text-[#6A5736]"
+                      aria-hidden="true"
+                    />
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
 

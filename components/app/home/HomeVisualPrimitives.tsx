@@ -259,6 +259,7 @@ export interface HomeProductPackageCardProps {
   subtitle?: string;
   badgeLabel?: string;
   footerNote?: string;
+  footerSlot?: React.ReactNode;
   mediaSlot?: React.ReactNode;
 }
 
@@ -284,6 +285,7 @@ export const HomeProductPackageCard: React.FC<HomeProductPackageCardProps> = ({
   subtitle,
   badgeLabel,
   footerNote,
+  footerSlot,
   mediaSlot,
 }) => {
   const hasImage = Boolean(imageUrl && imageUrl.trim());
@@ -365,6 +367,36 @@ export const HomeProductPackageCard: React.FC<HomeProductPackageCardProps> = ({
       ? 'border-[#B8965A] ring-2 ring-[#B8965A]/55 shadow-[0_14px_30px_-18px_rgba(184,150,90,0.42)]'
       : 'border-[#3D3830]/[0.12] hover:border-[#B8965A]/60 shadow-[0_4px_16px_-12px_rgba(45,41,35,0.18)]'
   } ${className}`;
+
+  if (footerSlot) {
+    return (
+      <div className={sharedClasses}>
+        {to ? (
+          <Link
+            to={to}
+            aria-label={ariaLabel || `${title} — ${priceLabel}`}
+            className="flex flex-1 flex-col min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#B8965A]"
+          >
+            {inner}
+          </Link>
+        ) : (
+          <button
+            type="button"
+            onClick={onClick}
+            aria-expanded={ariaExpanded}
+            aria-controls={ariaControls}
+            aria-label={ariaLabel || `${title} — ${priceLabel}`}
+            className="flex flex-1 flex-col min-w-0 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#B8965A]"
+          >
+            {inner}
+          </button>
+        )}
+        <div className="border-t border-[#3D3830]/[0.07] bg-[#FAF7F2]/75 px-2.5 sm:px-3 py-1.5 min-w-0">
+          {footerSlot}
+        </div>
+      </div>
+    );
+  }
 
   if (to) {
     return (

@@ -17,6 +17,8 @@ import {
   formatBirthPlaceDisplay,
   formatBirthTimeDisplay,
 } from './PackageDetailSheet';
+import AuthorAttributionChip from './AuthorAttributionChip';
+import type { ConsultationAuthorSummary } from '../../lib/instantClaritySchema';
 import type { PackageDraftSlot } from './consultationDraftStorage';
 import type {
   InstantClarityProductDTO,
@@ -48,6 +50,7 @@ export interface InlinePackageCardProps {
   onUpdateSlot: (localId: string, patch: Partial<PackageDraftSlot>) => void;
   onSelectProduct: (localId: string, product: InstantClarityProductDTO) => void;
   onRemoveSlot: (localId: string) => void;
+  onOpenAuthorProfile?: (author: ConsultationAuthorSummary) => void;
 }
 
 const CONTEXT_HELPER_TEXT =
@@ -68,6 +71,7 @@ const InlinePackageCard: React.FC<InlinePackageCardProps> = ({
   onUpdateSlot,
   onSelectProduct,
   onRemoveSlot,
+  onOpenAuthorProfile,
 }) => {
   const [methodologyOpen, setMethodologyOpen] = useState(false);
   const [editingPartner, setEditingPartner] = useState(false);
@@ -152,6 +156,15 @@ const InlinePackageCard: React.FC<InlinePackageCardProps> = ({
             <h3 className="font-cc-display text-[17px] font-bold text-[#3D3830] leading-snug break-words">
               {product.name}
             </h3>
+            {product.author && onOpenAuthorProfile && (
+              <div className="pt-0.5">
+                <AuthorAttributionChip
+                  author={product.author}
+                  onSelect={onOpenAuthorProfile}
+                  variant="inline"
+                />
+              </div>
+            )}
 
             {(partnerProfile || filledIntakeCount > 0 || slot.userContext.trim()) && (
               <div className="text-xs text-[#5C5449] space-y-1 pt-0.5">
@@ -276,6 +289,15 @@ const InlinePackageCard: React.FC<InlinePackageCardProps> = ({
                 <h3 className="font-cc-display text-lg sm:text-[21px] font-bold leading-tight tracking-[-0.02em] text-[#3D3830] [text-wrap:balance]">
                   {product.name}
                 </h3>
+                {product.author && onOpenAuthorProfile && (
+                  <div className="pt-0.5">
+                    <AuthorAttributionChip
+                      author={product.author}
+                      onSelect={onOpenAuthorProfile}
+                      variant="inline"
+                    />
+                  </div>
+                )}
               </div>
               <span className="font-mono tabular-nums text-[15px] font-bold text-[#3D3830] shrink-0">
                 {formatFixedUsd(product.priceCredits)}

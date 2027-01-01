@@ -26,6 +26,12 @@ import SignatureDossierReader, {
   type DossierViewMode,
 } from './reports/SignatureDossierReader';
 import ConsultationRefBadge from '../instantClarity/ConsultationRefBadge';
+import AuthorAttributionChip, {
+  resolveCompanionCardForProfile,
+} from '../instantClarity/AuthorAttributionChip';
+import CompanionProfileSheet from './CompanionProfileSheet';
+import type { PublicCompanionCard } from './chatTypes';
+import type { ConsultationAuthorSummary } from '../../lib/instantClaritySchema';
 import ReportOrderInspectorView from '../admin/instantClarity/ReportOrderInspectorView';
 import type { OrderEtaDTO } from '../instantClarity/types';
 import { formatFixedUsd } from '../../lib/currency';
@@ -313,10 +319,35 @@ const ReportOrderDetail: React.FC = () => {
 
   // Continue in Chat consultant picker state
   const [companions, setCompanions] = useState<ConsultantChoice[]>([]);
+  const [orderAuthor, setOrderAuthor] = useState<ConsultationAuthorSummary | null>(null);
+  const [activeAuthorCard, setActiveAuthorCard] = useState<PublicCompanionCard | null>(null);
   const [selectedConsultant, setSelectedConsultant] = useState<string>('council:vedic_astrologer');
+  const consultantDefaultedForOrderRef = useRef<string | null>(null);
   const [startingChat, setStartingChat] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
   const pdfPollAttemptsRef = useRef(0);
+
+  const handleOpenOrderAuthor = useCallback(
+    (author: ConsultationAuthorSummary) => {
+      void (async () => {
+        const card = await resolveCompanionCardForProfile(author, getAccessToken);
+        setActiveAuthorCard(card);
+      })();
+    },
+    [getAccessToken]
+  );
+
+  const handleStartAuthorChatFromProfile = useCallback(
+    (companion: PublicCompanionCard, options?: { forceNew?: boolean }) => {
+      setActiveAuthorCard(null);
+      if (companion.last_conversation_id && !options?.forceNew) {
+        navigate(`/app/chat/${companion.last_conversation_id}`);
+      } else {
+        navigate(`/app/chat?companion=${encodeURIComponent(companion.slug)}`);
+      }
+    },
+    [navigate]
+  );
 
   // Free cached web-reader translation editions
   const [enabledLangSlugs, setEnabledLangSlugs] = useState<string[] | null>(null);
@@ -410,6 +441,21 @@ const ReportOrderDetail: React.FC = () => {
       }
 
       setOrder(data.order);
+      const nextAuthor: ConsultationAuthorSummary | null =
+        data.author && typeof data.author === 'object' && data.author.slug
+          ? (data.author as ConsultationAuthorSummary)
+          : null;
+      setOrderAuthor(nextAuthor);
+      if (data.order?.id && consultantDefaultedForOrderRef.current !== data.order.id) {
+        consultantDefaultedForOrderRef.current = data.order.id;
+        setSelectedConsultant(
+          nextAuthor
+            ? `companion:${nextAuthor.slug}`
+            : data.order.astrology_mode === 'western'
+            ? 'council:western_astrologer'
+            : 'council:vedic_astrologer'
+        );
+      }
       setServerLifecycleView(data.customerLifecycle || null);
       setReportMeta(data.reportMeta);
       setProfile(data.profile);
@@ -937,10 +983,11 @@ const ReportOrderDetail: React.FC = () => {
 
   const handleStartFollowupChat = async (prefillPrompt?: string): Promise<string | null> => {
     if (!order || startingChat) return null;
-    const defaultConsultantForOrder =
-      order.astrology_mode === 'western'
-        ? 'council:western_astrologer'
-        : 'council:vedic_astrologer';
+    const defaultConsultantForOrder = orderAuthor
+      ? `companion:${orderAuthor.slug}`
+      : order.astrology_mode === 'western'
+      ? 'council:western_astrologer'
+      : 'council:vedic_astrologer';
 
     // If continuing the already-linked default thread, open it straight away.
     if (order.linked_conversation_id && selectedConsultant === defaultConsultantForOrder) {
@@ -958,13 +1005,15 @@ const ReportOrderDetail: React.FC = () => {
       if (!token) throw new Error('Authentication required');
 
       const allChoices = [...COUNCIL_CONSULTANTS, ...companions];
-      const chosen =
-        allChoices.find((c) => c.value === selectedConsultant) || COUNCIL_CONSULTANTS[0];
+      const chosen = allChoices.find((c) => c.value === selectedConsultant);
 
-      const payload =
-        chosen.kind === 'companion'
+      const payload = chosen
+        ? chosen.kind === 'companion'
           ? { companionSlug: chosen.slug }
-          : { expertSlug: chosen.slug };
+          : { expertSlug: chosen.slug }
+        : selectedConsultant.startsWith('companion:')
+        ? { companionSlug: selectedConsultant.slice('companion:'.length) }
+        : { expertSlug: COUNCIL_CONSULTANTS[0].slug };
 
       const res = await fetch(`/api/reports/orders/${order.id}/followup-chat`, {
         method: 'POST',
@@ -1117,10 +1166,11 @@ const ReportOrderDetail: React.FC = () => {
     (lifecycleView.canRequestSupportRefund ||
       lifecycleView.phase === 'awaiting_processing');
 
-  const defaultConsultantForOrder =
-    order.astrology_mode === 'western'
-      ? 'council:western_astrologer'
-      : 'council:vedic_astrologer';
+  const defaultConsultantForOrder = orderAuthor
+    ? `companion:${orderAuthor.slug}`
+    : order.astrology_mode === 'western'
+    ? 'council:western_astrologer'
+    : 'council:vedic_astrologer';
   const isSwitchingConsultant = Boolean(
     order.linked_conversation_id && selectedConsultant !== defaultConsultantForOrder
   );
@@ -1261,6 +1311,16 @@ const ReportOrderDetail: React.FC = () => {
                   {partnerProfile ? ` + ${partnerProfile.name}` : ''}
                   {` · ${modeTag}`}
                 </p>
+                {orderAuthor && (
+                  <div className="pt-1 flex justify-center">
+                    <AuthorAttributionChip
+                      author={orderAuthor}
+                      onSelect={handleOpenOrderAuthor}
+                      variant="inline"
+                      tone="dark"
+                    />
+                  </div>
+                )}
                 <div className="pt-1 flex justify-center">
                   <ConsultationRefBadge reference={consultationRef} label="Reference" variant="dark" compact />
                 </div>
@@ -1494,6 +1554,16 @@ const ReportOrderDetail: React.FC = () => {
                 <p className="text-sm text-[#C8C0B4] leading-relaxed">
                   {reportMeta?.name || `${modeTag} Analysis`}
                 </p>
+                {orderAuthor && (
+                  <div className="pt-1 flex justify-center">
+                    <AuthorAttributionChip
+                      author={orderAuthor}
+                      onSelect={handleOpenOrderAuthor}
+                      variant="inline"
+                      tone="dark"
+                    />
+                  </div>
+                )}
                 <div className="pt-1 flex justify-center">
                   <ConsultationRefBadge reference={consultationRef} label="Reference" variant="dark" compact />
                 </div>
@@ -1647,6 +1717,16 @@ const ReportOrderDetail: React.FC = () => {
               <h1 className="font-cc-recoleta text-[30px] sm:text-[38px] lg:text-[42px] font-medium tracking-[-0.015em] text-[#F4EFE6] leading-[1.12] text-balance">
                 {reportMeta?.name || `${modeTag} Analysis`}
               </h1>
+              {orderAuthor && (
+                <div className="pt-0.5">
+                  <AuthorAttributionChip
+                    author={orderAuthor}
+                    onSelect={handleOpenOrderAuthor}
+                    variant="inline"
+                    tone="dark"
+                  />
+                </div>
+              )}
 
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-1 text-[12.5px] text-[#D8CFC0]/90">
                 {profile && (
@@ -2118,6 +2198,12 @@ const ReportOrderDetail: React.FC = () => {
           onClose={() => setInspectorOpen(false)}
         />
       )}
+      <CompanionProfileSheet
+        companion={activeAuthorCard}
+        isOpen={Boolean(activeAuthorCard)}
+        onClose={() => setActiveAuthorCard(null)}
+        onStartChat={handleStartAuthorChatFromProfile}
+      />
     </div>
   );
 };

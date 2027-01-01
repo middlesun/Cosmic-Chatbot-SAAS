@@ -21,6 +21,10 @@ import {
   formatBirthTimeDisplay,
 } from './PackageDetailSheet';
 import InlinePackageCard from './InlinePackageCard';
+import CompanionProfileSheet from '../app/CompanionProfileSheet';
+import type { PublicCompanionCard } from '../app/chatTypes';
+import { resolveCompanionCardForProfile } from './AuthorAttributionChip';
+import type { ConsultationAuthorSummary } from '../../lib/instantClaritySchema';
 import {
   MAX_CUSTOM_QUESTIONS,
   MAX_PACKAGE_SLOTS,
@@ -234,7 +238,33 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
   const isAuthenticated = Boolean(session && !isPreviewMode);
 
   const [usingFallbackSamples, setUsingFallbackSamples] = useState(false);
+  const [activeAuthorCard, setActiveAuthorCard] = useState<PublicCompanionCard | null>(null);
   const effectivePreviewMode = previewMode || usingFallbackSamples;
+
+  const handleOpenAuthorProfile = useCallback(
+    (author: ConsultationAuthorSummary) => {
+      void (async () => {
+        const card = await resolveCompanionCardForProfile(
+          author,
+          effectivePreviewMode ? undefined : getAccessToken
+        );
+        setActiveAuthorCard(card);
+      })();
+    },
+    [effectivePreviewMode, getAccessToken]
+  );
+
+  const handleStartAuthorChat = useCallback(
+    (companion: PublicCompanionCard, options?: { forceNew?: boolean }) => {
+      setActiveAuthorCard(null);
+      if (companion.last_conversation_id && !options?.forceNew) {
+        navigate(`/app/chat/${companion.last_conversation_id}`);
+      } else {
+        navigate(`/app/chat?companion=${encodeURIComponent(companion.slug)}`);
+      }
+    },
+    [navigate]
+  );
 
   // Instant Clarity is Vedic-exclusive (independent of Chat Western preference).
   const defaultAstrologyMode: 'vedic' = 'vedic';
@@ -2194,6 +2224,7 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
                       onUpdateSlot={handleUpdateSlot}
                       onSelectProduct={handleSelectSlotProduct}
                       onRemoveSlot={handleRemovePackageSlot}
+                      onOpenAuthorProfile={handleOpenAuthorProfile}
                     />
                   ))}
                 </div>
@@ -2423,6 +2454,78 @@ const UniversalConsultationForm: React.FC<UniversalConsultationFormProps> = ({
           )}
         </SurfaceCard>
       )}
+      <CompanionProfileSheet
+        companion={activeAuthorCard}
+        isOpen={Boolean(activeAuthorCard)}
+        onClose={() => setActiveAuthorCard(null)}
+        onStartChat={handleStartAuthorChat}
+        assignedPackages={selectableProducts}
+        onSelectPackage={(pkg) => {
+          setPackagesDraft((prev) => {
+            // If already in a slot, expand it without disturbing any input
+            const existingIdx = prev.slots.findIndex((s) => s.productSlug === pkg.slug);
+            if (existingIdx >= 0) {
+              return {
+                ...prev,
+                slots: prev.slots.map((s, idx) => ({
+                  ...s,
+                  collapsed: idx !== existingIdx && Boolean(s.productSlug),
+                })),
+              };
+            }
+            // If an empty slot exists, fill it while keeping all other slots intact
+            const emptyIdx = prev.slots.findIndex((s) => !s.productSlug);
+            if (emptyIdx >= 0) {
+              return {
+                ...prev,
+                slots: prev.slots.map((s, idx) =>
+                  idx === emptyIdx
+                    ? {
+                        ...s,
+                        topicSlug: pkg.topicSlug || s.topicSlug,
+                        productSlug: pkg.slug,
+                        productId: pkg.id,
+                        productName: pkg.name,
+                        priceCredits: pkg.priceCredits,
+                        requiresSynastry: pkg.requiresSynastry,
+                        collapsed: false,
+                      }
+                    : s
+                ),
+              };
+            }
+            // Otherwise append a new slot so existing draft inputs stay completely intact
+            if (prev.slots.length < MAX_PACKAGE_SLOTS) {
+              return {
+                ...prev,
+                slots: [
+                  ...prev.slots.map((s) => (s.productSlug ? { ...s, collapsed: true } : s)),
+                  {
+                    ...createEmptyPackageSlot(pkg.topicSlug || null),
+                    productSlug: pkg.slug,
+                    productId: pkg.id,
+                    productName: pkg.name,
+                    priceCredits: pkg.priceCredits,
+                    requiresSynastry: pkg.requiresSynastry,
+                    collapsed: false,
+                  },
+                ],
+              };
+            }
+            return prev;
+          });
+          setSubmitError(null);
+          setInsufficientCredits(null);
+          setPreviewNotice(null);
+          if (activeMode !== 'packages') {
+            onModeChange?.('packages');
+          }
+          trackEvent('question_previewed', {
+            topicSlug: pkg.topicSlug || null,
+            productSlug: pkg.slug,
+          });
+        }}
+      />
     </div>
   );
 };

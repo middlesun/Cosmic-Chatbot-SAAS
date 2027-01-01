@@ -1,4 +1,5 @@
 import type {
+  ConsultationAuthorSummary,
   ConsultationDeliverable,
   CreditPackPricingLike,
   IntakeFieldSpec,
@@ -46,6 +47,7 @@ export interface InstantClarityProductDTO {
   sortOrder: number;
   searchTags?: string[];
   groupLabel?: string | null;
+  author?: ConsultationAuthorSummary | null;
 }
 
 export interface InstantClarityCustomPricingDTO {

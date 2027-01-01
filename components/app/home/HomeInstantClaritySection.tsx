@@ -1,6 +1,13 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, FileText, PenLine } from 'lucide-react';
+import { useAuth } from '../AuthContext';
+import CompanionProfileSheet from '../CompanionProfileSheet';
+import type { PublicCompanionCard } from '../chatTypes';
+import AuthorAttributionChip, {
+  resolveCompanionCardForProfile,
+} from '../../instantClarity/AuthorAttributionChip';
+import type { ConsultationAuthorSummary } from '../../../lib/instantClaritySchema';
 import type {
   InstantClarityCatalogResponse,
   InstantClarityProductDTO,
@@ -184,9 +191,37 @@ export const HomeInstantClaritySection: React.FC<HomeInstantClaritySectionProps>
   isPreviewMode,
   onCatalogLoaded,
 }) => {
+  const navigate = useNavigate();
+  const { getAccessToken } = useAuth();
   const [catalog, setCatalog] = useState<InstantClarityCatalogResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeTopicSlug, setActiveTopicSlug] = useState<string>('all');
+  const [activeAuthorCard, setActiveAuthorCard] = useState<PublicCompanionCard | null>(null);
+
+  const handleOpenAuthor = useCallback(
+    (author: ConsultationAuthorSummary) => {
+      void (async () => {
+        const card = await resolveCompanionCardForProfile(
+          author,
+          isPreviewMode ? undefined : getAccessToken
+        );
+        setActiveAuthorCard(card);
+      })();
+    },
+    [getAccessToken, isPreviewMode]
+  );
+
+  const handleStartAuthorChat = useCallback(
+    (companion: PublicCompanionCard, options?: { forceNew?: boolean }) => {
+      setActiveAuthorCard(null);
+      if (companion.last_conversation_id && !options?.forceNew) {
+        navigate(`/app/chat/${companion.last_conversation_id}`);
+      } else {
+        navigate(`/app/chat?companion=${encodeURIComponent(companion.slug)}`);
+      }
+    },
+    [navigate]
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -420,6 +455,15 @@ export const HomeInstantClaritySection: React.FC<HomeInstantClaritySectionProps>
                   priceLabel={formatFixedUsd(pkg.priceCredits)}
                   aspectClassName="aspect-[16/10]"
                   to={buildInstantClarityPackageHref(pkg)}
+                  footerSlot={
+                    pkg.author ? (
+                      <AuthorAttributionChip
+                        author={pkg.author}
+                        onSelect={handleOpenAuthor}
+                        variant="card"
+                      />
+                    ) : undefined
+                  }
                 />
               </div>
             );
@@ -439,6 +483,14 @@ export const HomeInstantClaritySection: React.FC<HomeInstantClaritySectionProps>
           </Link>
         </div>
       )}
+      <CompanionProfileSheet
+        companion={activeAuthorCard}
+        isOpen={Boolean(activeAuthorCard)}
+        onClose={() => setActiveAuthorCard(null)}
+        onStartChat={handleStartAuthorChat}
+        assignedPackages={products}
+        getPackageThumbnailUrl={(pkg) => packageImageMap[pkg.id || pkg.slug] ?? pkg.artworkUrl ?? null}
+      />
     </section>
   );
 };

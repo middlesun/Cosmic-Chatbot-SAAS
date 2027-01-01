@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
   BookOpen,
@@ -28,6 +28,12 @@ import {
   buildPexelsCardUrl,
   getCuratedPhotoPool,
 } from './home/HomeInstantClaritySection';
+import CompanionProfileSheet from './CompanionProfileSheet';
+import type { PublicCompanionCard } from './chatTypes';
+import AuthorAttributionChip, {
+  resolveCompanionCardForProfile,
+} from '../instantClarity/AuthorAttributionChip';
+import type { ConsultationAuthorSummary } from '../../lib/instantClaritySchema';
 import type {
   InstantClarityCatalogResponse,
   InstantClarityProductDTO,
@@ -222,8 +228,35 @@ function renderEditorialPlate(opts: {
 }
 
 const StorePage: React.FC = () => {
+  const navigate = useNavigate();
   const { appUser, isPreviewMode, getAccessToken, refreshUser } = useAuth();
   const { profiles, activeProfile, activeProfileId, setActiveProfileId } = useActiveProfile();
+  const [activeAuthorCard, setActiveAuthorCard] = useState<PublicCompanionCard | null>(null);
+
+  const handleOpenAuthor = useCallback(
+    (author: ConsultationAuthorSummary) => {
+      void (async () => {
+        const card = await resolveCompanionCardForProfile(
+          author,
+          isPreviewMode ? undefined : getAccessToken
+        );
+        setActiveAuthorCard(card);
+      })();
+    },
+    [getAccessToken, isPreviewMode]
+  );
+
+  const handleStartAuthorChat = useCallback(
+    (companion: PublicCompanionCard, options?: { forceNew?: boolean }) => {
+      setActiveAuthorCard(null);
+      if (companion.last_conversation_id && !options?.forceNew) {
+        navigate(`/app/chat/${companion.last_conversation_id}`);
+      } else {
+        navigate(`/app/chat?companion=${encodeURIComponent(companion.slug)}`);
+      }
+    },
+    [navigate]
+  );
 
   const [storeItems, setStoreItems] = useState<StoreItem[]>(
     isPreviewMode ? PREVIEW_STORE_ITEMS : []
@@ -828,6 +861,15 @@ const StorePage: React.FC = () => {
                     allowTitleWrap
                     aspectClassName="aspect-[16/10]"
                     to={buildInstantClarityPackageHref(pkg)}
+                    footerSlot={
+                      pkg.author ? (
+                        <AuthorAttributionChip
+                          author={pkg.author}
+                          onSelect={handleOpenAuthor}
+                          variant="card"
+                        />
+                      ) : undefined
+                    }
                   />
                 ))}
               </div>
@@ -1135,6 +1177,14 @@ const StorePage: React.FC = () => {
           </div>
         </div>
       )}
+      <CompanionProfileSheet
+        companion={activeAuthorCard}
+        isOpen={Boolean(activeAuthorCard)}
+        onClose={() => setActiveAuthorCard(null)}
+        onStartChat={handleStartAuthorChat}
+        assignedPackages={icProducts}
+        getPackageThumbnailUrl={(pkg) => icImageMap[pkg.id || pkg.slug] ?? pkg.artworkUrl ?? null}
+      />
     </div>
   );
 };
