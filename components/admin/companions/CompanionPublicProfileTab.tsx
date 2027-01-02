@@ -815,7 +815,7 @@ const CompanionPublicProfileTab: React.FC<CompanionPublicProfileTabProps> = ({
               PNG, JPEG, or WebP · Auto-cropped square 320×320
             </p>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="relative flex items-center gap-2 shrink-0">
             <input
               ref={dpFileInputRef}
               type="file"

@@ -552,7 +552,7 @@ const AdminPanel: React.FC = () => {
   );
 
   return (
-    <div className="h-[100dvh] w-full overflow-hidden flex flex-col md:flex-row bg-[#FAF7F2] text-[#3D3830] font-sans">
+    <div className="fixed inset-0 overflow-hidden flex flex-col md:flex-row bg-[#FAF7F2] text-[#3D3830] font-sans">
       {/* Mobile Compact Header */}
       <header className="md:hidden h-14 shrink-0 flex items-center justify-between gap-3 border-b border-[#3D3830]/12 bg-[#F1ECE3]/90 backdrop-blur-md px-4 z-30">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -601,7 +601,7 @@ const AdminPanel: React.FC = () => {
       {/* Independently Scrollable Right Workbench Pane */}
       <div
         ref={workbenchScrollRef}
-        className={`flex-1 min-w-0 h-full bg-[#FAF7F2] ${
+        className={`relative flex-1 min-w-0 h-full bg-[#FAF7F2] ${
           activeSection === 'chatbot'
             ? 'overflow-y-auto md:overflow-hidden md:flex md:flex-col'
             : 'overflow-y-auto'
