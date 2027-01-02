@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronRight, FileText, MessageCircle, Sparkles, X } from 'lucide-react';
+import { ChevronRight, FileText, MessageCircle, X } from 'lucide-react';
 import CompanionAvatar from './CompanionAvatar';
 import {
   COMPANION_LABEL_SINGULAR,
@@ -130,10 +130,10 @@ const CompanionProfileSheet: React.FC<CompanionProfileSheetProps> = ({
       aria-labelledby="companion-profile-sheet-title"
     >
       <div
-        className="w-full sm:max-w-lg max-h-[90dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl border border-[#3D3830]/15 bg-[#FDFBF7] text-[#3D3830] shadow-xl p-5 sm:p-7 space-y-5"
+        className="w-full sm:max-w-lg max-h-[90dvh] flex flex-col overflow-hidden rounded-t-3xl sm:rounded-3xl border border-[#3D3830]/15 bg-[#FDFBF7] text-[#3D3830] shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-3">
+        <div className="shrink-0 flex items-start justify-between gap-3 px-5 pt-5 pb-4 sm:px-7 sm:pt-7 sm:pb-4">
           <div className="flex items-start gap-3.5 min-w-0">
             <CompanionAvatar
               name={companion.name}
@@ -173,6 +173,8 @@ const CompanionProfileSheet: React.FC<CompanionProfileSheetProps> = ({
             <X className="h-4 w-4" />
           </button>
         </div>
+
+        <div className="flex-1 min-h-0 overflow-y-auto cc-sidebar-scroll mr-1.5 pl-5 pr-3.5 sm:pl-7 sm:pr-5 pb-5 space-y-5">
 
         {(companion.full_bio || companion.short_bio) && (
           <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] p-4 space-y-1.5">
@@ -235,18 +237,6 @@ const CompanionProfileSheet: React.FC<CompanionProfileSheetProps> = ({
           </div>
         )}
 
-        {companion.how_conversations_feel && (
-          <div className="rounded-2xl border border-[#3D3830]/10 bg-[#FAF7F2] p-4 space-y-1.5">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8B8275] flex items-center gap-1.5">
-              <Sparkles className="h-3.5 w-3.5 text-[#B8965A]" />
-              <span>How Conversations Feel</span>
-            </p>
-            <p className="text-xs sm:text-sm text-[#5C5449] leading-relaxed">
-              {companion.how_conversations_feel}
-            </p>
-          </div>
-        )}
-
         {expertiseList.length > 0 && (
           <div className="space-y-2">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8B8275]">
@@ -264,15 +254,9 @@ const CompanionProfileSheet: React.FC<CompanionProfileSheetProps> = ({
             </div>
           </div>
         )}
+        </div>
 
-        {companion.cultural_fluency && (
-          <p className="text-xs text-[#8B8275] leading-relaxed">
-            <span className="font-medium text-[#5C5449]">Perspective:</span>{' '}
-            {companion.cultural_fluency}
-          </p>
-        )}
-
-        <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 pt-2 border-t border-[#3D3830]/10">
+        <div className="shrink-0 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 px-5 pt-3.5 pb-5 sm:px-7 sm:pt-4 sm:pb-6 border-t border-[#3D3830]/10 bg-[#FDFBF7]">
           {hasHistory && (
             <button
               type="button"

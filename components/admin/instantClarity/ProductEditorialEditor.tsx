@@ -62,6 +62,7 @@ type EditorSubTab = 'identity' | 'questions' | 'sales' | 'intake' | 'intelligenc
 interface ProductEditorialEditorProps {
   product: AdminInstantClarityProduct | null;
   isCreating: boolean;
+  initialCreateDraft?: AdminInstantClarityProduct | null;
   allProducts: AdminInstantClarityProduct[];
   topics: AdminInstantClarityTopic[];
   authorCandidates?: AdminAuthorCandidate[];
@@ -76,6 +77,7 @@ interface ProductEditorialEditorProps {
   onSaved: (product: AdminInstantClarityProduct, isNew: boolean) => void;
   onDeleted: (productId: string) => void;
   onDuplicated?: (product: AdminInstantClarityProduct) => void;
+  onRequestDuplicate?: (product: AdminInstantClarityProduct) => void;
   onDirtyChange?: (dirty: boolean) => void;
   onCancelCreate?: () => void;
   onOpenImportExport?: (
@@ -329,15 +331,18 @@ const ProductEditorialEditor: React.FC<ProductEditorialEditorProps> = ({
   onSaved,
   onDeleted,
   onDuplicated,
+  onRequestDuplicate,
   onDirtyChange,
   onCancelCreate,
   onOpenImportExport,
+  initialCreateDraft = null,
 }) => {
   const [subTab, setSubTab] = useState<EditorSubTab>('identity');
 
   // Identity & Placement
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
+  const [slugTouched, setSlugTouched] = useState(false);
   const [category, setCategory] = useState('Instant Clarity');
   const [topicId, setTopicId] = useState('');
   const [authorCompanionId, setAuthorCompanionId] = useState('');
@@ -532,14 +537,20 @@ const ProductEditorialEditor: React.FC<ProductEditorialEditorProps> = ({
   }, [isDirty, onDirtyChange]);
 
   useEffect(() => {
-    const loadKey = isCreating ? '__creating__' : product?.id || '__none__';
+    const sourceRecord = isCreating ? initialCreateDraft : product;
+    const loadKey = isCreating
+      ? initialCreateDraft
+        ? `__dup__:${initialCreateDraft.id}:${initialCreateDraft.slug}`
+        : '__creating__'
+      : product?.id || '__none__';
     loadedProductKeyRef.current = loadKey;
+    setSlugTouched(false);
     setConfirmDelete(false);
     setFeedback(null);
     setError(null);
     setAdvancedOpen(false);
 
-    if (isCreating || !product) {
+    if (!sourceRecord) {
       const defaultTopicId = topics.find((t) => t.is_default)?.id || topics[0]?.id || '';
       const defaultDelivs: ConsultationDeliverable[] = [
         {
@@ -629,11 +640,11 @@ const ProductEditorialEditor: React.FC<ProductEditorialEditorProps> = ({
       return;
     }
 
-    const ci = defaultCiConfig(product.ci_config_json || undefined);
+    const ci = defaultCiConfig(sourceRecord.ci_config_json || undefined);
     const vf = enforceMandatoryVerification(
-      product.is_active !== false,
-      Number(product.price_credits ?? 0),
-      product.verification_config_json || undefined
+      sourceRecord.is_active !== false,
+      Number(sourceRecord.price_credits ?? 0),
+      sourceRecord.verification_config_json || undefined
     );
 
     const nextTradition: ConsultationTraditionMode =
@@ -647,35 +658,43 @@ const ProductEditorialEditor: React.FC<ProductEditorialEditorProps> = ({
         ? ci.executionStrategy
         : 'unified';
 
-    setName(product.name || '');
-    setSlug(product.slug || '');
-    setCategory(product.category || 'Instant Clarity');
-    setTopicId(product.topic_id || '');
-    setAuthorCompanionId(product.author_companion_id || '');
-    setIsActive(product.is_active !== false);
-    setIsFeatured(product.is_featured === true);
-    setIsCustomTemplate(product.is_custom_order_template === true);
-    setRequiresSynastry(product.requires_synastry === true);
-    setPriceCredits(Number(product.price_credits ?? 0));
-    setSortOrder(Number(product.sort_order ?? 10));
-    setDeliveryCopy(product.delivery_copy || '');
-    setEstimatedDurationLabel(product.estimated_duration_label || '');
-    setShortDesc(product.short_description || '');
-    setLongDesc(product.long_description || '');
-    setCustomerQuestion(product.customer_question || '');
-    setAltQuestions(Array.isArray(product.alt_questions_json) ? product.alt_questions_json : []);
-    setAboutMarkdown(product.about_markdown || '');
-    setDeliverables(Array.isArray(product.deliverables_json) ? product.deliverables_json : []);
-    setMethodologyMarkdown(product.methodology_markdown || '');
-    setArtworkUrl(product.artwork_url || '');
-    setImportantNoteMarkdown(product.important_note_markdown || '');
-    setIntakeFields(Array.isArray(product.intake_schema_json) ? product.intake_schema_json : []);
+    setName(sourceRecord.name || '');
+    setSlug(sourceRecord.slug || '');
+    setCategory(sourceRecord.category || 'Instant Clarity');
+    setTopicId(sourceRecord.topic_id || '');
+    setAuthorCompanionId(sourceRecord.author_companion_id || '');
+    setIsActive(sourceRecord.is_active !== false);
+    setIsFeatured(sourceRecord.is_featured === true);
+    setIsCustomTemplate(sourceRecord.is_custom_order_template === true);
+    setRequiresSynastry(sourceRecord.requires_synastry === true);
+    setPriceCredits(Number(sourceRecord.price_credits ?? 0));
+    setSortOrder(Number(sourceRecord.sort_order ?? 10));
+    setDeliveryCopy(sourceRecord.delivery_copy || '');
+    setEstimatedDurationLabel(sourceRecord.estimated_duration_label || '');
+    setShortDesc(sourceRecord.short_description || '');
+    setLongDesc(sourceRecord.long_description || '');
+    setCustomerQuestion(sourceRecord.customer_question || '');
+    setAltQuestions(
+      Array.isArray(sourceRecord.alt_questions_json) ? sourceRecord.alt_questions_json : []
+    );
+    setAboutMarkdown(sourceRecord.about_markdown || '');
+    setDeliverables(
+      Array.isArray(sourceRecord.deliverables_json) ? sourceRecord.deliverables_json : []
+    );
+    setMethodologyMarkdown(sourceRecord.methodology_markdown || '');
+    setArtworkUrl(sourceRecord.artwork_url || '');
+    setImportantNoteMarkdown(sourceRecord.important_note_markdown || '');
+    setIntakeFields(
+      Array.isArray(sourceRecord.intake_schema_json) ? sourceRecord.intake_schema_json : []
+    );
     setComplementarySlugs(
-      Array.isArray(product.complementary_slugs_json) ? product.complementary_slugs_json : []
+      Array.isArray(sourceRecord.complementary_slugs_json)
+        ? sourceRecord.complementary_slugs_json
+        : []
     );
     setTraditionMode(nextTradition);
     setExecutionStrategy(nextStrategy);
-    setInternalProfileTier(product.internal_profile_tier || 'standard');
+    setInternalProfileTier(sourceRecord.internal_profile_tier || 'standard');
     setSheetMode(ci.sheetMode);
     setCiDomain(ci.domain || '');
     setIncludeTemporal(ci.includeTemporal);
@@ -694,12 +713,14 @@ const ProductEditorialEditor: React.FC<ProductEditorialEditorProps> = ({
     setVerificationOverrides(ci.verificationOverrides ? { ...ci.verificationOverrides } : {});
     setReportPromptSlugs(ci.reportPromptSlugs || []);
     setSourcePlaybookIds(
-      Array.isArray(product.source_playbook_ids_json) ? product.source_playbook_ids_json : []
+      Array.isArray(sourceRecord.source_playbook_ids_json)
+        ? sourceRecord.source_playbook_ids_json
+        : []
     );
-    setModelId(product.model_id || '');
+    setModelId(sourceRecord.model_id || '');
     setSteps(
-      Array.isArray(product.prompt_chain_json)
-        ? product.prompt_chain_json.map((s, idx) => ({
+      Array.isArray(sourceRecord.prompt_chain_json)
+        ? sourceRecord.prompt_chain_json.map((s, idx) => ({
             stepNumber: idx + 1,
             title: s.title || `Pass ${idx + 1}`,
             instruction: s.instruction || '',
@@ -714,7 +735,7 @@ const ProductEditorialEditor: React.FC<ProductEditorialEditorProps> = ({
     setVerifAutoCorrect(vf.autoCorrectEnabled);
     setVerifMaxPasses(String(vf.maxAutoCorrectPasses));
     setBaselineSnapshot('');
-  }, [product?.id, isCreating]);
+  }, [product?.id, isCreating, initialCreateDraft?.id, initialCreateDraft?.slug]);
 
   // Capture clean baseline snapshot immediately after React applies loaded state
   useEffect(() => {
@@ -1094,7 +1115,9 @@ const ProductEditorialEditor: React.FC<ProductEditorialEditorProps> = ({
       onSaved(saved, isCreating);
       setFeedback(
         isCreating
-          ? `Published "${saved.name}" and invalidated storefront cache.`
+          ? saved.is_active === false
+            ? `Saved "${saved.name}" (${saved.slug}) as a draft. Toggle Active when ready to publish.`
+            : `Published "${saved.name}" and invalidated storefront cache.`
           : `Saved "${saved.name}" and refreshed live storefront cache.`
       );
     } catch (err) {
@@ -1127,7 +1150,12 @@ const ProductEditorialEditor: React.FC<ProductEditorialEditorProps> = ({
   };
 
   const handleDuplicate = async () => {
-    if (!product || !onDuplicated) return;
+    if (!product) return;
+    if (onRequestDuplicate) {
+      onRequestDuplicate(product);
+      return;
+    }
+    if (!onDuplicated) return;
     setDuplicating(true);
     setError(null);
     setFeedback(null);
@@ -1679,13 +1707,13 @@ const ProductEditorialEditor: React.FC<ProductEditorialEditorProps> = ({
               </button>
             )}
 
-            {!isCreating && product && onDuplicated && (
+            {!isCreating && product && (onRequestDuplicate || onDuplicated) && (
               <button
                 type="button"
                 disabled={duplicating || saving}
                 onClick={() => void handleDuplicate()}
                 className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FAF7F2] px-3 py-1.5 text-xs font-medium text-[#3D3830] hover:bg-[#EAE3D7] disabled:opacity-50 cursor-pointer"
-                title="Clone all fields into a new draft product"
+                title="Open unsaved copy in editor (saves only when you click Save draft)"
               >
                 <Copy className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">{duplicating ? 'Copying…' : 'Duplicate'}</span>
@@ -1723,7 +1751,13 @@ const ProductEditorialEditor: React.FC<ProductEditorialEditorProps> = ({
               className="inline-flex items-center gap-1.5 rounded-full bg-[#4A453D] px-4 py-1.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#38342E] disabled:opacity-45 cursor-pointer"
             >
               <Save className="h-3.5 w-3.5" />
-              {saving ? 'Saving…' : isCreating ? 'Publish product' : 'Save changes'}
+              {saving
+                ? 'Saving…'
+                : isCreating
+                ? isActive
+                  ? 'Publish product'
+                  : 'Save draft'
+                : 'Save changes'}
             </button>
           </div>
         </div>
@@ -1776,7 +1810,20 @@ const ProductEditorialEditor: React.FC<ProductEditorialEditorProps> = ({
                 <input
                   type="text"
                   value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  onChange={(e) => {
+                    const nextName = e.target.value;
+                    setName(nextName);
+                    if (isCreating && !slugTouched) {
+                      setSlug(
+                        nextName
+                          .trim()
+                          .toLowerCase()
+                          .replace(/[^a-z0-9]+/g, '-')
+                          .replace(/^-+|-+$/g, '')
+                          .slice(0, 64)
+                      );
+                    }
+                  }}
                   placeholder="e.g. Career Pivot & Promotion Window"
                   className={inputClass}
                 />
@@ -1790,7 +1837,10 @@ const ProductEditorialEditor: React.FC<ProductEditorialEditorProps> = ({
                   type="text"
                   value={slug}
                   disabled={!isCreating}
-                  onChange={(e) => setSlug(e.target.value)}
+                  onChange={(e) => {
+                    setSlugTouched(true);
+                    setSlug(e.target.value);
+                  }}
                   placeholder="career-pivot-window"
                   className={`${monoInputClass} disabled:opacity-60`}
                 />

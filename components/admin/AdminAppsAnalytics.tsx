@@ -417,6 +417,7 @@ const AdminAppsAnalytics: React.FC<AdminAppsAnalyticsProps> = ({
   const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
   const [isCreatingNew, setIsCreatingNew] = useState(false);
   const [slugTouched, setSlugTouched] = useState(false);
+  const [duplicateSourceIntel, setDuplicateSourceIntel] = useState<AppIntelligenceConfig | null>(null);
   const [editorTab, setEditorTab] = useState<'general' | 'prompts'>('general');
   const [showAdvancedIntel, setShowAdvancedIntel] = useState(false);
   const [importExportOpen, setImportExportOpen] = useState(false);
@@ -623,6 +624,7 @@ const AdminAppsAnalytics: React.FC<AdminAppsAnalyticsProps> = ({
     const defaultCat = managerData?.categories[0]?.slug || 'daily_timing';
     setIsCreatingNew(true);
     setSlugTouched(false);
+    setDuplicateSourceIntel(null);
     setConfirmDeleteApp(false);
     setEditorTab('general');
     setEditorDraft(buildBlankDraft(defaultCat));
@@ -633,6 +635,7 @@ const AdminAppsAnalytics: React.FC<AdminAppsAnalyticsProps> = ({
 
   const selectExistingApp = (slug: string) => {
     setIsCreatingNew(false);
+    setDuplicateSourceIntel(null);
     setSelectedSlug(slug);
     setConfirmDeleteApp(false);
     setError(null);
@@ -729,7 +732,8 @@ const AdminAppsAnalytics: React.FC<AdminAppsAnalyticsProps> = ({
 
       const activeSlugForSave = editorDraft.slug.trim() || slugifyAppTitle(editorDraft.title);
       const effectiveIntel = normalizeAppIntelligenceConfig(
-        draftConfig?.overrides[editorDraft.slug]?.intelligence,
+        (isCreatingNew && duplicateSourceIntel) ||
+          draftConfig?.overrides[editorDraft.slug]?.intelligence,
         activeSlugForSave
       );
 
@@ -780,6 +784,7 @@ const AdminAppsAnalytics: React.FC<AdminAppsAnalyticsProps> = ({
 
       const savedApp = json.app as AdminMiniAppRecord;
       setIsCreatingNew(false);
+      setDuplicateSourceIntel(null);
       setSelectedSlug(savedApp.slug);
       setEditorDraft(toEditorDraft(savedApp));
       setFeedback(
@@ -824,38 +829,55 @@ const AdminAppsAnalytics: React.FC<AdminAppsAnalyticsProps> = ({
     }
   };
 
-  const handleDuplicateApp = async (sourceSlug: string, sourceTitle?: string) => {
-    if (!sourceSlug || duplicatingAppSlug) return;
-    setDuplicatingAppSlug(sourceSlug);
+  const handleDuplicateApp = (sourceSlug: string, sourceTitle?: string) => {
+    if (!sourceSlug || !managerData) return;
     setError(null);
     setFeedback(null);
-    try {
-      const token = await getAccessToken();
-      if (!token) throw new Error('Authentication required');
-      const res = await fetch(
-        `/api/admin/apps/items/${encodeURIComponent(sourceSlug)}/duplicate`,
-        {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${token}` },
-        }
-      );
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error || 'Failed to duplicate app');
-      const cloned = json.app as AdminMiniAppRecord;
-      setIsCreatingNew(false);
-      setConfirmDeleteApp(false);
-      setEditorTab('general');
-      setSelectedSlug(cloned.slug);
-      setEditorDraft(toEditorDraft(cloned));
-      setFeedback(
-        `Duplicated "${sourceTitle || sourceSlug}" as disabled draft "${cloned.title}" (${cloned.slug}). Review and enable when ready.`
-      );
-      await loadAllData(period);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to duplicate app');
-    } finally {
-      setDuplicatingAppSlug(null);
+    const source = managerData.apps.find((a) => a.slug === sourceSlug);
+    if (!source) {
+      setError(`App "${sourceSlug}" not found.`);
+      return;
     }
+
+    const baseTitle = String(source.title || sourceTitle || 'App').trim();
+    const baseShortTitle = String(source.shortTitle || baseTitle).trim();
+    const existingTitles = new Set(
+      managerData.apps.map((a) => String(a.title || '').trim().toLowerCase())
+    );
+    let copyNumber = 1;
+    let copyTitle = `${baseTitle} (Copy)`;
+    while (existingTitles.has(copyTitle.toLowerCase())) {
+      copyNumber += 1;
+      copyTitle = `${baseTitle} (Copy ${copyNumber})`;
+    }
+    const copyLabel = copyNumber > 1 ? ` (Copy ${copyNumber})` : ' (Copy)';
+    const copyShortTitle = `${baseShortTitle}${copyLabel}`;
+    const copySlug = slugifyAppTitle(copyTitle);
+
+    const materializedIntel = normalizeAppIntelligenceConfig(
+      draftConfig?.overrides[source.slug]?.intelligence,
+      source.slug
+    );
+
+    const clonedDraft = toEditorDraft(source);
+    clonedDraft.slug = copySlug;
+    clonedDraft.title = copyTitle;
+    clonedDraft.shortTitle = copyShortTitle;
+    clonedDraft.popular = false;
+    clonedDraft.featuredOnHome = false;
+    clonedDraft.isActive = false;
+
+    setDuplicateSourceIntel(JSON.parse(JSON.stringify(materializedIntel)));
+    setIsCreatingNew(true);
+    setSlugTouched(false);
+    setConfirmDeleteApp(false);
+    setEditorTab('general');
+    setSelectedSlug(null);
+    setEditorDraft(clonedDraft);
+    setAppPaletteNotice(null);
+    setFeedback(
+      `Loaded unsaved copy of "${baseTitle}". Rename it to update the slug automatically, then save to write to Supabase (disabled until enabled).`
+    );
   };
 
   const handleToggleAppActive = async (app: AdminMiniAppRecord, explicitNext?: boolean) => {
@@ -1773,7 +1795,7 @@ const AdminAppsAnalytics: React.FC<AdminAppsAnalyticsProps> = ({
                             e.stopPropagation();
                             void handleDuplicateApp(app.slug, app.title);
                           }}
-                          title="Duplicate as disabled copy"
+                          title="Open unsaved copy in editor (saves only when you save)"
                           aria-label={`Duplicate ${app.title}`}
                           className="h-7 w-7 rounded-lg border border-[#3D3830]/12 bg-[#FAF7F2] flex items-center justify-center text-[#5C5449] hover:text-[#3D3830] hover:bg-[#EAE3D7] disabled:opacity-45 cursor-pointer"
                         >
@@ -1930,7 +1952,7 @@ const AdminAppsAnalytics: React.FC<AdminAppsAnalyticsProps> = ({
                         type="button"
                         disabled={duplicatingAppSlug === selectedApp.slug}
                         onClick={() => void handleDuplicateApp(selectedApp.slug, selectedApp.title)}
-                        title="Clone all settings into a new disabled draft app"
+                        title="Open an unsaved copy in the editor (saves only when you save)"
                         className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FAF7F2] px-3.5 py-1.5 text-xs font-medium text-[#3D3830] hover:bg-[#EAE3D7] transition-colors cursor-pointer disabled:opacity-50"
                       >
                         <Copy className="h-3.5 w-3.5" />
@@ -3874,6 +3896,7 @@ const AdminAppsAnalytics: React.FC<AdminAppsAnalyticsProps> = ({
                             type="button"
                             onClick={() => {
                               setIsCreatingNew(false);
+                              setDuplicateSourceIntel(null);
                               if (managerData.apps[0]) {
                                 setSelectedSlug(managerData.apps[0].slug);
                                 setEditorDraft(toEditorDraft(managerData.apps[0]));

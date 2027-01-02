@@ -493,12 +493,20 @@ const AdminCompanionsManager: React.FC<AdminCompanionsManagerProps> = ({
             'Content-Type': 'application/json',
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify(payload),
+          body: JSON.stringify({
+            ...payload,
+            is_active: false,
+            core_identity_locked: false,
+            save_as_draft: true,
+          }),
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Failed to create companion');
+        if (!res.ok) throw new Error(data.error || 'Failed to save draft companion');
         const created = data.companion;
-        setFeedback(`Created companion "${created.name}" (${created.slug}).`);
+        setStatusFilter((prev) => (prev === 'active' ? 'all' : prev));
+        setFeedback(
+          `Saved "${created.name}" (${created.slug}) as a hidden draft. Find it under Draft Pending or Hidden Only and Publish when ready.`
+        );
         await loadCompanions(created.slug || created.id);
         return;
       }
@@ -694,30 +702,71 @@ const AdminCompanionsManager: React.FC<AdminCompanionsManagerProps> = ({
     setDuplicatingSlug(sourceSlug);
     setError(null);
     setFeedback(null);
+    setLockAlert(null);
     try {
       const token = await getAccessToken();
       const res = await fetch(
-        `/api/admin/companions/${encodeURIComponent(sourceSlug)}/duplicate`,
+        `/api/admin/companions/${encodeURIComponent(sourceSlug)}/v2`,
         {
-          method: 'POST',
+          cache: 'no-store',
           headers: { Authorization: `Bearer ${token}` },
         }
       );
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || 'Failed to duplicate companion');
-      const cloned = data.companion as AdminCompanionRecord;
-      setManagerView('roster');
-      setIsCreating(false);
-      setConfirmDelete(false);
-      setEditorTab('profile');
-      if (data.state) {
-        applyEditorState(data.state as CompanionV2EditorState);
+      if (!res.ok) throw new Error(data.error || 'Failed to load guide for duplicating');
+      const sourceState = data as CompanionV2EditorState;
+      const hydrated = hydrateAdminDraftFromState(sourceState);
+      const baseName = (hydrated.name || sourceName || sourceSlug).trim();
+      const existingNames = new Set(companions.map((c) => c.name.trim().toLowerCase()));
+      let copyNum = 1;
+      let copyName = `${baseName} (Copy)`;
+      while (existingNames.has(copyName.toLowerCase())) {
+        copyNum += 1;
+        copyName = `${baseName} (Copy ${copyNum})`;
       }
-      setStatusFilter((prev) => (prev === 'active' ? 'all' : prev));
-      setFeedback(
-        `Duplicated "${sourceName || sourceSlug}" as hidden copy "${cloned.name}" (${cloned.slug}). Review and enable when ready.`
+      const nextSortOrder = Math.min(
+        99999,
+        Math.max(0, Number(sourceState.companion?.sort_order || 0) + 1)
       );
-      await loadCompanions(cloned.slug);
+      const rawV2 =
+        hydrated.personality_v2_json && typeof hydrated.personality_v2_json === 'object'
+          ? ({
+              ...hydrated.personality_v2_json,
+              core_identity_locked: false,
+            } as typeof hydrated.personality_v2_json)
+          : hydrated.personality_v2_json;
+
+      const unsavedCopy: AdminCompanionRecord = {
+        ...hydrated,
+        id: '__new__',
+        legacy_id: null,
+        name: copyName,
+        slug: slugifyName(copyName),
+        is_active: false,
+        sort_order: nextSortOrder,
+        published_version: 1,
+        has_unpublished_draft: false,
+        draft_payload_json: null,
+        core_identity_locked: false,
+        personality_v2_json: rawV2,
+      };
+
+      stopSpeaking();
+      setTestingVoice(false);
+      setManagerView('roster');
+      setSelectedId('__new__');
+      setEditorState(null);
+      setDraft(unsavedCopy);
+      setSecondaryText((unsavedCopy.secondary_expertise || []).join(', '));
+      setSituationTagsText(
+        (unsavedCopy.discoverable_tags || unsavedCopy.situation_tags || []).join(', ')
+      );
+      setEditorTab('profile');
+      setUnlockOverride(true);
+      setConfirmDelete(false);
+      setFeedback(
+        `Loaded unsaved copy of "${baseName}". Rename it to update the slug automatically, then click Save Draft to save to Supabase (hidden until published).`
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to duplicate companion');
     } finally {
@@ -1563,7 +1612,7 @@ const AdminCompanionsManager: React.FC<AdminCompanionsManagerProps> = ({
                             e.stopPropagation();
                             void handleDuplicateCompanion(item.slug, item.name);
                           }}
-                          title="Duplicate as hidden copy"
+                          title="Open unsaved copy in editor (saves only when you click Save Draft)"
                           aria-label={`Duplicate ${item.name}`}
                           className="p-1.5 rounded-lg border border-[#3D3830]/12 bg-[#FAF7F2] text-[#5C5449] hover:text-[#3D3830] hover:bg-[#EAE3D7] disabled:opacity-45 cursor-pointer"
                         >
@@ -1655,7 +1704,7 @@ const AdminCompanionsManager: React.FC<AdminCompanionsManagerProps> = ({
                       </div>
                       <p className="text-xs text-[#5C5449] mt-0.5">
                         {isCreating
-                          ? 'Custom V2 preset · unsaved draft'
+                          ? 'Unsaved copy / new guide · not yet saved to Supabase'
                           : isBuiltinDefault
                           ? 'Built-in Canonical Preset'
                           : 'Admin-Created Companion'}
@@ -1709,7 +1758,7 @@ const AdminCompanionsManager: React.FC<AdminCompanionsManagerProps> = ({
                         type="button"
                         disabled={duplicatingSlug === draft.slug || savingDraft || publishing}
                         onClick={() => void handleDuplicateCompanion(draft.slug, draft.name)}
-                        title="Clone all settings into a new hidden companion"
+                        title="Open an unsaved copy in the editor (saves only when you click Save Draft)"
                         className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/15 bg-[#FAF7F2] px-3 py-2 text-xs font-medium text-[#3D3830] hover:bg-[#EAE3D7] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                       >
                         <Copy className="h-3.5 w-3.5" />
@@ -1757,13 +1806,7 @@ const AdminCompanionsManager: React.FC<AdminCompanionsManagerProps> = ({
                       className="inline-flex items-center gap-1.5 rounded-full border border-[#3D3830]/20 bg-[#FAF7F2] px-3.5 py-2 text-xs font-medium text-[#3D3830] hover:bg-[#F1ECE3] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       <Save className="h-3.5 w-3.5" />
-                      <span>
-                        {savingDraft
-                          ? 'Saving...'
-                          : isCreating
-                          ? 'Create Companion'
-                          : 'Save Draft'}
-                      </span>
+                      <span>{savingDraft ? 'Saving...' : 'Save Draft'}</span>
                     </button>
 
                     {!isCreating && (

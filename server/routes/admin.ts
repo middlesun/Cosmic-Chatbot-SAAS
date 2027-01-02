@@ -13403,13 +13403,54 @@ router.post('/companions/test-turn', async (req: AuthenticatedRequest, res) => {
 });
 
 router.post('/companions', async (req: AuthenticatedRequest, res) => {
-  const result = await upsertAdminCompanion((req.body || {}) as Record<string, unknown>, {
+  const rawBody =
+    req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+      ? ({ ...(req.body as Record<string, unknown>) } as Record<string, unknown>)
+      : {};
+  const saveAsDraft = rawBody.save_as_draft === true;
+  delete rawBody.save_as_draft;
+
+  const createPayload = saveAsDraft
+    ? {
+        ...rawBody,
+        is_active: false,
+        core_identity_locked: false,
+        has_unpublished_draft: true,
+      }
+    : rawBody;
+
+  const result = await upsertAdminCompanion(createPayload, {
     isNew: true,
   });
-  if (!result.ok) {
+  if (!result.ok || !result.companion) {
     res.status(result.status || 400).json({ error: result.error || 'Failed to create companion' });
     return;
   }
+
+  if (saveAsDraft) {
+    const draftPayload: Record<string, unknown> = {
+      ...rawBody,
+      id: result.companion.id,
+      slug: result.companion.slug,
+      name: result.companion.name,
+      is_active: false,
+      core_identity_locked: false,
+    };
+    const draftRes = await saveCompanionDraft(
+      result.companion.slug,
+      draftPayload,
+      req.appUser?.id,
+      { enforceCoreLock: false }
+    );
+    if (draftRes.ok && draftRes.state) {
+      res.status(201).json({
+        companion: draftRes.companion || draftRes.state.companion || result.companion,
+        state: draftRes.state,
+      });
+      return;
+    }
+  }
+
   res.status(201).json({ companion: result.companion });
 });
 

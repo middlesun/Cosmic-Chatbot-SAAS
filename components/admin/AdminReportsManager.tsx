@@ -107,6 +107,15 @@ function getTypeLabel(item: AdminInstantClarityProduct): string {
   return 'Consultation';
 }
 
+function slugifyProductName(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 64);
+}
+
 const AdminReportsManager: React.FC<AdminReportsManagerProps> = ({
   reports,
   prompts,
@@ -134,6 +143,7 @@ const AdminReportsManager: React.FC<AdminReportsManagerProps> = ({
 
   const [selectedId, setSelectedId] = useState<string | null>(reports[0]?.id || null);
   const [isCreating, setIsCreating] = useState(false);
+  const [duplicateSource, setDuplicateSource] = useState<AdminInstantClarityProduct | null>(null);
   const [editorDirty, setEditorDirty] = useState(false);
   const [pendingAction, setPendingAction] = useState<PendingNavAction | null>(null);
 
@@ -261,10 +271,12 @@ const AdminReportsManager: React.FC<AdminReportsManagerProps> = ({
     setPendingAction(null);
     if (action.type === 'select') {
       setActiveTab('products');
+      setDuplicateSource(null);
       setIsCreating(false);
       setSelectedId(action.id);
     } else if (action.type === 'create') {
       setActiveTab('products');
+      setDuplicateSource(null);
       setIsCreating(true);
       setSelectedId(null);
     } else if (action.type === 'tab') {
@@ -298,6 +310,7 @@ const AdminReportsManager: React.FC<AdminReportsManagerProps> = ({
     });
     onReportSaved(saved, isNew);
     if (isNew) {
+      setDuplicateSource(null);
       setIsCreating(false);
       setSelectedId(saved.id);
     }
@@ -314,6 +327,7 @@ const AdminReportsManager: React.FC<AdminReportsManagerProps> = ({
   const handleDuplicated = (cloned: AdminInstantClarityProduct) => {
     setStudioError(null);
     setEditorDirty(false);
+    setDuplicateSource(null);
     setProducts((prev) => [...prev, cloned]);
     onReportSaved(cloned, true);
     setIsCreating(false);
@@ -323,27 +337,40 @@ const AdminReportsManager: React.FC<AdminReportsManagerProps> = ({
     );
   };
 
-  const handleDuplicateById = async (item: AdminInstantClarityProduct) => {
-    setDuplicatingId(item.id);
+  const handleDuplicateById = (item: AdminInstantClarityProduct) => {
     setStudioError(null);
-    try {
-      const token = await getAccessToken();
-      const res = await fetch(
-        `/api/admin/instant-clarity/products/${encodeURIComponent(item.id)}/duplicate`,
-        {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${token}` },
-        }
-      );
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || 'Failed to duplicate consultation');
-      const cloned = (data.product || data.report) as AdminInstantClarityProduct;
-      handleDuplicated(cloned);
-    } catch (err) {
-      setStudioError(err instanceof Error ? err.message : 'Failed to duplicate consultation');
-    } finally {
-      setDuplicatingId(null);
+    setEditorDirty(false);
+    const baseName = String(item.name || 'Consultation').trim();
+    const existingNames = new Set(
+      effectiveProducts.map((p) => String(p.name || '').trim().toLowerCase())
+    );
+    let copyNum = 1;
+    let copyName = `${baseName} (Copy)`;
+    while (existingNames.has(copyName.toLowerCase())) {
+      copyNum += 1;
+      copyName = `${baseName} (Copy ${copyNum})`;
     }
+    const unsavedCopy: AdminInstantClarityProduct = {
+      ...item,
+      name: copyName,
+      slug: slugifyProductName(copyName),
+      is_active: false,
+      is_featured: false,
+      sort_order: Number(item.sort_order ?? effectiveProducts.length) + 1,
+      prompt_chain_json: Array.isArray(item.prompt_chain_json)
+        ? item.prompt_chain_json.map((s) => ({
+            ...s,
+            promptSlugs: Array.isArray(s.promptSlugs) ? [...s.promptSlugs] : [],
+          }))
+        : [],
+    };
+    setActiveTab('products');
+    setDuplicateSource(unsavedCopy);
+    setIsCreating(true);
+    setSelectedId(null);
+    setStudioNotice(
+      `Loaded unsaved copy of "${baseName}". Rename it to update the URL slug automatically, then click Save draft to save to Supabase.`
+    );
   };
 
   const handleExportSingleFromRow = async (item: AdminInstantClarityProduct) => {
@@ -639,9 +666,9 @@ const AdminReportsManager: React.FC<AdminReportsManagerProps> = ({
                           <button
                             type="button"
                             disabled={duplicatingId === item.id}
-                            onClick={() => void handleDuplicateById(item)}
+                            onClick={() => handleDuplicateById(item)}
                             className="inline-flex items-center gap-1 rounded-md border border-[#3D3830]/12 bg-[#FAF7F2] px-2 py-0.5 text-[10px] font-medium text-[#5C5449] hover:bg-[#EAE3D7] hover:text-[#3D3830] disabled:opacity-50 cursor-pointer"
-                            title="Duplicate as draft copy"
+                            title="Open unsaved copy in editor (saves only when you click Save draft)"
                           >
                             <Copy className="h-2.5 w-2.5" />
                             {duplicatingId === item.id ? 'Copying…' : 'Duplicate'}
@@ -668,6 +695,7 @@ const AdminReportsManager: React.FC<AdminReportsManagerProps> = ({
               <ProductEditorialEditor
                 product={selectedProduct}
                 isCreating={isCreating}
+                initialCreateDraft={duplicateSource}
                 allProducts={effectiveProducts}
                 topics={topics}
                 authorCandidates={authorCandidates}
@@ -682,9 +710,11 @@ const AdminReportsManager: React.FC<AdminReportsManagerProps> = ({
                 onSaved={handleSaved}
                 onDeleted={handleDeleted}
                 onDuplicated={handleDuplicated}
+                onRequestDuplicate={handleDuplicateById}
                 onDirtyChange={setEditorDirty}
                 onCancelCreate={() => {
                   setEditorDirty(false);
+                  setDuplicateSource(null);
                   setIsCreating(false);
                   if (!selectedId && effectiveProducts[0]) {
                     setSelectedId(effectiveProducts[0].id);
